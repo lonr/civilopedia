@@ -82,6 +82,8 @@ Keep the snapshot, original translations, catalogs, selected artwork, and audit 
 
 ## HTML caching
 
+Game images use content-hashed filenames and `public/_headers` gives `/images/game/*` a one-year immutable browser cache lifetime. The Cloudflare adapter also adds immutable caching for `/_astro/*` during builds. Updating an image must generate a new filename through the artwork pipeline; never replace its contents at the same URL. Unversioned data files retain the platform's default revalidation policy. The Worker smoke test checks the image cache headers in production preview or against a deployed site; development server headers do not establish production cache behavior.
+
 `src/middleware.ts` uses the Workers Cache API. Public, query-free GET requests can share successful HTML for 24 hours. The key contains the origin, complete localized route, and a SHA-256-derived content/template version. Each build hashes the snapshot, compact translations, source files, shell data, configuration, build-time `SITE_URL`, and lockfile. Rebuilding after changes creates new cache identities; old entries expire naturally.
 
 Authorization headers, cookies, range requests, query strings, and non-GET methods bypass the cache. Errors, redirects, cookies, private responses, and varying responses are not stored. `X-Civilopedia-Cache: MISS` or `HIT` makes behavior inspectable. Themes, reading preferences, and navigation history stay in browser storage and do not personalize the shared HTML.

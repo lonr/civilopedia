@@ -102,9 +102,12 @@ console.log('All 12 locale routes, 17 section article samples, and referenced JS
 const artwork:{icons:Record<string,Record<string,{src:string}>>;chrome:Record<string,string>}=JSON.parse(readFileSync('data/ui-art.json','utf8'));
 const imageUrls=new Set([...Object.values(artwork.icons).flatMap(variants=>Object.values(variants).map(sprite=>sprite.src)),...Object.values(artwork.chrome)]);
 for(const path of imageUrls){
+ assert.match(path,/^\/images\/game\/.+-[0-9a-f]{12}\.png$/u,'Long-lived artwork must use content-hashed filenames');
  const response=await request(origin+path);assert.equal(response.status,200,path);
+ assert.equal(response.headers.get('cache-control'),'public, max-age=31536000, immutable',`${path}: browser cache policy`);
  assert.ok(response.headers.get('content-type')?.includes('image/png'),path);await response.arrayBuffer();
 }
+console.log(`${imageUrls.size} content-hashed images and one-year immutable browser caching verified.`);
 for(const path of ['/en-US/standard/CONCEPTS/GOVT_1/','/en-US/standard/UNITS/UNIT_WARRIOR/']){
  const response=await request(origin+path);const html=await response.text();
  assert.ok(html.includes('chapter-navigation'));assert.ok(html.includes('data-theme="light"'));
