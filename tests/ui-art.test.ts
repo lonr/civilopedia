@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {art,iconSprite,inlineIconName} from '../src/lib/ui-art.ts';
 
 test('inline Citizen, Amenities, and Housing use native font cells despite stat-name collisions',()=>{
@@ -34,12 +35,26 @@ test('sidebar France symbol uses the highest available civilization resolution',
  assert.equal(sprite.cell,iconSprite('ICON_CIVILIZATION_FRANCE',true)!.cell);
 });
 
-test('published artwork exists and every sprite fits the actual PNG geometry',()=>{
+test('published artwork is content-hashed WebP and every sprite fits its geometry',()=>{
  const geometry=new Map<string,[number,number]>();
  for(const path of new Set([...Object.values(art.icons).flatMap(variants=>Object.values(variants).map(sprite=>sprite.src)),...Object.values(art.chrome)])){
-  const png=readFileSync('public'+path);
-  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a',path);
-  geometry.set(path,[png.readUInt32BE(16),png.readUInt32BE(20)]);
+  const webp=readFileSync('public'+path);
+  assert.ok(path.endsWith(`-${createHash('sha256').update(webp).digest('hex').slice(0,12)}.webp`),path);
+  assert.equal(webp.toString('ascii',0,4),'RIFF',path);
+  assert.equal(webp.toString('ascii',8,12),'WEBP',path);
+  let offset=12;
+  while(offset+8<=webp.length&&!['VP8L','VP8 ','VP8X'].includes(webp.toString('ascii',offset,offset+4))){
+   const length=webp.readUInt32LE(offset+4);offset+=8+length+(length%2);
+  }
+  const chunk=webp.toString('ascii',offset,offset+4);
+  assert.ok(['VP8L','VP8 ','VP8X'].includes(chunk),`${path}: expected WebP image header`);
+  if(chunk==='VP8X')geometry.set(path,[webp.readUIntLE(offset+12,3)+1,webp.readUIntLE(offset+15,3)+1]);
+  else if(chunk==='VP8 ')geometry.set(path,[webp.readUInt16LE(offset+14)&0x3fff,webp.readUInt16LE(offset+16)&0x3fff]);
+  else {
+   assert.equal(webp[offset+8],0x2f,path);
+   const bits=webp.readUInt32LE(offset+9);
+   geometry.set(path,[(bits&0x3fff)+1,((bits>>>14)&0x3fff)+1]);
+  }
  }
  for(const variants of Object.values(art.icons))for(const sprite of Object.values(variants)){
   const dimensions=geometry.get(sprite.src)!;

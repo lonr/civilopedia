@@ -102,10 +102,10 @@ console.log('All 12 locale routes, 17 section article samples, and referenced JS
 const artwork:{icons:Record<string,Record<string,{src:string}>>;chrome:Record<string,string>}=JSON.parse(readFileSync('data/ui-art.json','utf8'));
 const imageUrls=new Set([...Object.values(artwork.icons).flatMap(variants=>Object.values(variants).map(sprite=>sprite.src)),...Object.values(artwork.chrome)]);
 for(const path of imageUrls){
- assert.match(path,/^\/images\/game\/.+-[0-9a-f]{12}\.png$/u,'Long-lived artwork must use content-hashed filenames');
+ assert.match(path,/^\/images\/game\/.+-[0-9a-f]{12}\.webp$/u,'Long-lived artwork must use content-hashed filenames');
  const response=await request(origin+path);assert.equal(response.status,200,path);
  assert.equal(response.headers.get('cache-control'),'public, max-age=31536000, immutable',`${path}: browser cache policy`);
- assert.ok(response.headers.get('content-type')?.includes('image/png'),path);await response.arrayBuffer();
+ assert.ok(response.headers.get('content-type')?.includes('image/webp'),path);await response.arrayBuffer();
 }
 console.log(`${imageUrls.size} content-hashed images and one-year immutable browser caching verified.`);
 for(const path of ['/en-US/standard/CONCEPTS/GOVT_1/','/en-US/standard/UNITS/UNIT_WARRIOR/']){
@@ -114,7 +114,7 @@ for(const path of ['/en-US/standard/CONCEPTS/GOVT_1/','/en-US/standard/UNITS/UNI
  assert.ok(html.includes('/images/game/'));
  if(path.includes('UNIT_WARRIOR'))assert.ok(html.includes('game-portrait'));
 }
-console.log(`Game-style layout markup and ${imageUrls.size} published PNG atlases/chrome verified.`);
+console.log(`Game-style layout markup and ${imageUrls.size} published WebP atlases/chrome verified.`);
 
 const nativePage=await (await request(origin+'/en-US/standard/UNITS/UNIT_WARRIOR/')).text();
 for(const marker of ['data-search-input','data-search-results','data-history-back','data-history-forward','data-access-history','data-entry-group','article-scroll','native-page-footer','<svg'])assert.ok(nativePage.includes(marker),`Missing native control: ${marker}`);

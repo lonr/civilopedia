@@ -75,7 +75,7 @@ After deployment, inspect Worker errors and CPU usage, particularly uncached req
 | `data/runtime-version.json` | Generated content/template cache version | Bundled into the Worker |
 | `public/data/runtime/` | Generated dictionaries, fetched by the Worker when rendering | Yes |
 | `public/data/catalogs/`, `languages.json` | Browser name-search catalogs and language metadata | Yes |
-| `public/images/game/` | Selected atlas and interface PNGs | Yes |
+| `public/images/game/` | Selected compressed WebP atlases and interface textures | Yes |
 | `artifacts/` | Local extraction intermediates and screenshots | No; ignored by Git |
 
 Keep the snapshot, original translations, catalogs, selected artwork, and audit records in the repository so a fresh checkout can build without the game. `pnpm prepare:data` regenerates runtime dictionaries and the cache version; builds run this automatically. Runtime dictionaries are also checked in for direct test runs. Updating `SITE_URL`, content, source, dependencies, or configuration changes the cache version.
@@ -118,16 +118,16 @@ Game text and artwork belong to Firaxis Games, 2K, Take-Two Interactive, and the
 
 The interface follows the installed `CivilopediaScreen.xml` arrangement: chapter icons across the top, a grouped entry rail, parchment article content, and a portrait/statistics column. The default appearance is parchment. Native window and panel textures use sliced borders; chapter buttons use 51px sprite states and a separate selection arrow. Search, the 250px entry list, and the independently scrolling article follow the game layout. The dark option remains in the settings menu; the history strip shows up to ten visits beside the back/forward controls. Narrow screens use a scrolling chapter strip and an initially collapsed entry list.
 
-`data/ui-art.json` maps icon identifiers to bounds-checked sprite regions. Selected, content-addressed PNG atlases and chrome live in `public/images/game/`; the full extraction tree stays outside the deployment. `GameIcon.astro` renders CSS sprites and fluid SVG atlas views without a client runtime. Typography prefers locally installed Myriad Pro for body text and Minion Pro for headings, followed by generic UI/system fonts and platform fallbacks. East Asian text includes language-appropriate local fallbacks. No font files are downloaded or bundled. Missing entry-specific icons use explicit chapter symbols in navigation.
+`data/ui-art.json` maps icon identifiers to bounds-checked sprite regions. Selected, content-addressed WebP atlases and chrome live in `public/images/game/`; source PNGs and the full extraction tree stay outside the deployment. `GameIcon.astro` renders CSS sprites and fluid SVG atlas views without a client runtime. Typography prefers locally installed Myriad Pro for body text and Minion Pro for headings, followed by generic UI/system fonts and platform fallbacks. East Asian text includes language-appropriate local fallbacks. No font files are downloaded or bundled. Missing entry-specific icons use explicit chapter symbols in navigation.
 
-To regenerate the selected artwork after running the extractor:
+To regenerate the selected artwork after running the extractor, install the WebP tools (`brew install webp` on macOS) so `cwebp` is on your PATH:
 
 ```sh
 python3 tools/assets/prepare_ui.py --assets '/absolute/path/to/Civ6.app/Contents/Assets' --cache '/absolute/path/to/Cache'
 pnpm build
 ```
 
-The generated artwork manifest participates in the HTML cache version. Atlas source records and mapping coverage are recorded in `data/ui-art-report.json`.
+The publisher compares lossless WebP against lossy WebP at quality 85 and publishes the smaller result. Both use encoding effort 6, preserve dimensions, and keep alpha lossless; lossy color channels can change. `data/artwork-encoding.json` controls quality and a `forceLossless` list of source stems (for example, `FontIcons` or `Controls_Compass_Civilopedia`). Add a stem to that list when artifacts are visible or exact RGB values are required, then regenerate. To re-encode without the game, run `python3 tools/assets/reencode_ui.py --source-dir /path/to/original-pngs`; this requires `cwebp` and `dwebp` and accepts original names or names with content hashes. It always starts from PNG originals, avoiding repeated lossy encoding. The original PNGs from the initial migration are locally backed up in ignored `artifacts/webp-conversion/png/`; retain those or recover them from Git history for future regeneration. Filenames hash the encoded WebP bytes. Normal builds use the checked-in artwork and do not require WebP tools. The generated artwork manifest participates in the HTML cache version. Atlas source records and mapping coverage are recorded in `data/ui-art-report.json`.
 
 Native asset paths and XML geometry are documented in [the asset inventory](docs/native-civilopedia-assets.md). Implementation choices and web adaptations are documented in [the native UI notes](docs/native-ui-implementation.md).
 

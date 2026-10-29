@@ -4,13 +4,13 @@ import argparse
 import hashlib
 import json
 import re
-import shutil
 import sqlite3
 import struct
 import zlib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from extract_blp import png_bytes
+from webp import encode_webp
 
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--assets',type=Path,required=True)
@@ -49,10 +49,11 @@ assets={}
 published={}
 def publish(path):
  if path in published:return published[path]
- digest=hashlib.sha256(path.read_bytes()).hexdigest()[:12]
- name=f'{path.stem}-{digest}.png'
+ encoded=encode_webp(path)
+ digest=hashlib.sha256(encoded).hexdigest()[:12]
+ name=f'{path.stem}-{digest}.webp'
  target=output/name
- if not target.exists():shutil.copyfile(path,target)
+ if not target.exists():target.write_bytes(encoded)
  assets[name]=str(path)
  published[path]='/images/game/'+name
  return published[path]
@@ -228,7 +229,7 @@ Path('src/styles/game-art.css').write_text(':root{'+color_css+''.join(f'{variabl
 Path('data/ui-art.json').write_text(json.dumps(manifest,separators=(',',':'))+'\n')
 Path('data/ui-art-report.json').write_text(json.dumps({'mappedEntries':len(entries),'totalEntries':len(content['entries']),'mappedIcons':len(icons),'publicAtlasCount':len(assets),'sources':assets,'alphaConversions':{'Controls_TabLedge2':{'source':str(ledge_source),'operation':'premultiplied-to-straight RGBA; alpha and dimensions preserved'},'CityPanel_ActionProduction':{'source':str(textures['citypanel_actionproduction'][0]),'operation':'premultiplied-to-straight RGBA; two 32px states preserved'},'Civilopedia_backgrounds':{'sources':[str(textures[n.lower()][0]) for n in ['Civilopedia_PageHeader','Civilopedia_PortraitSquare','Civilopedia_ChapterHeader']],'operation':'premultiplied-to-straight RGBA; alpha and dimensions preserved; no tint'},'Civilopedia_footer':{'sources':[str(textures[n.lower()][0]) for n in ['Controls_Compass','Controls_Div2']],'operation':'verified RGB=alpha white masks; straight RGB tinted 120,113,102; alpha preserved'}}},indent=2)+'\n')
 # This directory contains generated artwork; keep obsolete atlas versions out of deployments.
-for previous in output.glob('*.png'):
- if re.fullmatch(r'.+-[0-9a-f]{12}\.png',previous.name) and previous.name not in assets:
+for previous in output.iterdir():
+ if re.fullmatch(r'.+-[0-9a-f]{12}\.(?:png|webp)',previous.name) and previous.name not in assets:
   previous.unlink()
-print(f'Mapped {len(entries)}/{len(content["entries"])} entries, {len(icons)} icons, {len(assets)} selected PNG atlases/chrome textures.')
+print(f'Mapped {len(entries)}/{len(content["entries"])} entries, {len(icons)} icons, {len(assets)} selected WebP atlases/chrome textures.')
