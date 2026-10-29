@@ -1,0 +1,56 @@
+/* One decorative layer: wood background beneath the border-image center.
+   Unitless values drive both source slices and CSS lengths (17 + 27 + 17 = 61px). */
+.chapter-ledge {
+  --ledge-cap-width: 40;
+  --ledge-border-height: 17;
+  --ledge-fill-height: 27;
+  position: relative;
+  isolation: isolate;
+  height: 68px;
+  margin-top: -22px;
+  background-color: var(--burgundy);
+  z-index: 5;
+}
+.chapter-ledge::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  /* Universal `*` resets do not select pseudo-elements. Set this explicitly. */
+  box-sizing: content-box;
+  height: calc(var(--ledge-fill-height) * 1px);
+  border: solid transparent;
+  border-width: calc(var(--ledge-border-height) * 1px) calc(var(--ledge-cap-width) * 1px);
+  border-image: var(--game-controls-tabledge2) var(--ledge-border-height) var(--ledge-cap-width) fill round;
+  background-image: var(--game-controls-tabledge2-fill);
+  background-position: center;
+  background-size: auto;
+  background-repeat: repeat-x;
+  background-clip: content-box;
+  pointer-events: none;
+  z-index: 0;
+}
+.chapter-navigation {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0;
+  height: 68px;
+  padding: 4px 52px 0;
+  z-index: 2;
+}
+@media (max-width: 1000px) {
+  .chapter-navigation {
+    overflow-x: auto;
+    overflow-y: hidden;
+    justify-content: flex-start;
+    padding-inline: 8px;
+    scrollbar-width: thin;
+  }
+}
+@media (max-width: 600px) {
+  .chapter-ledge {
+    margin-top: 0;
+  }
+  .chapter-navigation { padding-top: 7px; }
+}

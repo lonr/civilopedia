@@ -2,16 +2,17 @@
   "extends": "astro/tsconfigs/strict",
   "include": [
     ".astro/types.d.ts",
-    "**/*",
-    "./worker-configuration.d.ts"
+    "src/**/*",
+    "tests/**/*",
+    "tools/**/*"
   ],
   "exclude": [
-    "dist"
-],
-"compilerOptions": {
+    "dist",
+    "worker-configuration.d.ts"
+  ],
+  "compilerOptions": {
     "types": [
-        "./worker-configuration.d.ts",
-        "node"
+      "node"
     ]
-}
+  }
 }

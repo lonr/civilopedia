@@ -1,0 +1,17 @@
+---
+import {sortedEntries,entryName,entryUrl,getContent,type LocalizedLocale} from '../lib/content';
+import {ui} from '../lib/ui-text';
+import {orderedEntryGroups} from '../lib/entry-groups';
+interface Props {locale:LocalizedLocale;section:string;current?:string;title:string;}
+const {locale,section,current,title}=Astro.props;
+const entries=sortedEntries(locale,section);
+const data=getContent();
+const buckets=orderedEntryGroups(entries,data.groupOrder,group=>locale.t(data.groups[group]??group),locale.slug);
+---
+<aside class="entry-rail" aria-label={ui(locale.id,'contents')} data-entry-rail={section}>
+  <details class="rail-disclosure" open><summary class="rail-title">{title}<span>{entries.length}</span></summary>
+    <div class="entry-rail-body">{[...buckets].map(([group,rows])=> group ?
+      <details class="entry-group" open={rows.some(entry=>entry.id===current)} data-entry-group={group}><summary>{locale.t(getContent().groups[group]??group)}<span class="group-expand" aria-hidden="true"></span></summary><div>{rows.map(entry=><a class:list={['entry-row',entry.id===current && 'current']} href={entryUrl(locale,entry)} aria-current={entry.id===current?'page':undefined}><span>{entryName(locale,entry)}</span></a>)}</div></details>
+      : <div class="entry-group ungrouped">{rows.map(entry=><a class:list={['entry-row',entry.id===current && 'current']} href={entryUrl(locale,entry)} aria-current={entry.id===current?'page':undefined}><span>{entryName(locale,entry)}</span></a>)}</div>)}</div>
+  </details>
+</aside>

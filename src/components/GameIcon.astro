@@ -1,0 +1,10 @@
+---
+import {entryIcon,iconSprite} from '../lib/ui-art';
+interface Props {icon?:string;entry?:string;section?:string;size?:number;large?:boolean;fluid?:boolean;class?:string;label?:string;color?:string;}
+const {entry,section,size=32,large=false,fluid=false,class:className,label,color}=Astro.props;
+const icon=Astro.props.icon??(entry?entryIcon(entry):undefined)??(section?`ICON_CIVILOPEDIA_${section}`:undefined);
+const sprite=iconSprite(icon,large);
+const scale=sprite?size/sprite.cell:1;
+const style=sprite&&color?`width:${size}px;height:${size}px;background-color:${color};mask-image:url(${sprite.src});mask-size:${sprite.width*scale}px ${sprite.height*scale}px;mask-position:${-sprite.x*scale}px ${-sprite.y*scale}px;mask-repeat:no-repeat`:sprite?`width:${size}px;height:${size}px;background-image:url(${sprite.src});background-size:${sprite.width*scale}px ${sprite.height*scale}px;background-position:${-sprite.x*scale}px ${-sprite.y*scale}px`: `width:${size}px;height:${size}px`;
+---
+{fluid && sprite ? <svg class:list={['game-icon',className]} viewBox={`${sprite.x} ${sprite.y} ${sprite.cell} ${sprite.cell}`} width={size} height={size} aria-hidden={label?undefined:true} role={label?'img':undefined} aria-label={label}><image href={sprite.src} width={sprite.width} height={sprite.height}/></svg> : <span class:list={['game-icon',className]} style={style} aria-hidden={label?undefined:true} role={label?'img':undefined} aria-label={label}>{!sprite && '◆'}</span>}

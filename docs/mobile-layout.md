@@ -1,0 +1,35 @@
+# Responsive layout scheme
+
+Implemented in `src/styles/mobile.css`, imported after the native window styles.
+
+## Screen sizes
+
+| Viewport width | Navigation and reading layout | Content cards |
+| --- | --- | --- |
+| 320–379px | Full-width window; stacked search and visit history; collapsible contents; article followed by facts | One column |
+| 380–599px | Same reading flow; facts remain in one column | Two columns |
+| 600–899px | Same navigation; facts fit into columns of at least 250px | Three chapter columns; two entry columns |
+| 900–1023px | Full-width window; collapsible contents; article beside a 280px facts column | Three chapter columns; two entry columns |
+| 1024px and wider | Existing native desktop window and sidebar | Existing desktop layout |
+
+## Arrangement and interaction
+
+- Header: centered responsive title and a 44×44px settings button. Settings open below the button, fit within the screen, and scroll vertically on short landscape screens.
+- Chapters: a horizontally scrolling strip of labeled icons, with 76×80px interactive areas. All 17 chapters remain reachable; the selected chapter scrolls into view.
+- Search: a full-width, 44px field with 16px input text. Results align with the field and scroll within half the viewport height. Result rows and retry controls are at least 44px tall.
+- Visit history: a separate row with 44×44px back/forward buttons and horizontally scrolling, 44px-tall visit links.
+- Contents: collapsed initially through 1023px; the 48px summary opens a list capped at 360px or half the viewport height. Group headings and entry links are at least 44px tall. Crossing the desktop breakpoint restores the open sidebar.
+- Reading: normal document scrolling on compact screens, 16px body text with 1.65 line spacing, wrapping titles and long localized labels, and a 60px minimum target for adjacent-entry navigation.
+- Facts: single column on phones, automatically fitting columns on wider screens, and a compact right column at 900–1023px. Cards pack at the top without large vertical gaps.
+- Insets: safe-area padding protects content around cutouts and home indicators. Decorative frames do not clip compact-page content.
+
+## Verification
+
+- Chromium mobile emulation: 320, 360, 375, 390, 414, 480, 600, 768, 820, 900, and 1023px widths; landscape at 844×390px.
+- Overview, category, unit, and leader pages checked across those sizes; overview, category, and leader pages checked in all 12 languages at 320px.
+- 86 browser layout measurements passed without page-level horizontal overflow, including open settings and search results.
+- Checked primary control dimensions, contents expansion, search, Escape dismissal, reaching the final chapter, and sidebar restoration when resizing between compact and desktop layouts.
+- `pnpm typecheck`: no errors or warnings. `pnpm test`: 73 passing tests. `pnpm build`: passed.
+- Browser checks use emulation; physical-device Safari and Android verification remains a separate release check.
+
+Astro references consulted: [Styling](https://docs.astro.build/en/guides/styling/) and [Components](https://docs.astro.build/en/basics/astro-components/).

@@ -1,0 +1,66 @@
+{
+  "snapshot": {
+    "importedAt": "2026-10-29T02:49:30.383Z",
+    "gameplayHash": "1b2295a90b7e296b3cfda6fb4cb92f2d0b48c6f881d24a454f126ee1a04a2447",
+    "localizationHash": "cf4b295a02d1bcbb2473e6cf78b7187989cc02e3ceea0276c3895d040ab90c9d",
+    "pageCount": 1121,
+    "translationRows": 182718,
+    "sourceRuleset": "RULESET_STANDARD"
+  },
+  "locales": {
+    "en_US": {
+      "missingNames": [],
+      "emptyTranslations": 3
+    },
+    "de_DE": {
+      "missingNames": [],
+      "emptyTranslations": 14
+    },
+    "es_ES": {
+      "missingNames": [],
+      "emptyTranslations": 14
+    },
+    "fr_FR": {
+      "missingNames": [],
+      "emptyTranslations": 6
+    },
+    "it_IT": {
+      "missingNames": [],
+      "emptyTranslations": 6
+    },
+    "ja_JP": {
+      "missingNames": [],
+      "emptyTranslations": 14
+    },
+    "ko_KR": {
+      "missingNames": [],
+      "emptyTranslations": 14
+    },
+    "pl_PL": {
+      "missingNames": [],
+      "emptyTranslations": 4
+    },
+    "pt_BR": {
+      "missingNames": [],
+      "emptyTranslations": 10
+    },
+    "ru_RU": {
+      "missingNames": [],
+      "emptyTranslations": 6
+    },
+    "zh_Hans_CN": {
+      "missingNames": [],
+      "emptyTranslations": 15
+    },
+    "zh_Hant_HK": {
+      "missingNames": [],
+      "emptyTranslations": 14
+    }
+  },
+  "entriesWithoutContent": [],
+  "limitations": [
+    "Only the current Standard snapshot is available.",
+    "The formatter currently selects the first grammatical form. Full language-specific Civ grammar is not emulated.",
+    "Facts use static base values; player modifiers, hidden/randomized technology trees and expansion rules are not emulated."
+  ]
+}

@@ -1,0 +1,1254 @@
+{
+  "scope": "Direct SQL comparison of TechnologyPrereqs and CivicPrereqs against rendered fact links; independent of Lua capture.",
+  "pageCount": 119,
+  "prerequisiteLinks": 159,
+  "progressionLinks": 159,
+  "mismatches": [],
+  "pages": [
+    {
+      "key": "TECHNOLOGIES/TECH_POTTERY",
+      "required": [],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_IRRIGATION",
+        "TECHNOLOGIES/TECH_WRITING"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_ANIMAL_HUSBANDRY",
+      "required": [],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_ARCHERY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_MINING",
+      "required": [],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_BRONZE_WORKING",
+        "TECHNOLOGIES/TECH_MASONRY",
+        "TECHNOLOGIES/TECH_THE_WHEEL"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_SAILING",
+      "required": [],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_CELESTIAL_NAVIGATION",
+        "TECHNOLOGIES/TECH_SHIPBUILDING"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_ASTROLOGY",
+      "required": [],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_CELESTIAL_NAVIGATION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_IRRIGATION",
+      "required": [
+        "TECHNOLOGIES/TECH_POTTERY"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_ARCHERY",
+      "required": [
+        "TECHNOLOGIES/TECH_ANIMAL_HUSBANDRY"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_HORSEBACK_RIDING"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_WRITING",
+      "required": [
+        "TECHNOLOGIES/TECH_POTTERY"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_CURRENCY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_MASONRY",
+      "required": [
+        "TECHNOLOGIES/TECH_MINING"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_CONSTRUCTION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_BRONZE_WORKING",
+      "required": [
+        "TECHNOLOGIES/TECH_MINING"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_IRON_WORKING"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_THE_WHEEL",
+      "required": [
+        "TECHNOLOGIES/TECH_MINING"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_ENGINEERING"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_CELESTIAL_NAVIGATION",
+      "required": [
+        "TECHNOLOGIES/TECH_ASTROLOGY",
+        "TECHNOLOGIES/TECH_SAILING"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_CURRENCY",
+      "required": [
+        "TECHNOLOGIES/TECH_WRITING"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_APPRENTICESHIP",
+        "TECHNOLOGIES/TECH_MATHEMATICS"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_HORSEBACK_RIDING",
+      "required": [
+        "TECHNOLOGIES/TECH_ARCHERY"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_APPRENTICESHIP",
+        "TECHNOLOGIES/TECH_CONSTRUCTION",
+        "TECHNOLOGIES/TECH_STIRRUPS"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_IRON_WORKING",
+      "required": [
+        "TECHNOLOGIES/TECH_BRONZE_WORKING"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_MACHINERY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_SHIPBUILDING",
+      "required": [
+        "TECHNOLOGIES/TECH_SAILING"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_CARTOGRAPHY",
+        "TECHNOLOGIES/TECH_MASS_PRODUCTION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_MATHEMATICS",
+      "required": [
+        "TECHNOLOGIES/TECH_CURRENCY"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_EDUCATION",
+        "TECHNOLOGIES/TECH_MILITARY_TACTICS"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_CONSTRUCTION",
+      "required": [
+        "TECHNOLOGIES/TECH_HORSEBACK_RIDING",
+        "TECHNOLOGIES/TECH_MASONRY"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_CASTLES",
+        "TECHNOLOGIES/TECH_MILITARY_ENGINEERING"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_ENGINEERING",
+      "required": [
+        "TECHNOLOGIES/TECH_THE_WHEEL"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_MACHINERY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_MILITARY_TACTICS",
+      "required": [
+        "TECHNOLOGIES/TECH_MATHEMATICS"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_APPRENTICESHIP",
+      "required": [
+        "TECHNOLOGIES/TECH_CURRENCY",
+        "TECHNOLOGIES/TECH_HORSEBACK_RIDING"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_EDUCATION",
+        "TECHNOLOGIES/TECH_GUNPOWDER"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_MACHINERY",
+      "required": [
+        "TECHNOLOGIES/TECH_ENGINEERING",
+        "TECHNOLOGIES/TECH_IRON_WORKING"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_PRINTING"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_EDUCATION",
+      "required": [
+        "TECHNOLOGIES/TECH_APPRENTICESHIP",
+        "TECHNOLOGIES/TECH_MATHEMATICS"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_ASTRONOMY",
+        "TECHNOLOGIES/TECH_BANKING",
+        "TECHNOLOGIES/TECH_MASS_PRODUCTION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_STIRRUPS",
+      "required": [
+        "TECHNOLOGIES/TECH_HORSEBACK_RIDING"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_BANKING",
+        "TECHNOLOGIES/TECH_GUNPOWDER"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_MILITARY_ENGINEERING",
+      "required": [
+        "TECHNOLOGIES/TECH_CONSTRUCTION"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_GUNPOWDER"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_CASTLES",
+      "required": [
+        "TECHNOLOGIES/TECH_CONSTRUCTION"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_SIEGE_TACTICS"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_CARTOGRAPHY",
+      "required": [
+        "TECHNOLOGIES/TECH_SHIPBUILDING"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_SQUARE_RIGGING"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_MASS_PRODUCTION",
+      "required": [
+        "TECHNOLOGIES/TECH_EDUCATION",
+        "TECHNOLOGIES/TECH_SHIPBUILDING"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_INDUSTRIALIZATION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_BANKING",
+      "required": [
+        "TECHNOLOGIES/TECH_EDUCATION",
+        "TECHNOLOGIES/TECH_STIRRUPS"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_SCIENTIFIC_THEORY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_GUNPOWDER",
+      "required": [
+        "TECHNOLOGIES/TECH_APPRENTICESHIP",
+        "TECHNOLOGIES/TECH_MILITARY_ENGINEERING",
+        "TECHNOLOGIES/TECH_STIRRUPS"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_METAL_CASTING"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_PRINTING",
+      "required": [
+        "TECHNOLOGIES/TECH_MACHINERY"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_MILITARY_SCIENCE"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_SQUARE_RIGGING",
+      "required": [
+        "TECHNOLOGIES/TECH_CARTOGRAPHY"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_INDUSTRIALIZATION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_ASTRONOMY",
+      "required": [
+        "TECHNOLOGIES/TECH_EDUCATION"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_SCIENTIFIC_THEORY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_METAL_CASTING",
+      "required": [
+        "TECHNOLOGIES/TECH_GUNPOWDER"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_BALLISTICS",
+        "TECHNOLOGIES/TECH_ECONOMICS"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_SIEGE_TACTICS",
+      "required": [
+        "TECHNOLOGIES/TECH_CASTLES"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_MILITARY_SCIENCE"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_INDUSTRIALIZATION",
+      "required": [
+        "TECHNOLOGIES/TECH_MASS_PRODUCTION",
+        "TECHNOLOGIES/TECH_SQUARE_RIGGING"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_FLIGHT",
+        "TECHNOLOGIES/TECH_STEAM_POWER"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_SCIENTIFIC_THEORY",
+      "required": [
+        "TECHNOLOGIES/TECH_ASTRONOMY",
+        "TECHNOLOGIES/TECH_BANKING"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_ECONOMICS",
+        "TECHNOLOGIES/TECH_FLIGHT",
+        "TECHNOLOGIES/TECH_SANITATION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_BALLISTICS",
+      "required": [
+        "TECHNOLOGIES/TECH_METAL_CASTING"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_RIFLING"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_MILITARY_SCIENCE",
+      "required": [
+        "TECHNOLOGIES/TECH_PRINTING",
+        "TECHNOLOGIES/TECH_SIEGE_TACTICS"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_RIFLING"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_STEAM_POWER",
+      "required": [
+        "TECHNOLOGIES/TECH_INDUSTRIALIZATION"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_ELECTRICITY",
+        "TECHNOLOGIES/TECH_RADIO"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_SANITATION",
+      "required": [
+        "TECHNOLOGIES/TECH_SCIENTIFIC_THEORY"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_CHEMISTRY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_ECONOMICS",
+      "required": [
+        "TECHNOLOGIES/TECH_METAL_CASTING",
+        "TECHNOLOGIES/TECH_SCIENTIFIC_THEORY"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_REPLACEABLE_PARTS"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_RIFLING",
+      "required": [
+        "TECHNOLOGIES/TECH_BALLISTICS",
+        "TECHNOLOGIES/TECH_MILITARY_SCIENCE"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_COMBUSTION",
+        "TECHNOLOGIES/TECH_STEEL"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_FLIGHT",
+      "required": [
+        "TECHNOLOGIES/TECH_INDUSTRIALIZATION",
+        "TECHNOLOGIES/TECH_SCIENTIFIC_THEORY"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_RADIO"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_REPLACEABLE_PARTS",
+      "required": [
+        "TECHNOLOGIES/TECH_ECONOMICS"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_ADVANCED_BALLISTICS"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_STEEL",
+      "required": [
+        "TECHNOLOGIES/TECH_RIFLING"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_ADVANCED_BALLISTICS",
+        "TECHNOLOGIES/TECH_COMBINED_ARMS",
+        "TECHNOLOGIES/TECH_COMBUSTION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_ELECTRICITY",
+      "required": [
+        "TECHNOLOGIES/TECH_STEAM_POWER"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_COMPUTERS"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_RADIO",
+      "required": [
+        "TECHNOLOGIES/TECH_FLIGHT",
+        "TECHNOLOGIES/TECH_STEAM_POWER"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_ADVANCED_FLIGHT",
+        "TECHNOLOGIES/TECH_COMPUTERS",
+        "TECHNOLOGIES/TECH_ROCKETRY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_CHEMISTRY",
+      "required": [
+        "TECHNOLOGIES/TECH_SANITATION"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_ROCKETRY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_COMBUSTION",
+      "required": [
+        "TECHNOLOGIES/TECH_RIFLING",
+        "TECHNOLOGIES/TECH_STEEL"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_COMBINED_ARMS",
+        "TECHNOLOGIES/TECH_PLASTICS"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_ADVANCED_FLIGHT",
+      "required": [
+        "TECHNOLOGIES/TECH_RADIO"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_SATELLITES"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_ROCKETRY",
+      "required": [
+        "TECHNOLOGIES/TECH_CHEMISTRY",
+        "TECHNOLOGIES/TECH_RADIO"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_GUIDANCE_SYSTEMS",
+        "TECHNOLOGIES/TECH_SATELLITES"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_ADVANCED_BALLISTICS",
+      "required": [
+        "TECHNOLOGIES/TECH_REPLACEABLE_PARTS",
+        "TECHNOLOGIES/TECH_STEEL"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_GUIDANCE_SYSTEMS",
+        "TECHNOLOGIES/TECH_NUCLEAR_FISSION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_COMBINED_ARMS",
+      "required": [
+        "TECHNOLOGIES/TECH_COMBUSTION",
+        "TECHNOLOGIES/TECH_STEEL"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_NUCLEAR_FISSION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_PLASTICS",
+      "required": [
+        "TECHNOLOGIES/TECH_COMBUSTION"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_SYNTHETIC_MATERIALS"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_COMPUTERS",
+      "required": [
+        "TECHNOLOGIES/TECH_ELECTRICITY",
+        "TECHNOLOGIES/TECH_RADIO"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_ROBOTICS",
+        "TECHNOLOGIES/TECH_TELECOMMUNICATIONS"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_NUCLEAR_FISSION",
+      "required": [
+        "TECHNOLOGIES/TECH_ADVANCED_BALLISTICS",
+        "TECHNOLOGIES/TECH_COMBINED_ARMS"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_LASERS"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_SYNTHETIC_MATERIALS",
+      "required": [
+        "TECHNOLOGIES/TECH_PLASTICS"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_COMPOSITES",
+        "TECHNOLOGIES/TECH_STEALTH_TECHNOLOGY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_TELECOMMUNICATIONS",
+      "required": [
+        "TECHNOLOGIES/TECH_COMPUTERS"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_SATELLITES",
+      "required": [
+        "TECHNOLOGIES/TECH_ADVANCED_FLIGHT",
+        "TECHNOLOGIES/TECH_ROCKETRY"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_FUTURE_TECH"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_GUIDANCE_SYSTEMS",
+      "required": [
+        "TECHNOLOGIES/TECH_ADVANCED_BALLISTICS",
+        "TECHNOLOGIES/TECH_ROCKETRY"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_LASERS",
+      "required": [
+        "TECHNOLOGIES/TECH_NUCLEAR_FISSION"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_NUCLEAR_FUSION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_COMPOSITES",
+      "required": [
+        "TECHNOLOGIES/TECH_SYNTHETIC_MATERIALS"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_NANOTECHNOLOGY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_STEALTH_TECHNOLOGY",
+      "required": [
+        "TECHNOLOGIES/TECH_SYNTHETIC_MATERIALS"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_ROBOTICS",
+      "required": [
+        "TECHNOLOGIES/TECH_COMPUTERS"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_FUTURE_TECH"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_NANOTECHNOLOGY",
+      "required": [
+        "TECHNOLOGIES/TECH_COMPOSITES"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_FUTURE_TECH"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_NUCLEAR_FUSION",
+      "required": [
+        "TECHNOLOGIES/TECH_LASERS"
+      ],
+      "leadsTo": [
+        "TECHNOLOGIES/TECH_FUTURE_TECH"
+      ],
+      "errors": []
+    },
+    {
+      "key": "TECHNOLOGIES/TECH_FUTURE_TECH",
+      "required": [
+        "TECHNOLOGIES/TECH_NANOTECHNOLOGY",
+        "TECHNOLOGIES/TECH_NUCLEAR_FUSION",
+        "TECHNOLOGIES/TECH_ROBOTICS",
+        "TECHNOLOGIES/TECH_SATELLITES"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_CODE_OF_LAWS",
+      "required": [],
+      "leadsTo": [
+        "CIVICS/CIVIC_CRAFTSMANSHIP",
+        "CIVICS/CIVIC_FOREIGN_TRADE"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_CRAFTSMANSHIP",
+      "required": [
+        "CIVICS/CIVIC_CODE_OF_LAWS"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_MILITARY_TRADITION",
+        "CIVICS/CIVIC_STATE_WORKFORCE"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_FOREIGN_TRADE",
+      "required": [
+        "CIVICS/CIVIC_CODE_OF_LAWS"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_EARLY_EMPIRE",
+        "CIVICS/CIVIC_MYSTICISM"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_MILITARY_TRADITION",
+      "required": [
+        "CIVICS/CIVIC_CRAFTSMANSHIP"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_MILITARY_TRAINING"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_STATE_WORKFORCE",
+      "required": [
+        "CIVICS/CIVIC_CRAFTSMANSHIP"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_GAMES_RECREATION",
+        "CIVICS/CIVIC_POLITICAL_PHILOSOPHY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_EARLY_EMPIRE",
+      "required": [
+        "CIVICS/CIVIC_FOREIGN_TRADE"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_DRAMA_POETRY",
+        "CIVICS/CIVIC_POLITICAL_PHILOSOPHY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_MYSTICISM",
+      "required": [
+        "CIVICS/CIVIC_FOREIGN_TRADE"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_THEOLOGY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_GAMES_RECREATION",
+      "required": [
+        "CIVICS/CIVIC_STATE_WORKFORCE"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_DEFENSIVE_TACTICS",
+        "CIVICS/CIVIC_MILITARY_TRAINING"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_POLITICAL_PHILOSOPHY",
+      "required": [
+        "CIVICS/CIVIC_EARLY_EMPIRE",
+        "CIVICS/CIVIC_STATE_WORKFORCE"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_DEFENSIVE_TACTICS",
+        "CIVICS/CIVIC_RECORDED_HISTORY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_DRAMA_POETRY",
+      "required": [
+        "CIVICS/CIVIC_EARLY_EMPIRE"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_RECORDED_HISTORY",
+        "CIVICS/CIVIC_THEOLOGY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_MILITARY_TRAINING",
+      "required": [
+        "CIVICS/CIVIC_GAMES_RECREATION",
+        "CIVICS/CIVIC_MILITARY_TRADITION"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_MERCENARIES"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_DEFENSIVE_TACTICS",
+      "required": [
+        "CIVICS/CIVIC_GAMES_RECREATION",
+        "CIVICS/CIVIC_POLITICAL_PHILOSOPHY"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_CIVIL_SERVICE",
+        "CIVICS/CIVIC_FEUDALISM",
+        "CIVICS/CIVIC_NAVAL_TRADITION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_RECORDED_HISTORY",
+      "required": [
+        "CIVICS/CIVIC_DRAMA_POETRY",
+        "CIVICS/CIVIC_POLITICAL_PHILOSOPHY"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_CIVIL_SERVICE"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_THEOLOGY",
+      "required": [
+        "CIVICS/CIVIC_DRAMA_POETRY",
+        "CIVICS/CIVIC_MYSTICISM"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_DIVINE_RIGHT"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_NAVAL_TRADITION",
+      "required": [
+        "CIVICS/CIVIC_DEFENSIVE_TACTICS"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_FEUDALISM",
+      "required": [
+        "CIVICS/CIVIC_DEFENSIVE_TACTICS"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_GUILDS",
+        "CIVICS/CIVIC_MEDIEVAL_FAIRES",
+        "CIVICS/CIVIC_MERCENARIES"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_CIVIL_SERVICE",
+      "required": [
+        "CIVICS/CIVIC_DEFENSIVE_TACTICS",
+        "CIVICS/CIVIC_RECORDED_HISTORY"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_DIVINE_RIGHT",
+        "CIVICS/CIVIC_GUILDS"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_MERCENARIES",
+      "required": [
+        "CIVICS/CIVIC_FEUDALISM",
+        "CIVICS/CIVIC_MILITARY_TRAINING"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_EXPLORATION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_MEDIEVAL_FAIRES",
+      "required": [
+        "CIVICS/CIVIC_FEUDALISM"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_EXPLORATION",
+        "CIVICS/CIVIC_HUMANISM"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_GUILDS",
+      "required": [
+        "CIVICS/CIVIC_CIVIL_SERVICE",
+        "CIVICS/CIVIC_FEUDALISM"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_DIPLOMATIC_SERVICE",
+        "CIVICS/CIVIC_HUMANISM",
+        "CIVICS/CIVIC_REFORMED_CHURCH"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_DIVINE_RIGHT",
+      "required": [
+        "CIVICS/CIVIC_CIVIL_SERVICE",
+        "CIVICS/CIVIC_THEOLOGY"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_REFORMED_CHURCH"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_EXPLORATION",
+      "required": [
+        "CIVICS/CIVIC_MEDIEVAL_FAIRES",
+        "CIVICS/CIVIC_MERCENARIES"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_HUMANISM",
+      "required": [
+        "CIVICS/CIVIC_GUILDS",
+        "CIVICS/CIVIC_MEDIEVAL_FAIRES"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_MERCANTILISM",
+        "CIVICS/CIVIC_THE_ENLIGHTENMENT"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_DIPLOMATIC_SERVICE",
+      "required": [
+        "CIVICS/CIVIC_GUILDS"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_THE_ENLIGHTENMENT"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_REFORMED_CHURCH",
+      "required": [
+        "CIVICS/CIVIC_DIVINE_RIGHT",
+        "CIVICS/CIVIC_GUILDS"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_MERCANTILISM",
+      "required": [
+        "CIVICS/CIVIC_HUMANISM"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_CIVIL_ENGINEERING",
+        "CIVICS/CIVIC_COLONIALISM"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_THE_ENLIGHTENMENT",
+      "required": [
+        "CIVICS/CIVIC_DIPLOMATIC_SERVICE",
+        "CIVICS/CIVIC_HUMANISM"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_NATIONALISM",
+        "CIVICS/CIVIC_OPERA_BALLET"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_COLONIALISM",
+      "required": [
+        "CIVICS/CIVIC_MERCANTILISM"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_NATURAL_HISTORY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_CIVIL_ENGINEERING",
+      "required": [
+        "CIVICS/CIVIC_MERCANTILISM"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_URBANIZATION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_NATIONALISM",
+      "required": [
+        "CIVICS/CIVIC_THE_ENLIGHTENMENT"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_SCORCHED_EARTH",
+        "CIVICS/CIVIC_URBANIZATION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_OPERA_BALLET",
+      "required": [
+        "CIVICS/CIVIC_THE_ENLIGHTENMENT"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_NATURAL_HISTORY",
+      "required": [
+        "CIVICS/CIVIC_COLONIALISM"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_CONSERVATION",
+        "CIVICS/CIVIC_MASS_MEDIA"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_SCORCHED_EARTH",
+      "required": [
+        "CIVICS/CIVIC_NATIONALISM"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_URBANIZATION",
+      "required": [
+        "CIVICS/CIVIC_CIVIL_ENGINEERING",
+        "CIVICS/CIVIC_NATIONALISM"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_MASS_MEDIA",
+        "CIVICS/CIVIC_MOBILIZATION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_CONSERVATION",
+      "required": [
+        "CIVICS/CIVIC_NATURAL_HISTORY"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_CULTURAL_HERITAGE"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_CAPITALISM",
+      "required": [
+        "CIVICS/CIVIC_MASS_MEDIA"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_NUCLEAR_PROGRAM",
+      "required": [
+        "CIVICS/CIVIC_IDEOLOGY"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_MASS_MEDIA",
+      "required": [
+        "CIVICS/CIVIC_NATURAL_HISTORY",
+        "CIVICS/CIVIC_URBANIZATION"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_CAPITALISM",
+        "CIVICS/CIVIC_IDEOLOGY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_MOBILIZATION",
+      "required": [
+        "CIVICS/CIVIC_URBANIZATION"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_IDEOLOGY"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_IDEOLOGY",
+      "required": [
+        "CIVICS/CIVIC_MASS_MEDIA",
+        "CIVICS/CIVIC_MOBILIZATION"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_CLASS_STRUGGLE",
+        "CIVICS/CIVIC_COLD_WAR",
+        "CIVICS/CIVIC_NUCLEAR_PROGRAM",
+        "CIVICS/CIVIC_PROFESSIONAL_SPORTS",
+        "CIVICS/CIVIC_SUFFRAGE",
+        "CIVICS/CIVIC_TOTALITARIANISM"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_SUFFRAGE",
+      "required": [
+        "CIVICS/CIVIC_IDEOLOGY"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_TOTALITARIANISM",
+      "required": [
+        "CIVICS/CIVIC_IDEOLOGY"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_CLASS_STRUGGLE",
+      "required": [
+        "CIVICS/CIVIC_IDEOLOGY"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_COLD_WAR",
+      "required": [
+        "CIVICS/CIVIC_IDEOLOGY"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_RAPID_DEPLOYMENT",
+        "CIVICS/CIVIC_SPACE_RACE"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_PROFESSIONAL_SPORTS",
+      "required": [
+        "CIVICS/CIVIC_IDEOLOGY"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_SOCIAL_MEDIA"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_CULTURAL_HERITAGE",
+      "required": [
+        "CIVICS/CIVIC_CONSERVATION"
+      ],
+      "leadsTo": [],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_RAPID_DEPLOYMENT",
+      "required": [
+        "CIVICS/CIVIC_COLD_WAR"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_GLOBALIZATION"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_SPACE_RACE",
+      "required": [
+        "CIVICS/CIVIC_COLD_WAR"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_GLOBALIZATION",
+        "CIVICS/CIVIC_SOCIAL_MEDIA"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_GLOBALIZATION",
+      "required": [
+        "CIVICS/CIVIC_RAPID_DEPLOYMENT",
+        "CIVICS/CIVIC_SPACE_RACE"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_FUTURE_CIVIC"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_SOCIAL_MEDIA",
+      "required": [
+        "CIVICS/CIVIC_PROFESSIONAL_SPORTS",
+        "CIVICS/CIVIC_SPACE_RACE"
+      ],
+      "leadsTo": [
+        "CIVICS/CIVIC_FUTURE_CIVIC"
+      ],
+      "errors": []
+    },
+    {
+      "key": "CIVICS/CIVIC_FUTURE_CIVIC",
+      "required": [
+        "CIVICS/CIVIC_GLOBALIZATION",
+        "CIVICS/CIVIC_SOCIAL_MEDIA"
+      ],
+      "leadsTo": [],
+      "errors": []
+    }
+  ]
+}

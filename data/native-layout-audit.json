@@ -1,0 +1,228 @@
+{
+  "scope": "Standard snapshot; native page scripts executed offline against the gameplay database. All ordered fact items are compared, including conditional content, values, icon references and links. Simple/FrontPage emit no facts. Player-specific modifiers, unrevealed/randomized tech trees and expansion rules are outside this static reference. Unit lifespans are zero for this Standard snapshot.",
+  "pageCount": 1121,
+  "capturedPages": 985,
+  "translationErrors": [],
+  "layouts": [
+    {
+      "layout": "Belief",
+      "pages": 60,
+      "detailed": true,
+      "boxes": 60,
+      "items": 270,
+      "mismatches": [],
+      "source": "CivilopediaPage_Belief.lua",
+      "sha256": "68b2c719d76bc21a830e056aa20de144936b4c74243b5d37a02d6739e41140be"
+    },
+    {
+      "layout": "Building",
+      "pages": 79,
+      "detailed": true,
+      "boxes": 158,
+      "items": 1590,
+      "mismatches": [],
+      "source": "CivilopediaPage_Building.lua",
+      "sha256": "ac45fc6cbe265a3e5de8e8dec9834e860b500b9df0392cd090eb587fda2295ae"
+    },
+    {
+      "layout": "CityState",
+      "pages": 24,
+      "detailed": true,
+      "boxes": 24,
+      "items": 48,
+      "mismatches": [],
+      "source": "CivilopediaPage_CityState.lua",
+      "sha256": "7421d9421ebd3bd51213bb14dfec89efca117d46ba38eb8a0d1a759eafa53287"
+    },
+    {
+      "layout": "Civic",
+      "pages": 51,
+      "detailed": true,
+      "boxes": 155,
+      "items": 1009,
+      "mismatches": [],
+      "source": "CivilopediaPage_Civic.lua",
+      "sha256": "f72f22232ed4316bc8533f1527341335ff11d1ee2bd648932a8eb73ac0ba7e62"
+    },
+    {
+      "layout": "Civilization",
+      "pages": 19,
+      "detailed": true,
+      "boxes": 38,
+      "items": 439,
+      "mismatches": [],
+      "source": "CivilopediaPage_Civilization.lua",
+      "sha256": "3e8f434d4484085cdf29c37920e5dd0a891bfcf546b522dad42076e7d9fa9803"
+    },
+    {
+      "layout": "District",
+      "pages": 20,
+      "detailed": true,
+      "boxes": 55,
+      "items": 667,
+      "mismatches": [],
+      "source": "CivilopediaPage_District.lua",
+      "sha256": "205996294f06e3664fe9610fd5f6a21e45fead16c6a8d2e4e152bcea749e7c20"
+    },
+    {
+      "layout": "Feature",
+      "pages": 18,
+      "detailed": true,
+      "boxes": 18,
+      "items": 140,
+      "mismatches": [],
+      "source": "CivilopediaPage_Feature.lua",
+      "sha256": "4f28e1c8b84873b71f8d9054e5967f48f60a8713aeedbca7bb8f47d056cc8932"
+    },
+    {
+      "layout": "FrontPage",
+      "pages": 1,
+      "detailed": false,
+      "boxes": 0,
+      "items": 0,
+      "mismatches": [],
+      "source": "CivilopediaPage_FrontPage.lua",
+      "sha256": "8af56447a3d114756c732cd925613fa85cd3751cd744c859a5ffc0aa9eafc487"
+    },
+    {
+      "layout": "Government",
+      "pages": 10,
+      "detailed": true,
+      "boxes": 9,
+      "items": 36,
+      "mismatches": [],
+      "source": "CivilopediaPage_Government.lua",
+      "sha256": "d2817417615f18a81f37f5c279f2b0e1341cfe9dde153693fa03b60a1a392f2b"
+    },
+    {
+      "layout": "GreatPerson",
+      "pages": 177,
+      "detailed": true,
+      "boxes": 182,
+      "items": 728,
+      "mismatches": [],
+      "source": "CivilopediaPage_GreatPerson.lua",
+      "sha256": "fd0b7a05d9584dd7f657cbf1d64d608e9c86bab27feed45005231db8fb87e657"
+    },
+    {
+      "layout": "Improvement",
+      "pages": 23,
+      "detailed": true,
+      "boxes": 68,
+      "items": 558,
+      "mismatches": [],
+      "source": "CivilopediaPage_Improvement.lua",
+      "sha256": "0d492020182926f1ff6edead185df832b4d313cdfd6d05a7ab0ed386d2104a43"
+    },
+    {
+      "layout": "Leader",
+      "pages": 21,
+      "detailed": true,
+      "boxes": 42,
+      "items": 237,
+      "mismatches": [],
+      "source": "CivilopediaPage_Leader.lua",
+      "sha256": "93d03877ecfe644438dadd3f1332caf3841163e1352507c556967ad0c899cd59"
+    },
+    {
+      "layout": "Policy",
+      "pages": 103,
+      "detailed": true,
+      "boxes": 144,
+      "items": 579,
+      "mismatches": [],
+      "source": "CivilopediaPage_Policy.lua",
+      "sha256": "8b1cdd1fef1da709976c41045b8a0098dfaa7043f760adafbe94531fc65c0624"
+    },
+    {
+      "layout": "Project",
+      "pages": 18,
+      "detailed": true,
+      "boxes": 18,
+      "items": 100,
+      "mismatches": [],
+      "source": "CivilopediaPage_Project.lua",
+      "sha256": "f6b523a2672f7e79280bcaf4e7fd0b149c77e15c8896b0a5dacaffad7646db89"
+    },
+    {
+      "layout": "Religion",
+      "pages": 12,
+      "detailed": true,
+      "boxes": 7,
+      "items": 20,
+      "mismatches": [],
+      "source": "CivilopediaPage_Religion.lua",
+      "sha256": "29f09864141d31c5c1338e21f8eced5d7ca9590908837ee0d400ee50014688b2"
+    },
+    {
+      "layout": "Resource",
+      "pages": 49,
+      "detailed": true,
+      "boxes": 139,
+      "items": 743,
+      "mismatches": [],
+      "source": "CivilopediaPage_Resource.lua",
+      "sha256": "5002c2a2e8062d030cd66aacdf37e26360d7ffb683c93c72615bfc65acb4998f"
+    },
+    {
+      "layout": "Route",
+      "pages": 4,
+      "detailed": true,
+      "boxes": 11,
+      "items": 47,
+      "mismatches": [],
+      "source": "CivilopediaPage_Route.lua",
+      "sha256": "7e25fbfc1c818abf4e5689a0d07146c6e5a89060cc4d6cb255fc5212304495ab"
+    },
+    {
+      "layout": "Simple",
+      "pages": 135,
+      "detailed": false,
+      "boxes": 0,
+      "items": 0,
+      "mismatches": [],
+      "source": "CivilopediaPage_Simple.lua",
+      "sha256": "d58fa91049540545c2ffe89ecee3223e57b376301dff31b6e9e5164e28c37589"
+    },
+    {
+      "layout": "Technology",
+      "pages": 68,
+      "detailed": true,
+      "boxes": 196,
+      "items": 1294,
+      "mismatches": [],
+      "source": "CivilopediaPage_Technology.lua",
+      "sha256": "fa8a7af245b4e773125788e684fb4d1c65a7240fe4a425fdb544a83734dbba82"
+    },
+    {
+      "layout": "Terrain",
+      "pages": 13,
+      "detailed": true,
+      "boxes": 13,
+      "items": 188,
+      "mismatches": [],
+      "source": "CivilopediaPage_Terrain.lua",
+      "sha256": "415ee9326647418eb6d54abfe1acc5849ab43fac2ef5fb1904736b42541e8dd2"
+    },
+    {
+      "layout": "Unit",
+      "pages": 98,
+      "detailed": true,
+      "boxes": 190,
+      "items": 1934,
+      "mismatches": [],
+      "source": "CivilopediaPage_Unit.lua",
+      "sha256": "26fb562e6f101df06551f35889c324eff34163017eb6601b3106bc3eb3c31b44"
+    },
+    {
+      "layout": "UnitPromotion",
+      "pages": 118,
+      "detailed": true,
+      "boxes": 188,
+      "items": 796,
+      "mismatches": [],
+      "source": "CivilopediaPage_UnitPromotion.lua",
+      "sha256": "f7bee8cf3372bd880a076f25069214113c5e55d2bf26941c4ff9d2aedef973ea"
+    }
+  ]
+}

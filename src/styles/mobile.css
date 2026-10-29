@@ -1,0 +1,154 @@
+/* Reflow the native window instead of shrinking its text and controls.
+   Keep this after the native artwork rules so each compact layout has one owner. */
+@media (max-width: 1023px) {
+  body:has(.site-shell) { overflow: visible; }
+  .site-shell {
+    --window-frame-offset-x: 0px;
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: auto;
+    min-height: 100dvh;
+    margin: 0;
+    padding: max(8px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    border: 0;
+    display: block;
+    transform: none;
+    filter: none;
+  }
+  .site-header { height: 48px; padding-inline: 48px; }
+  .brand { font-size: clamp(20px, 4.8vw, 28px); line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+  .window-settings { inset: 0 0 auto auto; max-width: none; }
+  .window-settings>summary { width: 44px; height: 44px; background-size: 34px 34px; }
+  .window-settings>summary::after { inset: 10px; }
+  .window-settings .header-controls {
+    top: 48px;
+    width: min(300px, calc(100vw - 32px));
+    max-height: calc(100dvh - 80px - env(safe-area-inset-top));
+    padding: 16px;
+    overscroll-behavior: contain;
+  }
+  .control-label select { min-height: 44px; font-size: 16px; }
+  .theme-button, .settings-switch { min-height: 44px; margin-block: 0; }
+  .settings-switch { gap: 16px; }
+  .chapter-ledge { height: 104px; }
+  .chapter-navigation {
+    height: 104px;
+    justify-content: flex-start;
+    padding: 10px 8px 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 8px;
+    scrollbar-width: thin;
+  }
+  .chapter-tab { flex: 0 0 76px; width: 76px; height: 80px; padding-bottom: 29px; background-image: none; }
+  .chapter-tab::before { content: ''; position: absolute; top: 0; left: calc(50% - 25.5px); width: 51px; height: 51px; background: var(--game-launchbar-hook-button) 0 0 no-repeat; z-index: -1; }
+  .chapter-tab:hover::before, .chapter-tab:focus-visible::before { background-position: 0 -51px; }
+  .chapter-tab.selected::before, .chapter-tab:active::before { background-position: 0 -102px; }
+  .chapter-tab.selected::after { left: calc(50% - 33.5px); top: -10px; }
+  .site-shell .chapter-tooltip {
+    display: block !important;
+    top: 54px;
+    width: 74px;
+    padding: 0 2px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: #eee3c9;
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+  .workspace-toolbar { display: flex; flex-direction: column; align-items: stretch; height: auto; padding: 8px; gap: 6px; }
+  .pedia-search { width: 100%; height: 44px; margin: 0; border: 0; }
+  /* The magnifier is baked into the frame. Keep that artwork at its native
+     26px height while the transparent input retains a 44px touch target. */
+  .pedia-search::before {
+    content: '';
+    position: absolute;
+    inset: 9px 0;
+    border: solid transparent;
+    border-width: 13px 10px 13px 30px;
+    border-image: var(--game-controls-search2-normal) 13 10 12 30 fill stretch;
+    pointer-events: none;
+  }
+  .pedia-search input { top: 0; left: 0; width: 100%; height: 44px; padding: 10px 10px 10px 30px; font-size: 16px; line-height: normal; }
+  .search-results { top: 46px; left: 0; width: 100%; max-height: min(420px, 50dvh); overscroll-behavior: contain; }
+  .search-result, .search-retry { min-height: 44px; }
+  .result-copy { overflow-wrap: anywhere; }
+  .reading-tabs { height: 44px; padding: 0; align-items: center; gap: 4px; }
+  .history-button { width: 44px; height: 44px; margin: 0; background-image: none; }
+  .history-back { --history-art: var(--game-controls-arrowbuttonleft); }
+  .history-forward { --history-art: var(--game-controls-arrowbuttonright); }
+  .history-button::before { content: ''; display: block; width: 15px; height: 18px; margin: auto; background: var(--history-art) 0 0 / 15px 72px no-repeat; }
+  .history-button:hover:enabled::before { background-position: 0 -18px; }
+  .history-button:active:enabled::before { background-position: 0 -36px; }
+  .access-history { height: 44px; padding-top: 0; }
+  .history-visit { height: 44px; line-height: 44px; flex-basis: 150px; font-size: 13px; }
+  .page-grid { overflow: visible; clip-path: none; border-radius: 0 0 14px 14px; }
+  .main-panel, .article-grid, .front-grid { height: auto; min-width: 0; }
+  .article-grid, .front-grid { display: block; }
+  .entry-rail { height: auto; overflow: visible; direction: ltr; border-right: 0; border-bottom: 1px solid #7c6742; scrollbar-gutter: auto; }
+  .rail-title { display: flex; min-height: 48px; padding: 10px 12px; font-size: 14px; gap: 10px; }
+  .rail-disclosure>.rail-title>span { margin-left: auto; }
+  .rail-disclosure>.rail-title::after { content: '⌄'; margin-left: 0; font-size: 20px; transition: transform .15s; }
+  .rail-disclosure[open]>.rail-title::after { transform: rotate(180deg); }
+  .entry-rail-body { max-height: min(360px, 50dvh); overflow-y: auto; overscroll-behavior: contain; padding: 4px 10px 12px; }
+  .entry-group>summary, .entry-row { min-height: 44px; padding-block: 10px; font-size: 14px; line-height: 1.5; }
+  .front-rail { display: none; }
+  .article-scroll, .category-page, .overview-page { height: auto; overflow: visible; overscroll-behavior: auto; scrollbar-gutter: auto; padding: 0 clamp(4px, 1.5vw, 16px); }
+  .page-breadcrumb { padding: 8px 12px; gap: 0 6px; }
+  .page-breadcrumb a { display: inline-flex; align-items: center; min-height: 44px; }
+  .article-and-aside { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; min-height: 0; padding: 0; gap: 18px; }
+  .article-and-aside::before { inset: 0; }
+  .article-heading { padding: 12px 16px; }
+  .article-heading h1 { font-size: clamp(23px, 4vw, 28px); }
+  .article-chapter h2, .category-group h2, .section-heading { padding-inline: 24px; overflow-wrap: anywhere; }
+  .article-chapter p { margin-inline: 16px; font-size: 16px; line-height: 1.65; }
+  .ability-name { margin: 0 16px 8px; overflow-wrap: anywhere; }
+  .facts-column { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); align-items: start; align-content: start; gap: 16px; width: 100%; max-width: none; padding: 0 12px; margin: 0; }
+  .facts-column>* { min-width: 0; max-width: 100%; margin: 0; }
+  .game-portrait { width: 100%; max-width: 280px; justify-self: center; }
+  .facts-card { width: 100%; overflow-wrap: anywhere; }
+  .native-quote { line-height: 1.5; }
+  .native-fact-icon, .native-icon-label, .native-stat-section>a { overflow-wrap: anywhere; }
+  .native-fact-icon>span:last-child, .native-icon-label>span:last-child, .native-stat-section>a>span:last-child { min-width: 0; }
+  .entry-pagination { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-inline: 16px; gap: 12px; }
+  .entry-pagination>a { max-width: none; min-width: 0; min-height: 60px; padding: 8px 0; overflow-wrap: anywhere; }
+  .entry-pagination>a:last-child { margin-left: 0; }
+  .entry-pagination>a>span { min-width: 0; }
+  .overview-hero { min-height: 250px; aspect-ratio: auto; padding: 28px 16px; background-size: 100% 100%; }
+  .hero-copy h1 { font-size: clamp(26px, 4vw, 34px); }
+  .hero-copy>p:not(.eyebrow) { font-size: 16px; }
+  .hero-counts { flex-wrap: wrap; gap: 12px 24px; }
+  .chapter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-inline: 8px; }
+  .chapter-card { grid-template-columns: 40px minmax(0, 1fr); min-height: 76px; padding: 12px 6px; gap: 4px 8px; }
+  .chapter-card .game-icon { transform: none; }
+  .chapter-card h3 { font-size: 14px; overflow-wrap: anywhere; }
+  .category-title { padding-inline: 12px; gap: 12px; }
+  .category-title>div { min-width: 0; }
+  .category-title h1 { overflow-wrap: anywhere; }
+  .entry-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding-inline: 8px; }
+  .entry-card { min-width: 0; min-height: 60px; font-size: 14px; gap: 8px; }
+  .entry-card>span:not(.game-icon) { min-width: 0; overflow-wrap: anywhere; }
+  .front-page-heading { height: auto; min-height: 160px; aspect-ratio: 738 / 295; }
+  .front-page-heading h1 { font-size: clamp(28px, 6vw, 54px); overflow-wrap: anywhere; }
+  .native-page-footer { margin-top: 16px; }
+}
+
+@media (max-width: 599px) {
+  .chapter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .facts-column { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 379px) {
+  .chapter-grid, .entry-card-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (min-width: 900px) and (max-width: 1023px) {
+  .article-and-aside:not(.prose-page) { grid-template-columns: minmax(0, 1fr) 280px; gap: 18px 8px; }
+  .facts-column { grid-template-columns: minmax(0, 1fr); padding-inline: 0 12px; }
+}

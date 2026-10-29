@@ -1,16 +1,16 @@
 ---
+import Layout from '../components/Layout.astro';
+import {getContent} from '../lib/content';
+const {locales} = getContent();
 ---
-
-<html lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
-	</head>
-	<body>
-		<h1>Astro</h1>
-	</body>
-</html>
+<Layout title="Civilopedia VI">
+  <noscript><main class="edition-page"><h1>Civilopedia VI</h1><p>Choose a language to open the encyclopedia.</p><ul>{locales.map(locale => <li><a href={`/${locale.slug}/standard/`} lang={locale.slug}>{locale.name}</a></li>)}</ul></main></noscript>
+</Layout>
+<script>
+ import languages from '../../public/data/languages.json';
+ import {languageStorageKey, startLocale} from '../lib/start-page';
+ let saved: string | null = null;
+ try { saved = localStorage.getItem(languageStorageKey); } catch {}
+ const locale = startLocale(languages.map(language => language.slug), saved, navigator.languages);
+ window.location.replace(`/${locale}/standard/`);
+</script>

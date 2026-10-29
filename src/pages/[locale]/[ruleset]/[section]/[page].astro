@@ -1,0 +1,31 @@
+---
+import PageBreadcrumb from "../../../../components/PageBreadcrumb.astro";
+import NativeStatBox from "../../../../components/NativeStatBox.astro";
+import GameIcon from "../../../../components/GameIcon.astro";
+import {entryIcon} from "../../../../lib/ui-art";
+import {orderedEntryGroups} from "../../../../lib/entry-groups";
+import PageShell from "../../../../components/PageShell.astro";
+import EntryRail from "../../../../components/EntryRail.astro";
+import RichText from "../../../../components/RichText.astro";
+import {getContent,getLocale,getEntry,entryName,entryUrl,sortedEntries} from "../../../../lib/content";
+import {plainCivText,entryText} from "../../../../lib/civ-format";
+import {ui} from "../../../../lib/ui-text";
+  const { locale: slug, ruleset, section, page } = Astro.params; const locale = await getLocale(slug!); const entry = getEntry(section!, page!); if (!locale || !entry || ruleset !== "standard") return Astro.rewrite("/404");
+  const data = getContent(), t = locale.t, category = data.sections.find((s) => s.id === section)!;
+  const siblings = orderedEntryGroups(sortedEntries(locale, section!),data.groupOrder,group=>locale.t(data.groups[group]??group),locale.slug).flatMap(([,rows])=>rows), index = siblings.findIndex((s) => s.key === entry.key), previous = siblings[index - 1], next = siblings[index + 1];
+
+  const frontPage = entry.layout === 'FrontPage';
+  const label = (key: string) => key.startsWith("LOC_") ? t(key) : ui(locale.id, key);
+  // CivilopediaPage_Simple.lua omits a first chapter title matching the page title.
+  const chapters = entry.chapters.map((chapter, index) => ({
+    ...chapter, index,
+    showHeading: Boolean(chapter.title) && !(entry.layout === 'Simple' && index === 0 && label(chapter.title) === entryName(locale, entry)),
+  }));
+  const headingChapters = chapters.filter(chapter => chapter.showHeading);
+
+---
+<PageShell description={plainCivText(entryText(t,entry,entry.chapters[0]?.paragraphs[0]??entry.name,locale.slug)).slice(0,170)} title={entryName(locale, entry)} locale={locale} section={section!} current={entry}><div class="article-grid"><EntryRail locale={locale} section={section!} current={page!} title={t(category.name)} /><div class="article-scroll"><PageBreadcrumb locale={locale} section={section} current={entry}/><div class:list={["article-and-aside",frontPage && "front-page",entry.layout === "Civilization" && "civilization-page",(entry.hidePortrait || (!entry.portrait && !entryIcon(entry.key))) && !entry.stats.length && !entry.related.length && !entry.nativeSidebar?.length && "prose-page"]}>{frontPage ? <header class="front-page-heading"><h1 id="entry-title">{t('LOC_UI_PEDIA_TITLE')}</h1></header> : <header class="article-heading"><div><p class="eyebrow">{t(category.name)}</p><h1 id="entry-title">{entryName(locale, entry)}</h1></div></header>}<article class="entry-article" aria-labelledby="entry-title">
+    {chapters.map((chapter) => <section id={`chapter-${chapter.index}`} class={`article-chapter ${chapter.title === "quotation" ? "quotation" : ""}`}>{chapter.showHeading && <h2>{label(chapter.title)}</h2>}{chapter.bodyTitle && <h3 class="ability-name">{label(chapter.bodyTitle)}</h3>}{chapter.paragraphs.map((p) => <p><RichText text={entryText(t, entry, p, locale.slug)} /></p>)}</section>)}
+    {!entry.chapters.length && !entry.nativeLayout && <section class="article-chapter"><h2>{ui(locale.id, "overview")}</h2><p>{entryName(locale, entry)}</p></section>}
+    {!frontPage && <nav class="entry-pagination" aria-label="Adjacent entries">{previous ? <a href={entryUrl(locale, previous)}><small>← {ui(locale.id, "previous")}</small><span><GameIcon entry={previous.key} section={previous.section} size={24}/>{entryName(locale, previous)}</span></a> : <span />}{next && <a href={entryUrl(locale, next)}><small>{ui(locale.id, "next")} →</small><span><GameIcon entry={next.key} section={next.section} size={24}/>{entryName(locale, next)}</span></a>}</nav>}
+  </article><aside class="facts-column">{!entry.hidePortrait && (entry.portrait || entryIcon(entry.key)) && <figure class:list={["game-portrait",entry.layout === "Leader" && "tall-portrait"]}>{entry.portrait?<img src={entry.portrait} width="256" height="256" alt={entryName(locale,entry)}/>:<GameIcon entry={entry.key} size={256} large fluid/>}<figcaption>{entryName(locale,entry)}</figcaption></figure>}{entry.quotes?.map(quote => <blockquote class="native-quote"><RichText text={entryText(t,entry,quote.text,locale.slug)}/></blockquote>)}{entry.stats.length > 0 && <section class="facts-card"><h2>{ui(locale.id, "characteristics")}</h2><dl>{entry.stats.map((stat) => <div class:list={["stat-line",typeof stat.value === "number" && "numeric"]}><dt>{stat.icon && <RichText text={stat.icon} />}{label(stat.label)}</dt><dd>{typeof stat.value === "string" && stat.value.startsWith("LOC_") ? t(stat.value) : stat.value}</dd></div>)}</dl><p class="stats-note">{ui(locale.id, "statsNote")}</p></section>}{entry.related.map((group) => <section class="facts-card related-card"><h2>{label(group.label)}</h2>{group.keys.map((key) => { const e = data.entries.find((e) => e.key === key); return e ? <a href={entryUrl(locale, e)}><GameIcon entry={e.key} section={e.section} size={32}/>{entryName(locale, e)}<span class="related-arrow" aria-hidden="true">›</span></a> : null; })}</section>)}{entry.nativeSidebar?.map(box => <NativeStatBox box={box} entry={entry} entries={data.entries} locale={locale}/>)}{!entry.nativeLayout && headingChapters.length > 1 && <nav class="on-this-page" aria-label={ui(locale.id, "jump")}><h2>{ui(locale.id, "jump")}</h2>{headingChapters.map((c) => <a href={`#chapter-${c.index}`}>{label(c.title)}</a>)}</nav>}</aside><div class="native-page-footer" aria-hidden="true"></div></div></div></div></PageShell>

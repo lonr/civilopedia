@@ -1,0 +1,18 @@
+---
+import GameIcon from './GameIcon.astro';
+import {entryUrl,type LocalizedLocale} from '../lib/content';
+import type {GameEntry,NativeFactIcon} from '../lib/content-types';
+interface Props {icon:NativeFactIcon;locale:LocalizedLocale;entries:GameEntry[];text?:string;value?:string|number;}
+const {icon,locale,entries,text,value}=Astro.props;
+const target=icon.target?entries.find(e=>e.key===icon.target):undefined;
+const Tag=target?'a':'div';
+const translate=(s:string)=>locale.t(s);
+// These glyphs are white in the native stat controls; keep their high resolution
+// alpha silhouettes rather than the colored/outlined encyclopedia portrait art.
+const color=/^ICON_(?:CITYSTATE_|RELIGION_)/u.test(icon.icon)?'#fff':undefined;
+---
+<Tag class="native-fact-icon" href={target?entryUrl(locale,target):undefined} title={icon.tooltip&&icon.tooltip!==text?translate(icon.tooltip):undefined}>
+ <GameIcon icon={icon.icon} size={40} color={color} label={!text&&icon.tooltip?translate(icon.tooltip):undefined}/>
+ {value!==undefined&&<span class="native-fact-number">{typeof value==='string'?translate(value):value}</span>}
+ {text&&<span>{translate(text)}</span>}
+</Tag>

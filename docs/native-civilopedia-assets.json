@@ -1,0 +1,1382 @@
+{
+  "gameAssets": "<game Assets directory>",
+  "screen": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+  "styles": "Base/Assets/UI/Civ6_Styles.xml",
+  "assets": [
+    {
+      "name": "CivilopediaChapter32",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 135,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "Icon",
+            "Anchor": "L,C",
+            "Texture": "CivilopediaChapter32",
+            "Size": "32,32"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2401,
+          "context": "Civilopedia_SectionTabIcon",
+          "element": "Civilopedia_SectionTabIcon",
+          "attributes": {
+            "Anchor": "C,C",
+            "Texture": "CivilopediaChapter32",
+            "Size": "32,32"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2401,
+          "context": "Civilopedia_SectionTabIcon",
+          "element": "Civilopedia_SectionTabIcon",
+          "attributes": {
+            "Anchor": "C,C",
+            "Texture": "CivilopediaChapter32",
+            "Size": "32,32"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Civilopedia.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Civilopedia/CivilopediaChapter32.png",
+          "width": 256,
+          "height": 256,
+          "sha256": "4446f555fa8b6f906232fb8014a99e1b520ad8db2fc5a753ca53746cc58c97d0"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Civilopedia_Banner",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 17,
+          "context": "CivilopediaScreen",
+          "element": "Grid",
+          "attributes": {
+            "Texture": "Civilopedia_Banner",
+            "SliceCorner": "8,8",
+            "SliceTextureSize": "16,16",
+            "Size": "260,parent-124",
+            "Offset": "-5,124"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Civilopedia.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Civilopedia/Civilopedia_Banner.png",
+          "width": 16,
+          "height": 16,
+          "sha256": "608c11441ccc5a950fecaa0c6154e2239e1d5e3dab14da0dcbe2353beaeace7b"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Civilopedia_ChapterHeader",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 66,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "FrontPageTitle",
+            "Texture": "Civilopedia_ChapterHeader",
+            "Size": "738x295"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Civilopedia.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Civilopedia/Civilopedia_ChapterHeader.png",
+          "width": 738,
+          "height": 295,
+          "sha256": "8550fd4d87da59ffe6ca6d650545b2161b9a0179b9181cc74e6165cd442313c0"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Civilopedia_IconSlot50",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 263,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "Icon",
+            "Texture": "Civilopedia_IconSlot50",
+            "StretchMode": "Uniform",
+            "Size": "50,50"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 263,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "Icon",
+            "Texture": "Civilopedia_IconSlot50",
+            "StretchMode": "Uniform",
+            "Size": "50,50"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 263,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "Icon1",
+            "Texture": "Civilopedia_IconSlot50",
+            "StretchMode": "Uniform",
+            "Size": "50,50"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 263,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "Icon2",
+            "Texture": "Civilopedia_IconSlot50",
+            "StretchMode": "Uniform",
+            "Size": "50,50"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 263,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "Icon3",
+            "Texture": "Civilopedia_IconSlot50",
+            "StretchMode": "Uniform",
+            "Size": "50,50"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 263,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "Icon4",
+            "Texture": "Civilopedia_IconSlot50",
+            "StretchMode": "Uniform",
+            "Size": "50,50"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Civilopedia.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Civilopedia/Civilopedia_IconSlot50.png",
+          "width": 50,
+          "height": 50,
+          "sha256": "37e8962fc92302b931ac7a93786d842524e65dfef0ea119be39c53a345bb5b8b"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Civilopedia_IconSlot80",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 193,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "Icon",
+            "Size": "80,80",
+            "Texture": "Civilopedia_IconSlot80"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Civilopedia.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Civilopedia/Civilopedia_IconSlot80.png",
+          "width": 80,
+          "height": 80,
+          "sha256": "636432ebd2cf29d55b3c1e5d4490ccaba64125ea073f9f00365d0fe4363a78ca"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Civilopedia_PageEdge",
+      "references": [],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Civilopedia.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Civilopedia/Civilopedia_PageEdge.png",
+          "width": 20,
+          "height": 8,
+          "sha256": "0b231e505940583cd78ecb6fa5a70566a1530da6b4422b9c91bd51d4becb0ced"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Civilopedia_PageHeader",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2372,
+          "context": "Civilopedia_PageHeader",
+          "element": "Civilopedia_PageHeader",
+          "attributes": {
+            "Texture": "Civilopedia_PageHeader",
+            "Size": "732,58"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2372,
+          "context": "Civilopedia_PageHeader",
+          "element": "Civilopedia_PageHeader",
+          "attributes": {
+            "Texture": "Civilopedia_PageHeader",
+            "Size": "732,58"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Civilopedia.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Civilopedia/Civilopedia_PageHeader.png",
+          "width": 732,
+          "height": 58,
+          "sha256": "8835f9ab8db3510d411946504507dcf686916b5be2df4cf8d4d05023d79a7dcf"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Civilopedia_PageSubheader",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2375,
+          "context": "Civilopedia_PageSubHeader",
+          "element": "Civilopedia_PageSubHeader",
+          "attributes": {
+            "Texture": "Civilopedia_PageSubheader",
+            "SliceCorner": "64,32",
+            "SliceTextureSize": "128,58",
+            "Size": "742,58"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2375,
+          "context": "Civilopedia_PageSubHeader",
+          "element": "Civilopedia_PageSubHeader",
+          "attributes": {
+            "Texture": "Civilopedia_PageSubheader",
+            "SliceCorner": "64,32",
+            "SliceTextureSize": "128,58",
+            "Size": "742,58"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Civilopedia.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Civilopedia/Civilopedia_PageSubheader.png",
+          "width": 128,
+          "height": 58,
+          "sha256": "248b44f98ec8df77e0c1cb00423fcbe9309c7d75a30c23dc05a421e8f0ff9f3d"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Civilopedia_PortraitSquare",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 204,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "Root",
+            "Texture": "Civilopedia_PortraitSquare",
+            "Size": "298,295"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 204,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "Root",
+            "Texture": "Civilopedia_PortraitSquare",
+            "Size": "256,256"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 204,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "Root",
+            "Anchor": "C,T",
+            "Texture": "Civilopedia_PortraitSquare",
+            "Size": "298,295",
+            "StretchMode": "UniformToFill"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 204,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "PortraitIcon",
+            "Texture": "Civilopedia_PortraitSquare",
+            "Size": "256,256",
+            "StretchMode": "Auto",
+            "Anchor": "C,C"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Civilopedia.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Civilopedia/Civilopedia_PortraitSquare.png",
+          "width": 298,
+          "height": 285,
+          "sha256": "0a603a1cfa430e5ac099089625f87aab0e1dcdb97f918ae85f6acaf09dbed601"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Civilopedia_PortraitTall",
+      "references": [],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Civilopedia.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Civilopedia/Civilopedia_PortraitTall.png",
+          "width": 316,
+          "height": 425,
+          "sha256": "e5d1348a705e3e2e0931ea96b301abdac2ea614431a1f74cbbc4d91d8dcd195b"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Civilopedia_QuoteButton",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2417,
+          "context": "Civilopedia_RightColumnQuotePanel",
+          "element": "Civilopedia_RightColumnQuotePanel",
+          "attributes": {
+            "Anchor": "C,T",
+            "Texture": "Civilopedia_QuoteButton",
+            "SliceCorner": "53,43",
+            "SliceTextureSize": "102,84",
+            "Size": "260,100"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2417,
+          "context": "Civilopedia_RightColumnQuotePanel",
+          "element": "Civilopedia_RightColumnQuotePanel",
+          "attributes": {
+            "Anchor": "C,T",
+            "Texture": "Civilopedia_QuoteButton",
+            "SliceCorner": "53,43",
+            "SliceTextureSize": "102,84",
+            "Size": "260,100"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Civilopedia.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Civilopedia/Civilopedia_QuoteButton.png",
+          "width": 102,
+          "height": 588,
+          "sha256": "ab76c83dfd69874fba0de4978eab5b9b1fed11a47b99a2542ea93e0bfe2dff7e"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Civilopedia_StatsFrame",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2380,
+          "context": "Civilopedia_StatsFrame",
+          "element": "Civilopedia_StatsFrame",
+          "attributes": {
+            "Texture": "Civilopedia_StatsFrame",
+            "SliceCorner": "17,17",
+            "SliceTextureSize": "34,34",
+            "Color": "255,255,255,128"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2380,
+          "context": "Civilopedia_StatsFrame",
+          "element": "Civilopedia_StatsFrame",
+          "attributes": {
+            "Texture": "Civilopedia_StatsFrame",
+            "SliceCorner": "17,17",
+            "SliceTextureSize": "34,34",
+            "Color": "255,255,255,128"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Civilopedia.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Civilopedia/Civilopedia_StatsFrame.png",
+          "width": 34,
+          "height": 34,
+          "sha256": "ae2bab8dfcdf5a0bf350cb247c1bee973e3d86eed2823955ca59d1253254c7d6"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Civilopedia_TopicHeader",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2424,
+          "context": "Civilopedia_ChapterHeader",
+          "element": "Civilopedia_ChapterHeader",
+          "attributes": {
+            "Texture": "Civilopedia_TopicHeader",
+            "SliceCorner": "64,21",
+            "SliceTextureSize": "128,42"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2413,
+          "context": "Civilopedia_LeftColumnChapterHeader",
+          "element": "Civilopedia_LeftColumnChapterHeader",
+          "attributes": {
+            "Texture": "Civilopedia_TopicHeader",
+            "SliceCorner": "64,21",
+            "SliceTextureSize": "128,42"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2413,
+          "context": "Civilopedia_LeftColumnChapterHeader",
+          "element": "Civilopedia_LeftColumnChapterHeader",
+          "attributes": {
+            "Texture": "Civilopedia_TopicHeader",
+            "SliceCorner": "64,21",
+            "SliceTextureSize": "128,42"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2424,
+          "context": "Civilopedia_ChapterHeader",
+          "element": "Civilopedia_ChapterHeader",
+          "attributes": {
+            "Texture": "Civilopedia_TopicHeader",
+            "SliceCorner": "64,21",
+            "SliceTextureSize": "128,42"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Civilopedia.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Civilopedia/Civilopedia_TopicHeader.png",
+          "width": 128,
+          "height": 42,
+          "sha256": "749c27be300408d5b15f2a23905cf0f99a13865458256a0e0e762daaaee2be98"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_ArrowButtonLeft",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 43,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "BackIcon",
+            "Anchor": "C,C",
+            "Texture": "Controls_ArrowButtonLeft",
+            "Size": "19,23",
+            "StateOffsetIncrement": "0,23"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_ArrowButtonLeft.png",
+          "width": 19,
+          "height": 92,
+          "sha256": "a0054ded871dd7bd362cbf5f7f21d3f3adef8fed59dea6ca204c606021f12350"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_ArrowButtonRight",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 54,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "ForwardIcon",
+            "Anchor": "C,C",
+            "Texture": "Controls_ArrowButtonRight",
+            "Size": "19,23",
+            "StateOffsetIncrement": "0,23"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_ArrowButtonRight.png",
+          "width": 19,
+          "height": 92,
+          "sha256": "47887a04692fd03bafad52a87945f865933aad0fa04927eb0b38c0c0668dacbb"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_Bolt",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 127,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "Icon",
+            "Anchor": "L,C",
+            "Size": "9,10",
+            "Texture": "Controls_Bolt"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_Bolt.png",
+          "width": 9,
+          "height": 10,
+          "sha256": "e3796a3bee4a9c6a59d60db1cef7ad9d5a682b83ee5b2bb7046bf36f1bd120a5"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_ButtonControl_Brown",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2394,
+          "context": "Civilopedia_PageTabButton",
+          "element": "GridData",
+          "attributes": {
+            "Texture": "Controls_ButtonControl_Brown",
+            "SliceCorner": "12,12",
+            "SliceTextureSize": "24,24",
+            "StateOffsetIncrement": "0,24"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2394,
+          "context": "Civilopedia_PageTabButton",
+          "element": "GridData",
+          "attributes": {
+            "Texture": "Controls_ButtonControl_Brown",
+            "SliceCorner": "12,12",
+            "SliceTextureSize": "24,24",
+            "StateOffsetIncrement": "0,24"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_ButtonControl_Brown.png",
+          "width": 24,
+          "height": 144,
+          "sha256": "b09e6b9e23eac2672556aea5c3c39c827fcc985773d8b9799cef58def7b87ce5"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_ButtonLightweight",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 647,
+          "context": "ButtonLightWeightGrid",
+          "element": "ButtonLightWeightGrid",
+          "attributes": {
+            "Texture": "Controls_ButtonLightweight",
+            "InnerPadding": "10,10",
+            "StateOffsetIncrement": "0,32",
+            "SliceCorner": "16,16",
+            "SliceTextureSize": "32,32",
+            "MinSize": "32,32"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_ButtonLightweight.png",
+          "width": 32,
+          "height": 224,
+          "sha256": "4686cf1dc16f4ea3f86b08a70bdb65d2111b25b5313ba04189730981e0b0dc99"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_Close",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 1166,
+          "context": "CloseButtonSmall",
+          "element": "CloseButtonSmall",
+          "attributes": {
+            "Texture": "Controls_Close",
+            "Size": "34,34",
+            "StateOffsetIncrement": "0,34"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_Close.png",
+          "width": 34,
+          "height": 170,
+          "sha256": "c4dc04e49a4ecdf31e32aab4ca9c6ee882a26a8289fd9f565e33244ac02835db"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_Compass",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2389,
+          "context": "Civilopedia_PageContentFooter",
+          "element": "Image",
+          "attributes": {
+            "Anchor": "C,T",
+            "Texture": "Controls_Compass",
+            "Size": "193,122",
+            "Color": "120,113,102,255"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2389,
+          "context": "Civilopedia_PageContentFooter",
+          "element": "Image",
+          "attributes": {
+            "Anchor": "C,T",
+            "Texture": "Controls_Compass",
+            "Size": "193,122",
+            "Color": "120,113,102,255"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_Compass.png",
+          "width": 193,
+          "height": 122,
+          "sha256": "ae8c7eaac3340094e4faaa9d8c0a64c0a7c2c03da233915e3102c6b200dff378"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_Div2",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 1326,
+          "context": "Civilopedia_PageContentFooter",
+          "element": "Grid",
+          "attributes": {
+            "Anchor": "C,T",
+            "Offset": "0,117",
+            "Texture": "Controls_Div2",
+            "SliceCorner": "27,4",
+            "SliceTextureSize": "54,8",
+            "Size": "parent,8",
+            "Color": "120,113,102,255"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 1326,
+          "context": "Civilopedia_PageContentFooter",
+          "element": "Grid",
+          "attributes": {
+            "Anchor": "C,T",
+            "Offset": "0,117",
+            "Texture": "Controls_Div2",
+            "SliceCorner": "27,4",
+            "SliceTextureSize": "54,8",
+            "Size": "parent,8",
+            "Color": "120,113,102,255"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_Div2.png",
+          "width": 54,
+          "height": 8,
+          "sha256": "3bf10e1febfc9078964f8a7ea943a8ced45c27af41f870405fe357383c8808c4"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_ExpandButton",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 156,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "Expand",
+            "Anchor": "R,C",
+            "Offset": "10,0",
+            "Size": "22,22",
+            "Texture": "Controls_ExpandButton"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_ExpandButton.png",
+          "width": 22,
+          "height": 44,
+          "sha256": "4266feaca1bec3fd13baa48bce4b1944bd9bb45021acdecdf80e321da45360b2"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_OptionFrame",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2397,
+          "context": "Civilopedia_PageTabHeaderOverlay",
+          "element": "Civilopedia_PageTabHeaderOverlay",
+          "attributes": {
+            "Texture": "Controls_OptionFrame",
+            "SliceCorner": "17,14",
+            "SliceTextureSize": "34,28",
+            "Size": "230,32"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2397,
+          "context": "Civilopedia_PageTabHeaderOverlay",
+          "element": "Civilopedia_PageTabHeaderOverlay",
+          "attributes": {
+            "Texture": "Controls_OptionFrame",
+            "SliceCorner": "17,14",
+            "SliceTextureSize": "34,28",
+            "Size": "230,32"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_OptionFrame.png",
+          "width": 34,
+          "height": 28,
+          "sha256": "9414f7c101b74b578e2137f4cfb7245f7ccbeb7ad74157bdbf2e6f4b28dee1fd"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_OptionPanel",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 117,
+          "context": "CivilopediaScreen",
+          "element": "Grid",
+          "attributes": {
+            "Texture": "Controls_OptionPanel",
+            "SliceCorner": "3,3",
+            "SliceSize": "10,52",
+            "SliceTextureSize": "16,64",
+            "Size": "250,auto",
+            "AutoSizePadding": "0,5"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_OptionPanel.png",
+          "width": 16,
+          "height": 64,
+          "sha256": "bb683ec4c1e829aacb308ae483e35d0b32d49b90393f24db34fba15d7c01a441"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_Placeholder256",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 205,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "ID": "PortraitIcon",
+            "Anchor": "C,C",
+            "Texture": "Controls_Placeholder256",
+            "Size": "256,256"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_Placeholder256.png",
+          "width": 256,
+          "height": 256,
+          "sha256": "a4129c0b41c45a86c448cdaa5fd44cf07558a53c7b8c5e3dfd136a749ddc7c5c"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_Play",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 223,
+          "context": "CivilopediaScreen",
+          "element": "Button",
+          "attributes": {
+            "ID": "PlayQuote",
+            "Anchor": "C,C",
+            "Texture": "Controls_Play",
+            "StateOffsetIncrement": "0",
+            "Size": "57,57"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_Play.png",
+          "width": 57,
+          "height": 57,
+          "sha256": "074ae865e508ed2f92eea0295368c88255eecbff82a386f630462728fe475314"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_ScrollHandle",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 185,
+          "context": "ScrollThumb",
+          "element": "ScrollThumb",
+          "attributes": {
+            "Texture": "Controls_ScrollHandle",
+            "Size": "5,12",
+            "StateOffsetIncrement": "0,0",
+            "SliceCorner": "3,6",
+            "SliceTextureSize": "5,12",
+            "Color": "35,73,114,255"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_ScrollHandle.png",
+          "width": 5,
+          "height": 12,
+          "sha256": "e66578c6485cc963a770472e74f8342063a22bf1a68285e6e3bdce3d1a9e6a02"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_ScrollHandleBlue",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 810,
+          "context": "Slider_BlueThumb",
+          "element": "Slider_BlueThumb",
+          "attributes": {
+            "Texture": "Controls_ScrollHandleBlue",
+            "Size": "4,12",
+            "Vertical": "1",
+            "SliceCorner": "2,5",
+            "StateOffsetIncrement": "0,0",
+            "SliceTextureSize": "4,12"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 810,
+          "context": "Slider_BlueThumb",
+          "element": "Slider_BlueThumb",
+          "attributes": {
+            "Texture": "Controls_ScrollHandleBlue",
+            "Size": "4,12",
+            "Vertical": "1",
+            "SliceCorner": "2,5",
+            "StateOffsetIncrement": "0,0",
+            "SliceTextureSize": "4,12"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_ScrollHandleBlue.png",
+          "width": 4,
+          "height": 12,
+          "sha256": "0ff5e84d98192a0057e8c523afb2c2aa92c8318809e8db6b6164e803f46f1834"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_ScrollbarBlue",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 811,
+          "context": "Slider_Blue",
+          "element": "Slider_Blue",
+          "attributes": {
+            "Texture": "Controls_ScrollbarBlue",
+            "Size": "10,14",
+            "Vertical": "1",
+            "SliceCorner": "4,6",
+            "SliceTextureSize": "10,14"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_ScrollbarBlue.png",
+          "width": 10,
+          "height": 14,
+          "sha256": "2fe91898d5207882499ade19c51e674b452906eac3a1d1e7e7b2c065b1cc0899"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_ScrollbarH",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 184,
+          "context": "ScrollHorizontalBacking",
+          "element": "ScrollHorizontalBacking",
+          "attributes": {
+            "Texture": "Controls_ScrollbarH",
+            "Size": "12,8",
+            "StateOffsetIncrement": "0,0",
+            "Vertical": "0",
+            "SliceCorner": "6,0",
+            "SliceTextureSize": "12,8"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_ScrollbarH.png",
+          "width": 12,
+          "height": 8,
+          "sha256": "318b8892929d4c30c373122022eaec43eca7e98fd7956e0c5c04a5dda41a04e2"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_ScrollbarV",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 183,
+          "context": "ScrollVerticalBacking",
+          "element": "ScrollVerticalBacking",
+          "attributes": {
+            "Texture": "Controls_ScrollbarV",
+            "Size": "11,14",
+            "StateOffsetIncrement": "0,0",
+            "Vertical": "1",
+            "SliceCorner": "5,7",
+            "SliceTextureSize": "11,14",
+            "Color": "35,73,114,255"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_ScrollbarV.png",
+          "width": 11,
+          "height": 14,
+          "sha256": "945737c06983295a505c71f835242966c06b181671d141d12021e6e7118f5cc5"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_Search2",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2410,
+          "context": "Civilopedia_SearchPanel",
+          "element": "Civilopedia_SearchPanel",
+          "attributes": {
+            "Texture": "Controls_Search2",
+            "SliceCorner": "30,13",
+            "SliceTextureSize": "41,26",
+            "Size": "250,26"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2410,
+          "context": "Civilopedia_SearchPanel",
+          "element": "Civilopedia_SearchPanel",
+          "attributes": {
+            "Texture": "Controls_Search2",
+            "SliceCorner": "30,13",
+            "SliceTextureSize": "41,26",
+            "Size": "250,26"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_Search2.png",
+          "width": 41,
+          "height": 182,
+          "sha256": "3cac2e0993e4466c01438a5813589dc38974a1c8de7368639514d349b307ef6c"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_SubHeader2",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 6,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "Size": "parent,40",
+            "Texture": "Controls_SubHeader2.dds"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_SubHeader2.png",
+          "width": 40,
+          "height": 40,
+          "sha256": "61b01e4d4c3ea26c30932b65fffd631a497c220ef35d3911fba25574a50b6051"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_TabLedge2",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 22,
+          "context": "CivilopediaScreen",
+          "element": "Grid",
+          "attributes": {
+            "Anchor": "C,T",
+            "Size": "1028,61",
+            "Offset": "0,28",
+            "Texture": "Controls_TabLedge2",
+            "SliceCorner": "194,18",
+            "SliceSize": "52,26",
+            "SliceTextureSize": "438,61"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_TabLedge2.png",
+          "width": 438,
+          "height": 61,
+          "sha256": "504b6fb40d9d7045ee367cbfd94aa0605b8e668c16b8aab6d7553ea641fe97ab"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_TabLedge2_Fill",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 23,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "Anchor": "C,C",
+            "Size": "639,27",
+            "Texture": "Controls_TabLedge2_Fill",
+            "StretchMode": "Tile"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_TabLedge2_Fill.png",
+          "width": 259,
+          "height": 27,
+          "sha256": "678e128b9abf4505d1b4b7d5532c5594451601d90bd73c2aac51be3f3fe90fe3"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Controls_WindowTitle",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 1508,
+          "context": "WindowFrameTitle",
+          "element": "WindowFrameTitle",
+          "attributes": {
+            "Texture": "Controls_WindowTitle",
+            "SliceCorner": "55,55",
+            "SliceSize": "1,1",
+            "SliceTextureSize": "118,118",
+            "MinSize": "118,118"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Controls_WindowTitle.png",
+          "width": 118,
+          "height": 118,
+          "sha256": "13582c443c9215b804b6e35259cf2312def358118c286ae4036a82fdc9070ef2"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "LaunchBar_HookSelectArrow",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2402,
+          "context": "Civilopedia_SectionTabSelectedOverlay",
+          "element": "Civilopedia_SectionTabSelectedOverlay",
+          "attributes": {
+            "Texture": "LaunchBar_HookSelectArrow",
+            "Size": "67,68"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2402,
+          "context": "Civilopedia_SectionTabSelectedOverlay",
+          "element": "Civilopedia_SectionTabSelectedOverlay",
+          "attributes": {
+            "Texture": "LaunchBar_HookSelectArrow",
+            "Size": "67,68"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_HUD.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_HUD/LaunchBar_HookSelectArrow.png",
+          "width": 67,
+          "height": 68,
+          "sha256": "687b9de9f16a0af072cbd63e8ca6895ef264833e0a17d7842c8a2351b70efd15"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "LaunchBar_Hook_Button",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2400,
+          "context": "Civilopedia_SectionTabButton",
+          "element": "Civilopedia_SectionTabButton",
+          "attributes": {
+            "Texture": "LaunchBar_Hook_Button",
+            "Size": "51,51",
+            "StateOffsetIncrement": "0,51",
+            "Offset": "8,12"
+          }
+        },
+        {
+          "source": "Base/Assets/UI/Civ6_Styles.xml",
+          "line": 2400,
+          "context": "Civilopedia_SectionTabButton",
+          "element": "Civilopedia_SectionTabButton",
+          "attributes": {
+            "Texture": "LaunchBar_Hook_Button",
+            "Size": "51,51",
+            "StateOffsetIncrement": "0,51",
+            "Offset": "8,12"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_HUD.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_HUD/LaunchBar_Hook_Button.png",
+          "width": 51,
+          "height": 356,
+          "sha256": "5e18f3ab6093d61264f01968899084b61eb7b9a758981bd3145bf5282f6aca18"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "Parchment_PatternBright",
+      "references": [
+        {
+          "source": "Base/Assets/UI/Civilopedia/CivilopediaScreen.xml",
+          "line": 14,
+          "context": "CivilopediaScreen",
+          "element": "Image",
+          "attributes": {
+            "Texture": "Parchment_PatternBright",
+            "Size": "parent,parent",
+            "StretchMode": "Tile"
+          }
+        }
+      ],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_Controls.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_Controls/Parchment_PatternBright.png",
+          "width": 256,
+          "height": 256,
+          "sha256": "99da56ac82782716312e71bce8a0abc93dafe3cd7db2f91c1540bb72ba63e25f"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "TopBar_CivilopediaButton",
+      "references": [],
+      "variants": [
+        {
+          "package": "Base/Platforms/Windows/BLPs/UI/UI_HUD.blp",
+          "png": "<extracted>/Base/Platforms/Windows/BLPs/UI/UI_HUD/TopBar_CivilopediaButton.png",
+          "width": 29,
+          "height": 116,
+          "sha256": "7e61d46d52b1000eacbf6c4dd01602ee8d9d55f18e26f6b7eb35aae901836f1e"
+        }
+      ],
+      "status": "extracted"
+    },
+    {
+      "name": "XP1_CivilopediaChapter32",
+      "references": [],
+      "variants": [
+        {
+          "package": "DLC/Expansion1/platforms/windows/BLPs/UI/UI_Civilopedia.blp",
+          "png": "<extracted>/DLC/Expansion1/platforms/windows/BLPs/UI/UI_Civilopedia/XP1_CivilopediaChapter32.png",
+          "width": 128,
+          "height": 32,
+          "sha256": "a9b351ebfa2bac37c7b219ddb6b887c52229f00f4a7d1d6dd603556171aef595"
+        },
+        {
+          "package": "DLC/Expansion2/Platforms/Windows/BLPs/UI/UI_Civilopedia.blp",
+          "png": "<extracted>/DLC/Expansion2/Platforms/Windows/BLPs/UI/UI_Civilopedia/XP1_CivilopediaChapter32.png",
+          "width": 128,
+          "height": 32,
+          "sha256": "a9b351ebfa2bac37c7b219ddb6b887c52229f00f4a7d1d6dd603556171aef595"
+        }
+      ],
+      "status": "extracted"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
-type Runtime = import("@astrojs/cloudflare").Runtime<Env>;
-
 declare namespace App {
-	interface Locals extends Runtime {}
+ interface Locals {cfContext:{waitUntil(promise:Promise<unknown>):void};}
+}
+declare module 'cloudflare:workers' {
+ export const env:{ASSETS:{fetch(input:RequestInfo|URL,init?:RequestInit):Promise<Response>}};
 }

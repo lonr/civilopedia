@@ -14,8 +14,7 @@ pnpm-debug.log*
 
 
 # environment variables
-.env
-.env.production
+.env*
 
 # macOS-specific files
 .DS_Store
@@ -28,3 +27,11 @@ pnpm-debug.log*
 .dev.vars*
 !.dev.vars.example
 !.env.example
+
+# Local pnpm fallback store
+.pnpm-store/
+
+# Reproducible extracted game assets and Python bytecode
+artifacts/
+__pycache__/
+*.pyc
