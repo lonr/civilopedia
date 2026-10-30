@@ -3,20 +3,23 @@
 @media (max-width: 1023px) {
   body:has(.site-shell) { overflow: visible; }
   .site-shell {
-    --window-frame-offset-x: 0px;
     position: relative;
     inset: auto;
     width: 100%;
     height: auto;
     min-height: 100dvh;
     margin: 0;
-    padding: max(8px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    padding: max(8px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(var(--window-bottom-gutter), env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
     border: 0;
-    display: block;
+    display: flex;
+    flex-direction: column;
     transform: none;
     filter: none;
   }
-  .site-header { height: 48px; padding-inline: 48px; }
+  /* Keep the title within the native 55px frame cap. Touch controls may
+     extend into the ledge without increasing the title band. */
+  .site-shell > * { flex-shrink: 0; }
+  .site-header { height: 30px; padding-inline: 48px; }
   .brand { font-size: clamp(20px, 4.8vw, 28px); line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
   .window-settings { inset: 0 0 auto auto; max-width: none; }
   .window-settings>summary { width: 44px; height: 44px; background-size: 34px 34px; }
@@ -88,7 +91,12 @@
   .history-button:active:enabled::before { background-position: 0 -36px; }
   .access-history { height: 44px; padding-top: 0; }
   .history-visit { height: 44px; line-height: 44px; flex-basis: 150px; font-size: 13px; }
-  .page-grid { overflow: visible; clip-path: none; border-radius: 0 0 14px 14px; }
+  .page-grid {
+    flex: 1 0 auto;
+    overflow: visible;
+    clip-path: inset(0 round 0 0 calc(var(--window-bottom-radius) - var(--window-content-gutter)) calc(var(--window-bottom-radius) - var(--window-content-gutter)));
+    border-radius: 0 0 calc(var(--window-bottom-radius) - var(--window-content-gutter)) calc(var(--window-bottom-radius) - var(--window-content-gutter));
+  }
   .main-panel, .article-grid, .front-grid { height: auto; min-width: 0; }
   .article-grid, .front-grid { display: block; }
   .entry-rail { height: auto; overflow: visible; direction: ltr; border-right: 0; border-bottom: 1px solid #7c6742; scrollbar-gutter: auto; }
