@@ -16,6 +16,45 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
  let active=-1;
  let dismissed=false;
  let resultLinks:HTMLAnchorElement[]=[];
+ const compactLayout=matchMedia('(max-width:1023px)');
+ const toolbar=root.querySelector<HTMLElement>('.workspace-toolbar');
+ const searchToggle=root.querySelector<HTMLButtonElement>('[data-search-toggle]');
+ const rail=root.querySelector<HTMLElement>('[data-entry-rail]');
+ const disclosure=rail?.querySelector<HTMLDetailsElement>('.rail-disclosure');
+ const railHome=document.createComment('Entry rail desktop position');
+ rail?.before(railHome);
+ if(disclosure)disclosure.id='mobile-entry-list';
+ function syncRailToggle(){
+  const trigger=root.querySelector<HTMLElement>('.history-visit[aria-controls]');
+  trigger?.setAttribute('aria-expanded',String(disclosure?.open??false));
+ }
+ function setRailOpen(open:boolean){
+  if(!disclosure)return;
+  disclosure.open=open;
+  syncRailToggle();
+ }
+ function closeRail(){if(compactLayout.matches)setRailOpen(false);}
+ function toggleRail(){
+  closeSearch();
+  setRailOpen(!disclosure?.open);
+ }
+ function closeSearch(restoreFocus=false){
+  dismissed=true;
+  hide();
+  toolbar?.classList.remove('search-open');
+  searchToggle?.setAttribute('aria-expanded','false');
+  if(restoreFocus)searchToggle?.focus();
+ }
+ function openSearch(){
+  closeRail();
+  toolbar?.classList.add('search-open');
+  searchToggle?.setAttribute('aria-expanded','true');
+  input.focus();
+ }
+ searchToggle?.addEventListener('click',openSearch);
+ root.querySelector('[data-search-close]')?.addEventListener('click',()=>closeSearch(true));
+ disclosure?.addEventListener('toggle',syncRailToggle);
+
  function hide(){results.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');active=-1;}
  function select(position:number){
   active=position;
@@ -58,21 +97,25 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
  input.addEventListener('input',()=>{void update();});
  input.addEventListener('focus',()=>{if(input.value.trim())void update();else void load().catch(()=>{});});
  input.addEventListener('keydown',event=>{
-  if(event.key==='Escape'){dismissed=true;hide();event.stopPropagation();return;}
+  if(event.key==='Escape'){closeSearch(compactLayout.matches);event.stopPropagation();return;}
   if(results.hidden)return;
   if(event.key==='ArrowDown' || event.key==='ArrowUp'){
    event.preventDefault();if(resultLinks.length)select((active+(event.key==='ArrowDown'?1:-1)+resultLinks.length)%resultLinks.length);
   }else if(event.key==='Enter' && resultLinks.length){event.preventDefault();location.assign(resultLinks[Math.max(0,active)].href);}
  });
- document.addEventListener('pointerdown',event=>{if(!searchBox.contains(event.target as Node)){dismissed=true;hide();}});
+ document.addEventListener('pointerdown',event=>{
+  const target=event.target as Node;
+  if(!searchBox.contains(target) && !searchToggle?.contains(target))closeSearch();
+  const railTrigger=target instanceof HTMLElement && target.closest('.history-visit[aria-controls]');
+  if(!rail?.contains(target) && !railTrigger)closeRail();
+ });
  document.addEventListener('click',event=>{
   root.querySelectorAll<HTMLDetailsElement>('.window-settings[open]').forEach(settings=>{
    if(!settings.contains(event.target as Node))settings.open=false;
   });
  });
- searchBox.addEventListener('focusout',event=>{if(!searchBox.contains(event.relatedTarget as Node)){dismissed=true;hide();}});
+ searchBox.addEventListener('focusout',event=>{if(!searchBox.contains(event.relatedTarget as Node))closeSearch();});
  // EntryRail restores groups during parsing; retain subsequent user changes here.
- const rail=root.querySelector<HTMLElement>('[data-entry-rail]');
  const groups=[...root.querySelectorAll<HTMLDetailsElement>('[data-entry-group]')];
  for(const group of groups){
   const key=`civilopedia.group.v2.${locale.id}.${context.section}.${group.dataset.entryGroup}`;
@@ -81,9 +124,11 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
  }
  if(rail){
   const key=`civilopedia.scroll.${locale.id}.${context.section}`;
-  const disclosure=rail.querySelector<HTMLDetailsElement>('.rail-disclosure');
-  const compactLayout=matchMedia('(max-width:1023px)');
-  const syncRailLayout=()=>{if(disclosure)disclosure.open=!compactLayout.matches;};
+  const syncRailLayout=()=>{
+   if(compactLayout.matches && toolbar)toolbar.append(rail);
+   else railHome.after(rail);
+   setRailOpen(!compactLayout.matches);
+  };
   syncRailLayout();
   compactLayout.addEventListener?.('change',syncRailLayout);
   try{rail.scrollTop=Number(sessionStorage.getItem(key)??0);}catch{}
@@ -121,6 +166,12 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
   return {paths:[],cursor:-1};
  }
  let trail=readTrail();
+ function navigateHistory(position:number){
+  if(position<0 || position>=trail.paths.length)return;
+  trail.cursor=position;
+  try{sessionStorage.setItem(historyKey,JSON.stringify(trail));}catch{}
+  location.assign(trail.paths[position]);
+ }
  function syncHistory(){
   trail=readTrail();
   const state=history.state?.civilopediaTrail;
@@ -143,8 +194,21 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
    strip.replaceChildren();
    for(const [position,path] of trail.paths.entries()){
     const link=document.createElement('a');link.href=path;link.className='history-visit';link.textContent=trail.titles[path];link.title=trail.titles[path];
-    if(position===trail.cursor)link.setAttribute('aria-current','page');
-    link.addEventListener('click',event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();trail.cursor=position;try{sessionStorage.setItem(historyKey,JSON.stringify(trail));}catch{}location.assign(path);});
+    if(position===trail.cursor){
+     link.setAttribute('aria-current','page');
+     if(compactLayout.matches && disclosure){
+      link.setAttribute('role','button');link.setAttribute('aria-controls',disclosure.id);link.setAttribute('aria-expanded',String(disclosure.open));
+      link.setAttribute('aria-label',`${trail.titles[path]} · ${ui(locale.id,'contents')}`);
+      link.title=`${trail.titles[path]} · ${ui(locale.id,'contents')}`;
+      link.addEventListener('keydown',event=>{if(event.key===' '){event.preventDefault();link.click();}});
+     }
+    }
+    link.addEventListener('click',event=>{
+     if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+     event.preventDefault();
+     if(position===trail.cursor && compactLayout.matches && disclosure)toggleRail();
+     else navigateHistory(position);
+    });
     strip.append(link);
    }
    const active=strip.querySelector<HTMLElement>('[aria-current="page"]');
@@ -152,13 +216,24 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
   }
   back.disabled=trail.cursor<=0;forward.disabled=trail.cursor>=trail.paths.length-1;
  }
- back.addEventListener('click',()=>{if(trail.cursor>0){trail.cursor--;try{sessionStorage.setItem(historyKey,JSON.stringify(trail));}catch{}location.assign(trail.paths[trail.cursor]);}});
- forward.addEventListener('click',()=>{if(trail.cursor<trail.paths.length-1){trail.cursor++;try{sessionStorage.setItem(historyKey,JSON.stringify(trail));}catch{}location.assign(trail.paths[trail.cursor]);}});
+ back.addEventListener('click',()=>navigateHistory(trail.cursor-1));
+ forward.addEventListener('click',()=>navigateHistory(trail.cursor+1));
  syncHistory();window.addEventListener('pageshow',syncHistory);
+ compactLayout.addEventListener?.('change',()=>{closeSearch();syncHistory();});
  // Escape dismisses transient menus; slash focuses search outside form fields.
  document.addEventListener('keydown',event=>{
-  if(event.key==='Escape'){root.querySelectorAll<HTMLDetailsElement>('.window-settings[open]').forEach(details=>{details.open=false;(details.querySelector('summary') as HTMLElement)?.focus();});}
-  if(event.key==='/' && !event.metaKey && !event.ctrlKey && !event.altKey && !(event.target instanceof HTMLElement && (event.target.closest('input,textarea,select') || event.target.isContentEditable))){event.preventDefault();input.focus();}
+  if(event.key==='Escape'){
+   if(compactLayout.matches && disclosure?.open){
+    closeRail();
+    root.querySelector<HTMLElement>('.history-visit[aria-current=page]')?.focus();
+   }
+   if(toolbar?.classList.contains('search-open'))closeSearch(compactLayout.matches);
+   root.querySelectorAll<HTMLDetailsElement>('.window-settings[open]').forEach(details=>{
+    details.open=false;
+    details.querySelector('summary')?.focus();
+   });
+  }
+  if(event.key==='/' && !event.metaKey && !event.ctrlKey && !event.altKey && !(event.target instanceof HTMLElement && (event.target.closest('input,textarea,select') || event.target.isContentEditable))){event.preventDefault();openSearch();}
  });
  root.querySelector('.chapter-tab.selected')?.scrollIntoView({block:'nearest',inline:'nearest'});
  const chapters=[...root.querySelectorAll<HTMLAnchorElement>('.chapter-tab')];

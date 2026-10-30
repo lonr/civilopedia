@@ -7,7 +7,7 @@ const context={locale:{id:'en_US',slug:'en-US'},section:'UNITS',title:'Warrior',
 const warrior='/en-US/standard/UNITS/UNIT_WARRIOR/';
 const archer='/en-US/standard/UNITS/UNIT_ARCHER/';
 const overview='/en-US/standard/';
-const fixture=`<div id="root"><search data-pedia-search><input data-search-input aria-expanded="false"/><div data-search-results hidden></div><span data-search-status></span></search><div data-access-history></div><button data-history-back></button><button data-history-forward></button><aside data-entry-rail><details open class="rail-disclosure"><details open data-entry-group="ERA_ANCIENT"><summary>Ancient</summary><a aria-current="page">Warrior</a></details><details open data-entry-group="ERA_CLASSICAL"><summary>Classical</summary><a>Swordsman</a></details></details></aside><details class="window-settings"><summary>Settings</summary></details></div>`;
+const fixture=`<div id="root"><div class="workspace-toolbar"><button data-search-toggle aria-expanded="false">Search</button><search data-pedia-search><input data-search-input aria-expanded="false"/><button data-search-close>Close</button><div data-search-results hidden></div><span data-search-status></span></search><div data-access-history></div><button data-history-back></button><button data-history-forward></button></div><aside data-entry-rail><details open class="rail-disclosure"><details open data-entry-group="ERA_ANCIENT"><summary>Ancient</summary><a aria-current="page">Warrior</a></details><details open data-entry-group="ERA_CLASSICAL"><summary>Classical</summary><a>Swordsman</a></details></details></aside><details class="window-settings"><summary>Settings</summary></details></div>`;
 const catalog=[{ruleset:'standard',locale:'en_US',sectionId:'UNITS',pageId:'UNIT_WARRIOR',name:'Warrior'},{ruleset:'standard',locale:'en_US',sectionId:'UNITS',pageId:'UNIT_EAGLE_WARRIOR',name:'Eagle Warrior'}];
 async function flush(){await new Promise(resolve=>setImmediate(resolve));await new Promise(resolve=>setImmediate(resolve));}
 function setup(t:test.TestContext,options:{path?:string;trail?:unknown;state?:number;mobile?:boolean;load?:()=>Promise<Response>}={}){
@@ -121,4 +121,44 @@ test('invalid stored navigation paths recover without breaking native controls',
  const trail=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
  assert.deepEqual(trail.paths,[warrior]);
  assert.equal(h.root.querySelector<HTMLButtonElement>('[data-history-back]')!.disabled,true);
+});
+
+
+test('mobile current history toggles the entry list without navigating and restores its desktop position',t=>{
+ const h=setup(t,{mobile:true});h.start();
+ const current=h.root.querySelector<HTMLAnchorElement>('.history-visit[aria-current=page]')!;
+ const rail=h.root.querySelector<HTMLElement>('[data-entry-rail]')!;
+ const disclosure=rail.querySelector<HTMLDetailsElement>('.rail-disclosure')!;
+ assert.equal(rail.parentElement?.className,'workspace-toolbar');
+ assert.equal(current.getAttribute('role'),'button');
+ current.click();assert.equal(disclosure.open,true);assert.equal(current.getAttribute('aria-expanded'),'true');
+ assert.deepEqual(h.assignments,[]);
+ h.window.document.dispatchEvent(new h.window.KeyboardEvent('keydown',{key:'Escape'}));
+ assert.equal(disclosure.open,false);assert.equal(h.window.document.activeElement,current);
+ current.dispatchEvent(new h.window.KeyboardEvent('keydown',{key:' ',bubbles:true}) as unknown as Event);
+ assert.equal(disclosure.open,true);
+ h.window.document.body.dispatchEvent(new h.window.Event('pointerdown',{bubbles:true}));
+ assert.equal(disclosure.open,false);
+ h.layoutQuery.matches=false;h.layoutQuery.dispatchEvent(new h.window.Event('change'));
+ assert.equal(rail.parentElement,h.root);assert.equal(disclosure.open,true);
+ assert.equal(h.root.querySelector('.history-visit[aria-current=page]')!.hasAttribute('aria-controls'),false);
+});
+
+test('mobile search focuses on open, replaces the entry panel, and dismisses with focus restoration',async t=>{
+ const h=setup(t,{mobile:true});h.start();
+ const toggle=h.root.querySelector<HTMLButtonElement>('[data-search-toggle]')!;
+ const disclosure=h.root.querySelector<HTMLDetailsElement>('.rail-disclosure')!;
+ h.root.querySelector<HTMLAnchorElement>('.history-visit[aria-current=page]')!.click();
+ toggle.click();assert.equal(disclosure.open,false);
+ assert.equal(h.root.querySelector('.workspace-toolbar')!.classList.contains('search-open'),true);
+ assert.equal(toggle.getAttribute('aria-expanded'),'true');assert.equal(h.window.document.activeElement,h.input);
+ h.input.value='warrior';h.input.dispatchEvent(new h.window.Event('input') as unknown as Event);await flush();
+ assert.equal(h.results.hidden,false);
+ h.input.dispatchEvent(new h.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}) as unknown as Event);
+ assert.equal(h.results.hidden,true);assert.equal(toggle.getAttribute('aria-expanded'),'false');
+ assert.equal(h.window.document.activeElement,toggle);
+ toggle.click();h.root.querySelector<HTMLButtonElement>('[data-search-close]')!.click();
+ assert.equal(h.window.document.activeElement,toggle);
+ toggle.click();h.window.document.body.dispatchEvent(new h.window.Event('pointerdown',{bubbles:true}));
+ assert.equal(toggle.getAttribute('aria-expanded'),'false');
 });

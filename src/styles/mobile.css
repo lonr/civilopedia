@@ -1,8 +1,12 @@
+.mobile-search-toggle, .mobile-search-close { display: none; }
 /* Reflow the native window instead of shrinking its text and controls.
    Keep this after the native artwork rules so each compact layout has one owner. */
 @media (max-width: 1023px) {
+  html:has(.site-shell) { overflow-x: clip; }
   body:has(.site-shell) { overflow: visible; }
   .site-shell {
+    /* The desktop artwork offset otherwise creates a page-wide scrollbar. */
+    --window-frame-offset-x: 0px;
     position: relative;
     inset: auto;
     width: 100%;
@@ -65,32 +69,31 @@
     overflow-wrap: anywhere;
     text-align: center;
   }
-  .workspace-toolbar { display: flex; flex-direction: column; align-items: stretch; height: auto; padding: 8px; gap: 6px; }
-  .pedia-search { width: 100%; height: 44px; margin: 0; border: 0; }
-  /* The magnifier is baked into the frame. Keep that artwork at its native
-     26px height while the transparent input retains a 44px touch target. */
-  .pedia-search::before {
-    content: '';
-    position: absolute;
-    inset: 9px 0;
-    border: solid transparent;
-    border-width: 13px 10px 13px 30px;
-    border-image: var(--game-controls-search2-normal) 13 10 12 30 fill stretch;
-    pointer-events: none;
-  }
-  .pedia-search input { top: 0; left: 0; width: 100%; height: 44px; padding: 10px 10px 10px 30px; font-size: 16px; line-height: normal; }
-  .search-results { top: 46px; left: 0; width: 100%; max-height: min(420px, 50dvh); overscroll-behavior: contain; }
+  .workspace-toolbar { display: flex; flex-direction: row; align-items: center; height: 60px; padding: 8px; gap: 6px; }
+  .mobile-search-toggle, .mobile-search-close { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; color: #eee3c9; border: 1px solid #a58c5666; border-radius: 4px; }
+  .mobile-search-toggle:hover, .mobile-search-toggle[aria-expanded=true], .mobile-search-close:hover { background: #ffffff12; }
+  .pedia-search { display: none; position: absolute; top: 8px; left: 8px; right: 8px; width: auto; height: 44px; margin: 0; border: 1px solid #b59b63; border-radius: 4px; background: #36251e; z-index: 32; }
+  .workspace-toolbar.search-open .pedia-search { display: flex; }
+  .workspace-toolbar.search-open > .mobile-search-toggle, .workspace-toolbar.search-open > .reading-tabs { visibility: hidden; }
+  .pedia-search::before { content: none; }
+  .pedia-search input { position: static; flex: 1; min-width: 0; width: 100%; height: 42px; padding: 10px 12px; font-size: 16px; line-height: normal; }
+  .mobile-search-close { height: 42px; border: 0; font-size: 26px; }
+  .search-results { top: 48px; left: -1px; width: calc(100% + 2px); max-height: min(420px, 50dvh); overscroll-behavior: contain; }
   .search-result, .search-retry { min-height: 44px; }
   .result-copy { overflow-wrap: anywhere; }
-  .reading-tabs { height: 44px; padding: 0; align-items: center; gap: 4px; }
-  .history-button { width: 44px; height: 44px; margin: 0; background-image: none; }
-  .history-back { --history-art: var(--game-controls-arrowbuttonleft); }
-  .history-forward { --history-art: var(--game-controls-arrowbuttonright); }
-  .history-button::before { content: ''; display: block; width: 15px; height: 18px; margin: auto; background: var(--history-art) 0 0 / 15px 72px no-repeat; }
-  .history-button:hover:enabled::before { background-position: 0 -18px; }
-  .history-button:active:enabled::before { background-position: 0 -36px; }
-  .access-history { height: 44px; padding-top: 0; }
-  .history-visit { height: 44px; line-height: 44px; flex-basis: 150px; font-size: 13px; }
+  .reading-tabs { flex: 1; height: 44px; padding: 0; align-items: center; gap: 0; }
+  .history-button { display: none; }
+  .access-history { height: 44px; padding-top: 0; gap: 3px; scrollbar-width: none; }
+  .access-history::-webkit-scrollbar { display: none; }
+  .history-visit { flex: 0 0 auto; max-width: 150px; height: 44px; line-height: 44px; padding: 0 10px; font-size: 12px; border-radius: 4px; }
+  .history-visit::before { content: none; }
+  .history-visit[aria-current=page] { background: #ffffff12; box-shadow: inset 0 -2px #b59b63; }
+  .history-visit[aria-controls] { padding-right: 30px; }
+  .history-visit[aria-controls]::after { content: ''; position: absolute; right: 11px; top: 17px; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+  .history-visit[aria-expanded=true]::after { top: 21px; transform: rotate(225deg); }
+  .workspace-toolbar > .entry-rail { position: absolute; top: 100%; left: 0; right: 0; z-index: 31; box-shadow: 0 10px 20px #0006; border: 1px solid #a58c56; }
+  .workspace-toolbar > .entry-rail:not(:has(.rail-disclosure[open])) { display: none; }
+  .workspace-toolbar > .entry-rail .rail-title { display: none; }
   .page-grid {
     flex: 1 0 auto;
     overflow: visible;
