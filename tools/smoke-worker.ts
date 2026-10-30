@@ -147,12 +147,12 @@ async function sitemap(path:string,root:string,expected:string[]){
  assert.equal(new Set(locations).size,locations.length,`${path}: duplicate URLs`);
  assert.deepEqual(locations.sort(),expected.sort(),`${path}: sitemap URLs`);
 }
-await sitemap('/sitemap.xml','sitemapindex',site?data.locales.map(locale=>new URL(`/sitemaps/${locale.slug}.xml`,site).href):[]);
+await sitemap('/sitemap.xml','sitemapindex',site?data.locales.map(locale=>new URL(`/${locale.slug}.xml`,site).href):[]);
 for(const locale of data.locales){
- const paths=[`/${locale.slug}/standard/`,...data.sections.map(section=>`/${locale.slug}/standard/${section.id}/`),...data.entries.map(entry=>`/${locale.slug}/standard/${encodeURIComponent(entry.section)}/${encodeURIComponent(entry.id)}/`)];
- await sitemap(`/sitemaps/${locale.slug}.xml`,'urlset',site?paths.map(path=>new URL(path,site).href):[]);
+ const paths=['/','/about/',`/${locale.slug}/standard/`,...data.sections.map(section=>`/${locale.slug}/standard/${section.id}/`),...data.entries.map(entry=>`/${locale.slug}/standard/${encodeURIComponent(entry.section)}/${encodeURIComponent(entry.id)}/`)];
+ await sitemap(`/${locale.slug}.xml`,'urlset',site?paths.map(path=>new URL(path,site).href):[]);
 }
-const invalidSitemap=await request(origin+'/sitemaps/invalid-locale.xml');
+const invalidSitemap=await request(origin+'/invalid-locale.xml');
 await invalidSitemap.text();assert.equal(invalidSitemap.status,404,'Invalid locale sitemap');
 console.log(site?`Canonical URLs, all language alternates, robots.txt, and all ${data.locales.length} locale sitemaps verified against ${site.origin}.`:'SEO-disabled build verified: no canonical/alternate URLs or robots sitemap declaration; all sitemaps return 404.');
 await window.happyDOM.close();

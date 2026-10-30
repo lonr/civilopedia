@@ -12,7 +12,7 @@ const current=entry?{ruleset:'standard',locale:locale.id,sectionId:entry.section
 const sections=shellData.sections[locale.id as keyof typeof shellData.sections];
 const locales=shellData.locales;
 ---
-<Layout title={title} lang={locale.slug} description={description}>
+<Layout title={title} lang={locale.slug} description={description ?? `${title} · ${ui(locale.id,'edition')} · ${ui(locale.id,'standard')}. ${section ? sections.find(s=>s.id===section)?.title ?? '' : ui(locale.id,'introduction')}`}>
   <div class="site-shell" data-workspace={JSON.stringify({locale:{id:locale.id,slug:locale.slug},locales,current,section,title,searchSections:sections.map(s=>({id:s.id,title:s.title,sprite:iconSprite(`ICON_CIVILOPEDIA_${s.id}`)}))})}>
     <a class="skip-link" href="#main-content">Skip to content</a>
     <header class="site-header">
