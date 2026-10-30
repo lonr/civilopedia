@@ -235,7 +235,30 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
   }
   if(event.key==='/' && !event.metaKey && !event.ctrlKey && !event.altKey && !(event.target instanceof HTMLElement && (event.target.closest('input,textarea,select') || event.target.isContentEditable))){event.preventDefault();openSearch();}
  });
- root.querySelector('.chapter-tab.selected')?.scrollIntoView({block:'nearest',inline:'nearest'});
+ // Full-page navigation must retain the user's position in the chapter strip.
+ // scrollIntoView also scrolls ancestors, including the mobile document.
+ const chapterStrip=root.querySelector<HTMLElement>('.chapter-navigation');
+ if(chapterStrip){
+  const key=`civilopedia.chapters.scroll.${locale.id}`;
+  let restored=false;
+  try{
+   const saved=sessionStorage.getItem(key);
+   if(saved!==null && Number.isFinite(Number(saved)) && Number(saved)>=0){
+    chapterStrip.scrollLeft=Number(saved);restored=true;
+   }
+  }catch{}
+  if(!restored){
+   const selected=chapterStrip.querySelector<HTMLElement>('.chapter-tab.selected');
+   if(selected){
+    const item=selected.getBoundingClientRect(),strip=chapterStrip.getBoundingClientRect();
+    if(item.left<strip.left)chapterStrip.scrollLeft+=item.left-strip.left;
+    else if(item.right>strip.right)chapterStrip.scrollLeft+=item.right-strip.right;
+   }
+  }
+  window.addEventListener('pagehide',()=>{
+   try{sessionStorage.setItem(key,String(chapterStrip.scrollLeft));}catch{}
+  });
+ }
  const chapters=[...root.querySelectorAll<HTMLAnchorElement>('.chapter-tab')];
  for(const [i,chapter] of chapters.entries())chapter.addEventListener('keydown',event=>{
   const target=event.key==='ArrowRight'?(i+1)%chapters.length:event.key==='ArrowLeft'?(i+chapters.length-1)%chapters.length:event.key==='Home'?0:event.key==='End'?chapters.length-1:-1;

@@ -2,7 +2,8 @@
 /* Reflow the native window instead of shrinking its text and controls.
    Keep this after the native artwork rules so each compact layout has one owner. */
 @media (max-width: 1023px) {
-  html:has(.site-shell) { overflow-x: clip; }
+  /* Keep the reading width stable while history loads or changes page height. */
+  html:has(.site-shell) { overflow-x: clip; scrollbar-gutter: stable; }
   body:has(.site-shell) { overflow: visible; }
   .site-shell {
     /* The desktop artwork offset otherwise creates a page-wide scrollbar. */
@@ -53,7 +54,8 @@
   .chapter-tab::before { content: ''; position: absolute; top: 0; left: calc(50% - 25.5px); width: 51px; height: 51px; background: var(--game-launchbar-hook-button) 0 0 no-repeat; z-index: -1; }
   .chapter-tab:hover::before, .chapter-tab:focus-visible::before { background-position: 0 -51px; }
   .chapter-tab.selected::before, .chapter-tab:active::before { background-position: 0 -102px; }
-  .chapter-tab.selected::after { left: calc(50% - 33.5px); top: -10px; }
+  /* Match the selection artwork's native offset from the 51px button face. */
+  .chapter-tab.selected::after { left: calc(50% - 33.5px); top: -12px; }
   .site-shell .chapter-tooltip {
     display: block !important;
     top: 54px;
@@ -91,7 +93,11 @@
   .history-visit[aria-controls] { padding-right: 30px; }
   .history-visit[aria-controls]::after { content: ''; position: absolute; right: 11px; top: 17px; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
   .history-visit[aria-expanded=true]::after { top: 21px; transform: rotate(225deg); }
-  .workspace-toolbar > .entry-rail { position: absolute; top: 100%; left: 0; right: 0; z-index: 31; box-shadow: 0 10px 20px #0006; border: 1px solid #a58c56; }
+  /* The server renders the rail inside the article grid. Keep it out of the
+     mobile flow before workspace setup moves it into the toolbar; otherwise
+     its summary briefly adds a row above the page on every navigation. */
+  .entry-rail { display: none; }
+  .workspace-toolbar > .entry-rail { display: block; position: absolute; top: 100%; left: 0; right: 0; z-index: 31; box-shadow: 0 10px 20px #0006; border: 1px solid #a58c56; }
   .workspace-toolbar > .entry-rail:not(:has(.rail-disclosure[open])) { display: none; }
   .workspace-toolbar > .entry-rail .rail-title { display: none; }
   .page-grid {
@@ -162,4 +168,12 @@
 @media (min-width: 900px) and (max-width: 1023px) {
   .article-and-aside:not(.prose-page) { grid-template-columns: minmax(0, 1fr) 280px; gap: 18px 8px; }
   .facts-column { grid-template-columns: minmax(0, 1fr); padding-inline: 0 12px; }
+}
+
+/* Apply the saved label preference before workspace initialization. */
+:root[data-chapter-labels=false] .site-shell .chapter-tooltip { display: none !important; }
+@media (max-width: 1023px) {
+  :root[data-chapter-labels=false] .chapter-ledge,
+  :root[data-chapter-labels=false] .chapter-navigation { height: 68px; }
+  :root[data-chapter-labels=false] .chapter-tab { flex-basis: 51px; width: 51px; height: 51px; padding-bottom: 0; }
 }

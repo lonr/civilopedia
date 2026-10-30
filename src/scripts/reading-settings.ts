@@ -5,7 +5,7 @@ export function initializeReadingSettings(root:HTMLElement,locale:{id:string;slu
  try{preferences=parseReadingPreferences(localStorage.getItem(readingPreferencesKey));}catch{}
  const controls=[...root.querySelectorAll<HTMLInputElement>('[data-reading-preference]')];
  function applyPreferences(){
-  Object.assign(document.documentElement.dataset,{breadcrumbs:String(preferences.breadcrumbs),entryPagination:String(preferences.entryPagination)});
+  Object.assign(document.documentElement.dataset,{chapterLabels:String(preferences.chapterLabels),breadcrumbs:String(preferences.breadcrumbs),entryPagination:String(preferences.entryPagination)});
   for(const control of controls)control.checked=preferences[control.dataset.readingPreference as keyof ReadingPreferences];
   for(const link of root.querySelectorAll<HTMLAnchorElement>('[data-section-link]')){
    const overview=`/${locale.slug}/standard/${link.dataset.sectionLink}/`;

@@ -21,6 +21,7 @@ const locales=shellData.locales;
         <label class="control-label"><span>{ui(locale.id,'ruleset')}</span><select aria-label={ui(locale.id,'ruleset')}><option value="standard">{ui(locale.id,'standard')}</option><option disabled>{ui(locale.id,'rise')} — {ui(locale.id,'unavailable')}</option><option disabled>{ui(locale.id,'gathering')} — {ui(locale.id,'unavailable')}</option></select></label>
         <label class="control-label"><span>{ui(locale.id,'languages')}</span><select aria-label={ui(locale.id,'languages')} data-language-switch>{locales.map(l=><option value={l.slug} selected={l.slug===locale.slug}>{l.name}</option>)}</select></label>
         <fieldset class="reading-preferences"><legend>{ui(locale.id,'readingOptions')}</legend>
+          <label class="settings-switch"><span>{ui(locale.id,'chapterLabels')}</span><input type="checkbox" role="switch" aria-label={ui(locale.id,'chapterLabels')} data-reading-preference="chapterLabels"/></label>
           <label class="settings-switch"><span>{ui(locale.id,'breadcrumbs')}</span><input type="checkbox" role="switch" checked aria-label={ui(locale.id,'breadcrumbs')} data-reading-preference="breadcrumbs"/></label>
           <label class="settings-switch"><span>{ui(locale.id,'entryNavigation')}</span><input type="checkbox" role="switch" checked aria-label={ui(locale.id,'entryNavigation')} data-reading-preference="entryPagination"/></label>
           <label class="settings-switch"><span>{ui(locale.id,'defaultOverview')}</span><input type="checkbox" role="switch" checked aria-label={ui(locale.id,'defaultOverview')} data-reading-preference="overview"/></label>
@@ -29,6 +30,14 @@ const locales=shellData.locales;
       </div></details>
     </header>
     <div class="chapter-ledge"><nav class="chapter-navigation" aria-label={ui(locale.id,'browse')}>{sections.map(s=><a data-section-link={s.id} class:list={['chapter-tab',section===s.id && 'selected']} href={`/${locale.slug}/standard/${s.id}/`} aria-label={s.title} aria-current={section===s.id?'page':undefined} title={s.title}><GameIcon section={s.id} size={32}/><span class="chapter-tooltip">{s.title}</span></a>)}</nav></div>
+    <script define:vars={{chapterScrollKey:`civilopedia.chapters.scroll.${locale.id}`}}>
+      // Restore during parsing so the chapter strip does not paint at its origin.
+      try {
+        const saved=sessionStorage.getItem(chapterScrollKey);
+        const strip=document.querySelector('.chapter-navigation');
+        if(strip && saved!==null && Number.isFinite(Number(saved)) && Number(saved)>=0)strip.scrollLeft=Number(saved);
+      } catch {}
+    </script>
     <div class="workspace-toolbar">
       <button class="mobile-search-toggle" data-search-toggle aria-label={ui(locale.id,'search')} title={ui(locale.id,'search')} aria-expanded="false" aria-controls="pedia-search-panel"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>
       <search id="pedia-search-panel" class="pedia-search" data-pedia-search>

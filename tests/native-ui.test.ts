@@ -162,3 +162,25 @@ test('mobile search focuses on open, replaces the entry panel, and dismisses wit
  toggle.click();h.window.document.body.dispatchEvent(new h.window.Event('pointerdown',{bubbles:true}));
  assert.equal(toggle.getAttribute('aria-expanded'),'false');
 });
+
+test('chapter navigation restores and saves its horizontal position without scrolling the document',t=>{
+ const h=setup(t,{mobile:true});
+ const strip=h.window.document.createElement('nav');strip.className='chapter-navigation';
+ const chapter=h.window.document.createElement('a');chapter.className='chapter-tab selected';strip.append(chapter);h.window.document.querySelector('#root')!.prepend(strip);
+ chapter.scrollIntoView=()=>assert.fail('chapter initialization must not scroll ancestors');
+ h.window.sessionStorage.setItem('civilopedia.chapters.scroll.en_US','365');
+ h.start();assert.equal(strip.scrollLeft,365);
+ strip.scrollLeft=420;
+ h.window.dispatchEvent(new h.window.Event('pagehide'));
+ assert.equal(h.window.sessionStorage.getItem('civilopedia.chapters.scroll.en_US'),'420');
+});
+
+test('a first visit reveals the selected chapter using only horizontal strip scrolling',t=>{
+ const h=setup(t,{mobile:true});
+ const strip=h.window.document.createElement('nav');strip.className='chapter-navigation';
+ const chapter=h.window.document.createElement('a');chapter.className='chapter-tab selected';strip.append(chapter);h.window.document.querySelector('#root')!.prepend(strip);
+ strip.getBoundingClientRect=()=>new h.window.DOMRect(6,0,390,104);
+ chapter.getBoundingClientRect=()=>new h.window.DOMRect(900,0,76,80);
+ chapter.scrollIntoView=()=>assert.fail('chapter initialization must not scroll ancestors');
+ h.start();assert.equal(strip.scrollLeft,580);
+});
