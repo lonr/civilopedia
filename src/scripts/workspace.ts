@@ -4,8 +4,10 @@ import {initializeReadingSettings} from './reading-settings';
 import {restoreTabs} from '../lib/tab-storage';
 import {ui} from '../lib/ui-text';
 import {initializeNativeUI} from './native-ui';
+import {initializeNativeScale} from './native-scale';
 const root=document.querySelector<HTMLElement>('[data-workspace]');
 if(root){
+ initializeNativeScale(root);
  const context=JSON.parse(root.dataset.workspace!);
  // Recover names for the existing trail without rewriting legacy saved tabs.
  try{context.historyTitles=Object.fromEntries(restoreTabs({getItem:key=>localStorage.getItem(key),setItem:()=>{}}).workspace.tabs.map(tab=>[entryHref(tab.entry),tab.title]));}catch{}

@@ -71,7 +71,7 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
   });
  });
  searchBox.addEventListener('focusout',event=>{if(!searchBox.contains(event.relatedTarget as Node)){dismissed=true;hide();}});
- // Native list groups retain their state per chapter, while opening the current group.
+ // EntryRail restores groups during parsing; retain subsequent user changes here.
  const rail=root.querySelector<HTMLElement>('[data-entry-rail]');
  const groups=[...root.querySelectorAll<HTMLDetailsElement>('[data-entry-group]')];
  for(const group of groups){
