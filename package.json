@@ -11,12 +11,16 @@
     "preview": "pnpm build && astro preview",
     "astro": "astro",
     "generate-types": "wrangler types",
-    "deploy": "pnpm build && wrangler deploy",
+    "deploy": "pnpm build && wrangler deploy --config wrangler.jsonc",
     "cf-typegen": "wrangler types",
     "prepare:data": "node tools/prepare-runtime.ts",
     "test": "node --test tests/*.test.ts",
     "import": "node tools/import-cache.ts",
-    "typecheck": "astro check"
+    "typecheck": "astro check",
+    "ci:build": "node tools/ci-build.ts",
+    "verify:build": "node tools/verify-build.ts",
+    "deploy:assets": "wrangler deploy --config wrangler.jsonc",
+    "preview:assets": "wrangler preview --config wrangler.jsonc"
   },
   "dependencies": {
     "astro": "^7.4.2"

@@ -1,6 +1,20 @@
 # Migration verification
 
-Current commit-readiness results: [2026-10-29 review](docs/commit-review.md). Entries below record historical implementation stages and may describe behavior superseded by later entries.
+## Workers Builds readiness — 2026-11-01
+
+Current design goals, dashboard settings, build process, and test plan: [Cloudflare Workers Builds](docs/cloudflare-builds.md).
+
+- Added a single `ci:build` entry point: validate build variables, frozen-lockfile install, runtime generation, Node tests, Astro checking, Python tests, one Astro build, and rendered-output validation. Deployment and preview scripts publish existing output without rebuilding.
+- Validated the complete production CI command in an exported source tree without `node_modules`, `dist`, `.astro`, `.wrangler`, or extraction artifacts. It passed in 24.7 seconds locally; the pnpm package store was reused. This is local reproduction, not a measured Cloudflare/Linux build.
+- 81 Node tests and 7 Python tests passed; Astro checking reported no errors, warnings, or hints. Regression fixtures cover missing routes/assets/JS chunks, raw data/server leaks, incorrect canonicals, invalid legacy sitemap output, indexing mismatches, and asset budgets/sizes. Invalid CI settings fail before the script's installation stage.
+- Production output validation passed for all 13,671 HTML pages, 25 current/legacy XML sitemap files, catalogs, local asset references, and canonical/language-alternate URLs. The clean production output contains 13,807 files against the conservative 20,000-file Free budget. Reports are saved under ignored `artifacts/`, outside the deployment.
+- SEO-disabled, production, and noindex-preview HTTP smoke checks passed. Rebuilding the default output after a noindex preview removed the preview indexing rule and all sitemap files; full output verification passed again.
+- Wrangler served a reduced sample of the actual preview output with `X-Robots-Tag: noindex`, immutable caching for JS/CSS/images, and revalidation for HTML/search JSON. The full local directory previously exceeded the platform's file-watcher limit; this sample checks emitted headers without claiming a full Wrangler HTTP run.
+- No Cloudflare account settings were changed and no public deployment was performed. The first actual Cloudflare build and public-origin smoke check remain operational verification steps after connecting the repository.
+
+## Historical migration stages
+
+Earlier commit-readiness results: [2026-10-29 review](docs/commit-review.md). Entries below record historical implementation stages and may describe behavior superseded by later entries.
 
 Verified locally on 2026-10-27 (Asia/Shanghai).
 

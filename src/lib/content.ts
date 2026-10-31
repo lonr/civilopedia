@@ -9,7 +9,7 @@ const localeRows=new Map<string,Promise<Record<string,string>>>();
 function loadLocaleRows(id:string):Promise<Record<string,string>> {
  let rows=localeRows.get(id);
  if(!rows){
-  rows=readFile(resolve('public','data','runtime',`${id}.json`),'utf8').then(text=>JSON.parse(text) as Record<string,string>);
+  rows=readFile(resolve('data','runtime',`${id}.json`),'utf8').then(text=>JSON.parse(text) as Record<string,string>);
   localeRows.set(id,rows);
  }
  return rows;

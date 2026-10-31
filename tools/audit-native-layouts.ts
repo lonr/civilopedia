@@ -25,7 +25,7 @@ const layouts=[...new Set(data.entries.map(e=>e.layout))].sort().map(layout=>{
 });
 const translationErrors:string[]=[];
 for(const locale of data.locales){
- const t:Record<string,string>=JSON.parse(readFileSync(`public/data/runtime/${locale.id}.json`,'utf8'));
+ const t:Record<string,string>=JSON.parse(readFileSync(`data/runtime/${locale.id}.json`,'utf8'));
  for(const key of Object.keys(expressions))if(!t[key]||/@@NATIVE_|\{|LOC_/u.test(t[key]))translationErrors.push(locale.id+':'+key);
 }
 const output={scope:'Standard snapshot; native page scripts executed offline against the gameplay database. All ordered fact items are compared, including conditional content, values, icon references and links. Simple/FrontPage emit no facts. Player-specific modifiers, unrevealed/randomized tech trees and expansion rules are outside this static reference. Unit lifespans are zero for this Standard snapshot.',pageCount:data.entries.length,capturedPages:layouts.filter(r=>r.detailed).reduce((n,r)=>n+r.pages,0),translationErrors,layouts};

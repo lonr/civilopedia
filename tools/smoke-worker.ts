@@ -2,12 +2,18 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Window} from 'happy-dom';
 import type {ContentData} from '../src/lib/content-types.ts';
-// Usage: node tools/smoke-worker.ts [origin] [--site https://canonical.example]
+// Usage: node tools/smoke-worker.ts [origin] [--site https://canonical.example] [--check-headers] [--noindex]
 // Without --site, require the build's optional SEO URLs to be disabled.
 const args=process.argv.slice(2);
 const origin=new URL(args.shift()??'http://localhost:4322').origin;
 const localPreview=['localhost','127.0.0.1'].includes(new URL(origin).hostname);
-assert.ok(args.length===0 || (args.length===2 && args[0]==='--site'),'Usage: smoke-worker.ts [origin] [--site https://canonical.example]');
+const noindexFlag=args.indexOf('--noindex');
+if(noindexFlag!==-1)args.splice(noindexFlag,1);
+const noindex=noindexFlag!==-1;
+const headerFlag=args.indexOf('--check-headers');
+if(headerFlag!==-1)args.splice(headerFlag,1);
+const checkHeaders=!localPreview || headerFlag!==-1;
+assert.ok(args.length===0 || (args.length===2 && args[0]==='--site'),'Usage: smoke-worker.ts [origin] [--site https://canonical.example] [--check-headers] [--noindex]');
 const site=args[1]?new URL(args[1]):undefined;
 if(site){
  assert.ok(['https:','http:'].includes(site.protocol),'Expected site must use HTTP(S)');
@@ -22,6 +28,7 @@ async function request(input:string|URL,init:RequestInit={}){
 function checkSEO(html:string,path:string,localized=false){
  const document=window.document.implementation.createHTMLDocument();
  document.write(html);
+ assert.equal(document.querySelector('meta[name="robots"]')?.getAttribute('content')==='noindex',noindex,`${path}: preview indexing`);
  const canonicals=document.querySelectorAll('link[rel="canonical"]');
  const alternates=[...document.querySelectorAll('link[rel="alternate"][hreflang]')];
  assert.equal(canonicals.length,site?1:0,`${path}: canonical count`);
@@ -48,7 +55,7 @@ for(const [path,status,needle] of [
  ['/bad/standard/',404,'could not be found'],
  ['/en-US/gathering-storm/',404,'could not be found'],
  ['/en-US/standard/UNITS/NO_SUCH_ENTRY/',404,'could not be found'],
- ['/data/runtime/en_US.json',200,'LOC_'],
+ ...data.locales.map(locale=>[`/data/runtime/${locale.id}.json`,404,'could not be found'] as const),
  ['/data/translations/zh_Hans_CN.json',404,'could not be found'],
  ['/portraits/LEADER_QIN.png',404,'could not be found'],
  ['/images/game/Units32-c1d9f4107150.png',404,'could not be found'],
@@ -66,6 +73,8 @@ assert.equal(first.status,200,'Static article status');
 assert.equal(second.status,200,'Repeated static article status');
 assert.equal(secondHtml,firstHtml,'Repeated static article response');
 assert.equal(first.headers.get('x-civilopedia-cache'),null,'Static articles do not use Worker cache middleware');
+if(checkHeaders)assert.equal(first.headers.get('x-robots-tag'),noindex?'noindex':null,'Preview indexing response header');
+if(checkHeaders)assert.equal(first.headers.get('cache-control'),'public, max-age=0, must-revalidate','Unversioned HTML must revalidate');
 console.log('Repeatable static article response verified.');
 
 for(const locale of data.locales){
@@ -74,6 +83,7 @@ for(const locale of data.locales){
  assert.equal(response.status,200);assert.ok(html.includes(`lang="${locale.slug}"`));
  checkSEO(html,`/${locale.slug}/standard/UNITS/UNIT_WARRIOR/`,true);
 }
+const builtAssets=new Set<string>();
 for(const section of data.sections){
  const entry=data.entries.find(e=>e.section===section.id && e.id!=='INTRO')!;
  const response=await request(`${origin}/en-US/standard/${entry.section}/${entry.id}/`);
@@ -81,9 +91,16 @@ for(const section of data.sections){
  checkSEO(html,`/en-US/standard/${entry.section}/${entry.id}/`,true);
  assert.ok(html.includes('entry-article'));assert.ok(!html.includes('__next'));
  for(const match of html.matchAll(/(?:src|href)="([^" ]*\/_astro\/[^" ]+)"/gu)){
-  const asset=await request(new URL(match[1]!,origin));assert.equal(asset.status,200);await asset.arrayBuffer();
+  builtAssets.add(match[1]!);
  }
 }
+for(const path of builtAssets){
+ const asset=await request(new URL(path,origin));assert.equal(asset.status,200,path);
+ if(checkHeaders)assert.equal(asset.headers.get('cache-control'),'public, max-age=31536000, immutable',`${path}: browser cache policy`);
+ await asset.arrayBuffer();
+}
+assert.ok([...builtAssets].some(path=>path.endsWith('.js')),'Missing generated JavaScript');
+assert.ok([...builtAssets].some(path=>path.endsWith('.css')),'Missing generated CSS');
 console.log('All 12 locale routes, 17 section article samples, and referenced JS/CSS assets verified.');
 
 const artwork:{icons:Record<string,Record<string,{src:string}>>;chrome:Record<string,string>}=JSON.parse(readFileSync('data/ui-art.json','utf8'));
@@ -91,10 +108,10 @@ const imageUrls=new Set([...Object.values(artwork.icons).flatMap(variants=>Objec
 for(const path of imageUrls){
  assert.match(path,/^\/images\/game\/.+-[0-9a-f]{12}\.webp$/u,'Long-lived artwork must use content-hashed filenames');
  const response=await request(origin+path);assert.equal(response.status,200,path);
- if(!localPreview)assert.equal(response.headers.get('cache-control'),'public, max-age=31536000, immutable',`${path}: browser cache policy`);
+ if(checkHeaders)assert.equal(response.headers.get('cache-control'),'public, max-age=31536000, immutable',`${path}: browser cache policy`);
  assert.ok(response.headers.get('content-type')?.includes('image/webp'),path);await response.arrayBuffer();
 }
-console.log(`${imageUrls.size} content-hashed images and one-year immutable browser caching verified.`);
+console.log(`${imageUrls.size} content-hashed images verified.${checkHeaders?' Immutable caching verified for images and generated JS/CSS.':' Browser cache headers skipped for Astro preview; use --check-headers with Wrangler.'}`);
 for(const path of ['/en-US/standard/CONCEPTS/GOVT_1/','/en-US/standard/UNITS/UNIT_WARRIOR/']){
  const response=await request(origin+path);const html=await response.text();
  assert.ok(html.includes('chapter-navigation'));assert.ok(html.includes('data-theme="light"'));
@@ -108,6 +125,7 @@ for(const marker of ['data-search-input','data-search-results','data-history-bac
 for(const locale of data.locales){
  const response=await request(`${origin}/data/catalogs/standard-${locale.id}.json`);
  assert.equal(response.status,200);assert.equal((await response.json() as unknown[]).length,data.entries.length);
+ if(checkHeaders)assert.equal(response.headers.get('cache-control'),'public, max-age=0, must-revalidate','Unversioned search catalogs must revalidate');
 }
 console.log('Native control markup, all 12 search catalogs, and fluid portrait SVG verified.');
 
@@ -138,9 +156,12 @@ await sitemap('/sitemap.xml','sitemapindex',site?data.locales.map(locale=>new UR
 for(const locale of data.locales){
  const paths=['/','/about/',`/${locale.slug}/standard/`,...data.sections.map(section=>`/${locale.slug}/standard/${section.id}/`),...data.entries.map(entry=>`/${locale.slug}/standard/${encodeURIComponent(entry.section)}/${encodeURIComponent(entry.id)}/`)];
  await sitemap(`/${locale.slug}.xml`,'urlset',site?paths.map(path=>new URL(path,site).href):[]);
+ await sitemap(`/sitemaps/${locale.slug}.xml`,'urlset',site?paths.map(path=>new URL(path,site).href):[]);
 }
-const invalidSitemap=await request(origin+'/invalid-locale.xml');
-await invalidSitemap.text();assert.equal(invalidSitemap.status,404,'Invalid locale sitemap');
+for(const path of ['/invalid-locale.xml','/sitemaps/invalid-locale.xml','/sitemaps/sitemap.xml']){
+ const invalidSitemap=await request(origin+path);
+ await invalidSitemap.text();assert.equal(invalidSitemap.status,404,`Invalid sitemap: ${path}`);
+}
 console.log(site?`Canonical URLs, all language alternates, robots.txt, and all ${data.locales.length} locale sitemaps verified against ${site.origin}.`:'SEO-disabled build verified: no canonical/alternate URLs or robots sitemap declaration; all sitemaps return 404.');
 await window.happyDOM.close();
 console.log('Worker smoke checks passed.');

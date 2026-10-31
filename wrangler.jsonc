@@ -3,6 +3,8 @@
 	"compatibility_date": "2026-10-19",
 	"compatibility_flags": ["global_fetch_strictly_public"],
 	"name": "civilopedia",
+	"preview_urls": true,
+	"previews": {},
 	"assets": {
 		"directory": "./dist",
 		"not_found_handling": "404-page"

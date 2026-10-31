@@ -96,7 +96,7 @@ for entry in content['entries']:
  if entry['layout']=='Improvement':name=improvements.get(entry['id']) or name
  if name.upper() in definitions:entries[entry['key']]=name.upper();needed.add(name.upper())
 # The small inline glyphs are authoritative entries from FontIcons.xml.
-for path in Path('public/data/runtime').glob('*.json'):
+for path in Path('data/runtime').glob('*.json'):
  for token in re.findall(r'\[ICON_([^\]]+)\]',path.read_text()):
   needed.add(('ICON_'+token).upper())
   font_name=('ICON_FONT_'+token).upper()

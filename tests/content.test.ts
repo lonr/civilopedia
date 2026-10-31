@@ -48,7 +48,7 @@ test('compact runtime dictionaries produce the same names and prose as raw local
  for(const locale of content.locales){
   const source:TranslationData=JSON.parse(readFileSync(`data/translations/${locale.id}.json`,'utf8'));
   const original=makeLocalizer(source.entries,english.entries);
-  const dictionary:Record<string,string>=JSON.parse(readFileSync(`public/data/runtime/${locale.id}.json`,'utf8'));
+  const dictionary:Record<string,string>=JSON.parse(readFileSync(`data/runtime/${locale.id}.json`,'utf8'));
   const compact=(key:string)=>dictionary[key]??key;
   for(const entry of content.entries){
    assert.equal(compact(entry.name),original(entry.name));

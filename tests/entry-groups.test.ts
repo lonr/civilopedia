@@ -17,7 +17,7 @@ test('native group order is preserved independently of page order',()=>{
 
 test('city-state groups with equal sort indices match the live English sidebar order',()=>{
  const data:ContentData=JSON.parse(readFileSync('data/content.json','utf8'));
- const text=JSON.parse(readFileSync('public/data/runtime/en_US.json','utf8'));
+ const text=JSON.parse(readFileSync('data/runtime/en_US.json','utf8'));
  const pages=data.entries.filter(e=>e.section==='CITYSTATES').reverse();
  const groups=orderedEntryGroups(pages,data.groupOrder,g=>text[data.groups[g]]??g,'en-US');
  assert.deepEqual(groups.map(([id])=>id),['','CITYSTATES/CULTURAL','CITYSTATES/INDUSTRIAL','CITYSTATES/MILITARISTIC','CITYSTATES/RELIGIOUS','CITYSTATES/SCIENTIFIC','CITYSTATES/TRADE']);

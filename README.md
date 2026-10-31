@@ -39,11 +39,15 @@ node tools/smoke-worker.ts http://localhost:4322 --site https://your-domain.exam
 pnpm astro preview stop
 ```
 
-With `--site`, the smoke test validates canonical URLs, all language alternates, the robots.txt sitemap declaration, and the exact URL inventory of the sitemap index and all 12 locale sitemaps. HTTP requests time out after 15 seconds and unexpected redirects fail.
+With `--site`, the smoke test validates canonical URLs, all language alternates, the robots.txt sitemap declaration, and the exact URL inventory of the sitemap index and all 12 locale sitemaps at both current and legacy URLs. HTTP requests time out after 15 seconds and unexpected redirects fail.
 
-`pnpm build` prepares compact locale dictionaries and emits every localized overview, section, and article route into `dist`. The current snapshot produces 13,671 HTML pages and approximately 13,822 output files.
+`pnpm build` prepares compact locale dictionaries and emits every localized overview, section, and article route into `dist`. The current snapshot produces 13,671 HTML pages and approximately 13,800 output files.
 
 ## Cloudflare deployment
+
+Use [Workers Builds](docs/cloudflare-builds.md) for Git-based Cloudflare builds. Set the dashboard build command to `pnpm run ci:build`, deploy command to `pnpm run deploy:assets`, and `SKIP_DEPENDENCY_INSTALL=1`; the CI command performs the frozen-lockfile install. Set `SITE_URL` to the public HTTPS origin. Production uses `SITE_NOINDEX=0`; previews use `SITE_NOINDEX=1` and the preview command `pnpm run preview:assets`. The linked guide defines the design goals, full dashboard configuration, build stages, test matrix, asset budgets, and release checks.
+
+The CI build generates runtime data, runs Node/Python tests and type checking, builds once, and validates every rendered route, sitemap, local asset reference, cache/indexing rule, and the Free asset budget. `pnpm run verify:build` validates existing output using the same environment settings and writes `artifacts/build-report.json`.
 
 The project deploys to Cloudflare Workers Static Assets without a Worker script. No adapter, session storage, D1, KV, or R2 setup is needed.
 
@@ -53,16 +57,16 @@ Choose the public origin first. A custom domain is optional: an account with a c
 pnpm exec wrangler login
 pnpm exec wrangler whoami
 SITE_URL=https://your-public-origin.example pnpm build
-pnpm exec wrangler deploy --dry-run
-pnpm exec wrangler deploy
+pnpm exec wrangler deploy --config wrangler.jsonc --dry-run
+pnpm exec wrangler deploy --config wrangler.jsonc
 node tools/smoke-worker.ts https://your-public-origin.example --site https://your-public-origin.example
 ```
 
-Replace the example origin with the real public address. `SITE_URL` is a **build-time** setting: it enables canonical URLs, language alternates, `/sitemap.xml`, and one sitemap per language. Without it, canonicals/alternates are omitted and sitemaps return 404. `pnpm deploy` rebuilds before publishing, so set `SITE_URL` on that command too if using it instead of the separate build/deploy commands above. A change of hostname requires rebuilding with the new origin.
+Replace the example origin with the real public address. `SITE_URL` is a **build-time** setting: it enables canonical URLs, language alternates, `/sitemap.xml`, and one sitemap per language. Legacy `/sitemaps/<locale>.xml` URLs serve the same valid XML directly. Without it, canonicals/alternates are omitted and no sitemap files are emitted, so sitemap requests return 404. `pnpm deploy` rebuilds before publishing, so set `SITE_URL` on that command too if using it instead of the separate build/deploy commands above. A change of hostname requires rebuilding with the new origin. Deployment commands explicitly select `wrangler.jsonc` so ignored configuration left by the former SSR adapter cannot redirect deployment to its removed server bundle.
 
 The root URL opens the current language's overview, remembering the last language used in this browser and otherwise using browser preferences (English fallback). Article routes are `/<BCP-47 locale>/standard/<section>/<entry>/`.
 
-After deployment, run the smoke test against the public origin and record the deployed version. Roll back with `pnpm exec wrangler rollback <previous-version-id>` if necessary. Rebuild and redeploy for a data refresh.
+After deployment, run the smoke test against the public origin and record the deployed version. Roll back with `pnpm exec wrangler rollback <previous-version-id> --config wrangler.jsonc` if necessary. Rebuild and redeploy for a data refresh.
 
 ## Data and generated assets
 
@@ -73,16 +77,18 @@ After deployment, run the smoke test against the public origin and record the de
 | `data/native-fact-expressions.json` | Captured localized fact expressions | No; build input |
 | `data/*report.json`, `data/*audit.json` | Import/artwork provenance and verification records | No |
 | `data/runtime-version.json` | Generated snapshot/template version | No; build metadata |
-| `public/data/runtime/` | Generated dictionaries consumed while building localized HTML | Yes; retained as downloadable data |
+| `data/runtime/` | Generated dictionaries consumed while building localized HTML | No; build/test inputs |
 | `public/data/catalogs/`, `languages.json` | Browser name-search catalogs and language metadata | Yes |
 | `public/images/game/` | Selected compressed WebP atlases and interface textures | Yes |
 | `artifacts/` | Local extraction intermediates and screenshots | No; ignored by Git |
 
-Keep the snapshot, original translations, catalogs, selected artwork, and audit records in the repository so a fresh checkout can build without the game. `pnpm prepare:data` regenerates runtime dictionaries and the snapshot version; builds run this automatically. Runtime dictionaries are also checked in for direct test runs.
+Keep the snapshot, original translations, catalogs, selected artwork, and audit records in the repository so a fresh checkout can build without the game. `pnpm prepare:data` regenerates runtime dictionaries and the snapshot version; builds run this automatically. Runtime dictionaries are also checked in for direct test runs. They live outside `public/` and are never copied into the deployment.
 
 ## HTML caching
 
-Game images use content-hashed filenames and `public/_headers` gives `/images/game/*` a one-year immutable browser cache lifetime. Astro emits content-hashed CSS and JavaScript under `/_astro/`. Updating an image must generate a new filename through the artwork pipeline; never replace its contents at the same URL. Unversioned HTML and data files retain the platform's default revalidation policy. Cloudflare serves matching files directly from Static Assets, so article requests do not invoke a Worker or consume Worker CPU. Themes, reading preferences, and navigation history stay in browser storage and do not personalize the shared HTML.
+Game images use content-hashed filenames and `public/_headers` gives `/images/game/*` a one-year immutable browser cache lifetime. Astro emits content-hashed CSS and JavaScript under `/_astro/`, which receives the same one-year immutable policy. Updating an image must generate a new filename through the artwork pipeline; never replace its contents at the same URL. Unversioned HTML and data files retain the platform's default revalidation policy. Cloudflare serves matching files directly from Static Assets, so article requests do not invoke a Worker or consume Worker CPU. Themes, reading preferences, and navigation history stay in browser storage and do not personalize the shared HTML.
+
+Astro preview does not apply Cloudflare `_headers`. To verify browser caching locally, run `pnpm exec wrangler dev --config wrangler.jsonc --port 8789` and, once ready, `node tools/smoke-worker.ts http://localhost:8789 --check-headers` (add `--site <canonical origin>` for an SEO-enabled build). Public-origin smoke checks always verify headers, including revalidation for HTML and search catalogs.
 
 ## Refreshing the game snapshot
 
@@ -127,7 +133,7 @@ Native asset paths and XML geometry are documented in [the asset inventory](docs
 
 ## Repository checks
 
-See the [commit readiness review](docs/commit-review.md) for the latest findings, fixes, and validation scope.
+See the [Cloudflare build and test plan](docs/cloudflare-builds.md) for the current SSG workflow and acceptance criteria. The [commit readiness review](docs/commit-review.md) records earlier implementation checks.
 
 Before committing, run the tests, type check, production build, and smoke checks above. Decoder tests require Python 3.9+; importing a new game snapshot additionally requires the game files and Lua. Keep `dist/`, `.astro/`, `.wrangler/`, `.env*` (except examples), credentials, and local extraction output out of commits.
 

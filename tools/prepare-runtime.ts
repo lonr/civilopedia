@@ -15,16 +15,16 @@ collect(content);
 keys.add('LOC_UI_PEDIA_TITLE');
 const english:TranslationData = read('data/translations/en_US.json');
 const expressions:Record<string,NativeFactExpression>=read('data/native-fact-expressions.json');
-mkdirSync('public/data/runtime',{recursive:true});
+mkdirSync('data/runtime',{recursive:true});
 const hash=createHash('sha256').update(JSON.stringify(content));
 // SITE_URL changes canonical/alternate URLs even when source and content are unchanged.
-hash.update(JSON.stringify({site:process.env.SITE_URL||null}));
+hash.update(JSON.stringify({site:process.env.SITE_URL||null,noindex:process.env.SITE_NOINDEX==='1'}));
 for(const locale of content.locales) {
  const source:TranslationData=read(`data/translations/${locale.id}.json`);
  const t=makeLocalizer(source.entries,english.entries);
  const dictionary=Object.fromEntries([...keys].map(key=>[key,expressions[key]?nativeFactText(expressions[key],source.entries,english.entries,locale.slug):t(key)]));
  const bytes=JSON.stringify(dictionary);hash.update(bytes);
- writeFileSync(`public/data/runtime/${locale.id}.json`,bytes);
+ writeFileSync(`data/runtime/${locale.id}.json`,bytes);
 }
 // Include presentation and browser code so a deployment cannot reuse stale HTML.
 for(const file of readdirSync('src',{recursive:true}).map(String).sort()){
