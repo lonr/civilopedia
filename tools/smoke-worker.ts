@@ -73,7 +73,7 @@ for(const [path,status,needle] of [
  console.log(`${status} ${path}`);
 }
 if(workerPreview){
- const response=await request(origin+'/404.html');
+ const response=await request(origin+'/404');
  assert.equal(response.status,200,'Custom 404 asset remains available on the branch Preview');
  assert.ok((await response.text()).includes('could not be found'),'Custom 404 asset content');
  console.log('Worker Preview mode: exact generic 404 fallbacks allowed; custom 404 asset verified separately.');
