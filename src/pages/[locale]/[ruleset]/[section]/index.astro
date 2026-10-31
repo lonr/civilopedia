@@ -6,6 +6,10 @@ import EntryRail from "../../../../components/EntryRail.astro";
 import PageShell from "../../../../components/PageShell.astro";
 import {getContent,getLocale,entryName,entryUrl,sortedEntries} from "../../../../lib/content";
 import {ui} from "../../../../lib/ui-text";
+export function getStaticPaths(){
+  const data=getContent();
+  return data.locales.flatMap(locale=>data.sections.map(section=>({params:{locale:locale.slug,ruleset:'standard',section:section.id}})));
+}
   const { locale: slug, ruleset, section } = Astro.params; const locale = await getLocale(slug!); const data = getContent(); const category = data.sections.find((s) => s.id === section); if (!locale || !category || ruleset !== "standard") return Astro.rewrite("/404");
   const entries = sortedEntries(locale, section!); const t = locale.t; const groups = orderedEntryGroups(entries,data.groupOrder,group=>locale.t(data.groups[group]??group),locale.slug);
 

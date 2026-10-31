@@ -4,6 +4,9 @@ import GameIcon from "../../../components/GameIcon.astro";
 import PageShell from "../../../components/PageShell.astro";
 import {getContent,getLocale} from "../../../lib/content";
 import {ui} from "../../../lib/ui-text";
+export function getStaticPaths(){
+  return getContent().locales.map(locale=>({params:{locale:locale.slug,ruleset:'standard'}}));
+}
   const { locale: slug, ruleset } = Astro.params; const locale = await getLocale(slug!); if (!locale || ruleset !== "standard") return Astro.rewrite("/404");
   const data = getContent(); const t = locale.t;
 

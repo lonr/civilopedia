@@ -19,7 +19,6 @@
     "typecheck": "astro check"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^14.4.1",
     "astro": "^7.4.2"
   },
   "devDependencies": {

@@ -1,21 +1,24 @@
-import {env} from 'cloudflare:workers';
+import {readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
 import snapshot from '../../data/content.json';
 import type {ContentData, GameEntry, GameLocale} from './content-types';
 import {plainCivText,readableKey} from './civ-format';
 export type LocalizedLocale = GameLocale & {t:(source:string)=>string};
 export const getContent = ():ContentData => snapshot as unknown as ContentData;
-/** Runtime dictionaries are static assets fetched by the Worker; article rendering sends only the resulting HTML to the browser. */
+const localeRows=new Map<string,Promise<Record<string,string>>>();
+function loadLocaleRows(id:string):Promise<Record<string,string>> {
+ let rows=localeRows.get(id);
+ if(!rows){
+  rows=readFile(resolve('public','data','runtime',`${id}.json`),'utf8').then(text=>JSON.parse(text) as Record<string,string>);
+  localeRows.set(id,rows);
+ }
+ return rows;
+}
+/** Locale dictionaries are loaded once per build process and compiled into static HTML. */
 export async function getLocale(slug:string):Promise<LocalizedLocale|undefined> {
  const locale=getContent().locales.find(l=>l.slug===slug);
  if(!locale) return undefined;
- if(import.meta.env.DEV){
-  const loaders=import.meta.glob('../../public/data/runtime/*.json',{import:'default'});
-  const rows=await loaders[`../../public/data/runtime/${locale.id}.json`]!() as Record<string,string>;
-  return {...locale,t:(source:string)=>rows[source]??source};
- }
- const response=await env.ASSETS.fetch(`https://assets.local/data/runtime/${locale.id}.json`);
- if(!response.ok) throw new Error(`Runtime dictionary unavailable: ${locale.id}`);
- const rows=await response.json() as Record<string,string>;
+ const rows=await loadLocaleRows(locale.id);
  return {...locale,t:(source:string)=>rows[source]??source};
 }
 export function entryUrl(locale:GameLocale,entry:Pick<GameEntry,'section'|'id'>):string {

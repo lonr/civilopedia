@@ -10,6 +10,10 @@ import RichText from "../../../../components/RichText.astro";
 import {getContent,getLocale,getEntry,entryName,entryUrl,sortedEntries} from "../../../../lib/content";
 import {plainCivText,entryText} from "../../../../lib/civ-format";
 import {ui} from "../../../../lib/ui-text";
+  export function getStaticPaths(){
+    const data=getContent();
+    return data.locales.flatMap(locale=>data.entries.map(entry=>({params:{locale:locale.slug,ruleset:'standard',section:entry.section,page:entry.id}})));
+  }
   const { locale: slug, ruleset, section, page } = Astro.params; const locale = await getLocale(slug!); const entry = getEntry(section!, page!); if (!locale || !entry || ruleset !== "standard") return Astro.rewrite("/404");
   const data = getContent(), t = locale.t, category = data.sections.find((s) => s.id === section)!;
   const siblings = orderedEntryGroups(sortedEntries(locale, section!),data.groupOrder,group=>locale.t(data.groups[group]??group),locale.slug).flatMap(([,rows])=>rows), index = siblings.findIndex((s) => s.key === entry.key), previous = siblings[index - 1], next = siblings[index + 1];

@@ -1,6 +1,6 @@
 # Civilopedia VI
 
-A multilingual Civilization VI reference built with Astro, TypeScript, and the official Cloudflare adapter. Articles render on demand in a Worker and share cached HTML. The browser uses TypeScript for name search, navigation history, collapsible entry groups, language selection, reading preferences, and appearance.
+A multilingual Civilization VI reference built with Astro and TypeScript. Every localized route is generated as static HTML and deployed with Cloudflare Workers Static Assets. The browser uses TypeScript for name search, navigation history, collapsible entry groups, language selection, reading preferences, and appearance.
 
 The bundled Standard snapshot contains **1,121 entries in 17 sections and 12 languages**. The importer, formatter, artwork, and URLs were migrated from the earlier Next.js project. Legacy tab-storage data remains readable for history titles; the current interface shows the ten most recent visits in a session history strip. No game installation or runtime database is required to browse the site.
 
@@ -18,7 +18,7 @@ pnpm astro dev logs
 pnpm astro dev stop
 ```
 
-The development site is at `http://localhost:4321`. Development bypasses HTML caching so template edits appear immediately. Its dictionaries load through Vite; production loads them through the Worker’s `ASSETS` binding.
+The development site is at `http://localhost:4321`. Locale dictionaries are cached in the build process and compiled into each generated page.
 
 ```sh
 pnpm test
@@ -30,7 +30,7 @@ node tools/smoke-worker.ts http://localhost:4322
 pnpm astro preview stop
 ```
 
-The smoke test checks all language routes, section samples, artwork, search catalogs, cache behavior, and removed assets. Without `--site`, it requires canonical/language-alternate URLs to be absent and sitemaps to return 404. To verify an SEO-enabled build, pass the same canonical origin used at build time (the preview address can be different):
+The smoke test checks all language routes, section samples, artwork, search catalogs, repeatable static responses, and removed assets. Without `--site`, it requires canonical/language-alternate URLs to be absent and sitemaps to return 404. To verify an SEO-enabled build, pass the same canonical origin used at build time (the preview address can be different):
 
 ```sh
 SITE_URL=https://your-domain.example pnpm build
@@ -39,13 +39,13 @@ node tools/smoke-worker.ts http://localhost:4322 --site https://your-domain.exam
 pnpm astro preview stop
 ```
 
-With `--site`, the smoke test validates canonical URLs, all language alternates, the robots.txt sitemap declaration, and the exact URL inventory of the sitemap index and all 12 locale sitemaps. HTTP requests time out after 15 seconds, unexpected redirects fail, and cache checks allow asynchronous writes to finish.
+With `--site`, the smoke test validates canonical URLs, all language alternates, the robots.txt sitemap declaration, and the exact URL inventory of the sitemap index and all 12 locale sitemaps. HTTP requests time out after 15 seconds and unexpected redirects fail.
 
-`pnpm build` prepares compact runtime dictionaries, calculates the cache version, and builds `dist/client` (Static Assets) plus `dist/server` (Worker). It does not emit thousands of article documents or React navigation payloads. Wrangler uses the adapter-generated configuration through `.wrangler/deploy/config.json`.
+`pnpm build` prepares compact locale dictionaries and emits every localized overview, section, and article route into `dist`. The current snapshot produces 13,671 HTML pages and approximately 13,822 output files.
 
 ## Cloudflare deployment
 
-The project deploys to Cloudflare Workers with Static Assets. Sessions and image transformations are disabled in `astro.config.mjs`; only the `ASSETS` binding is required. No D1, KV, or R2 setup is needed.
+The project deploys to Cloudflare Workers Static Assets without a Worker script. No adapter, session storage, D1, KV, or R2 setup is needed.
 
 Choose the public origin first. A custom domain is optional: an account with a configured Workers subdomain can use `https://civilopedia.<account-subdomain>.workers.dev`. Confirm the target account and Worker name (`civilopedia` in `wrangler.jsonc`) before publishing.
 
@@ -62,33 +62,27 @@ Replace the example origin with the real public address. `SITE_URL` is a **build
 
 The root URL opens the current language's overview, remembering the last language used in this browser and otherwise using browser preferences (English fallback). Article routes are `/<BCP-47 locale>/standard/<section>/<entry>/`.
 
-After deployment, inspect Worker errors and CPU usage, particularly uncached requests. The smoke test validates response content and cache behavior, not production CPU capacity. Record the deployed version; rollback with `pnpm exec wrangler rollback <previous-version-id>` if necessary. Rebuild and redeploy for a data refresh.
+After deployment, run the smoke test against the public origin and record the deployed version. Roll back with `pnpm exec wrangler rollback <previous-version-id>` if necessary. Rebuild and redeploy for a data refresh.
 
 ## Data and generated assets
 
 | Location | Purpose | Published? |
 |---|---|---|
-| `data/content.json`, `shell.json`, `ui-art.json` | Snapshot, translated navigation labels, and sprite mappings | Bundled into the Worker |
+| `data/content.json`, `shell.json`, `ui-art.json` | Snapshot, translated navigation labels, and sprite mappings | Compiled into static HTML |
 | `data/translations/` | Original localization records and grammatical metadata | No; build/test inputs |
 | `data/native-fact-expressions.json` | Captured localized fact expressions | No; build input |
 | `data/*report.json`, `data/*audit.json` | Import/artwork provenance and verification records | No |
-| `data/runtime-version.json` | Generated content/template cache version | Bundled into the Worker |
-| `public/data/runtime/` | Generated dictionaries, fetched by the Worker when rendering | Yes |
+| `data/runtime-version.json` | Generated snapshot/template version | No; build metadata |
+| `public/data/runtime/` | Generated dictionaries consumed while building localized HTML | Yes; retained as downloadable data |
 | `public/data/catalogs/`, `languages.json` | Browser name-search catalogs and language metadata | Yes |
 | `public/images/game/` | Selected compressed WebP atlases and interface textures | Yes |
 | `artifacts/` | Local extraction intermediates and screenshots | No; ignored by Git |
 
-Keep the snapshot, original translations, catalogs, selected artwork, and audit records in the repository so a fresh checkout can build without the game. `pnpm prepare:data` regenerates runtime dictionaries and the cache version; builds run this automatically. Runtime dictionaries are also checked in for direct test runs. Updating `SITE_URL`, content, source, dependencies, or configuration changes the cache version.
+Keep the snapshot, original translations, catalogs, selected artwork, and audit records in the repository so a fresh checkout can build without the game. `pnpm prepare:data` regenerates runtime dictionaries and the snapshot version; builds run this automatically. Runtime dictionaries are also checked in for direct test runs.
 
 ## HTML caching
 
-Game images use content-hashed filenames and `public/_headers` gives `/images/game/*` a one-year immutable browser cache lifetime. The Cloudflare adapter also adds immutable caching for `/_astro/*` during builds. Updating an image must generate a new filename through the artwork pipeline; never replace its contents at the same URL. Unversioned data files retain the platform's default revalidation policy. The Worker smoke test checks the image cache headers in production preview or against a deployed site; development server headers do not establish production cache behavior.
-
-`src/middleware.ts` uses the Workers Cache API. Public, query-free GET requests can share successful HTML for 24 hours. The key contains the origin, complete localized route, and a SHA-256-derived content/template version. Each build hashes the snapshot, compact translations, source files, shell data, configuration, build-time `SITE_URL`, and lockfile. Rebuilding after changes creates new cache identities; old entries expire naturally.
-
-Authorization headers, cookies, range requests, query strings, and non-GET methods bypass the cache. Errors, redirects, cookies, private responses, and varying responses are not stored. `X-Civilopedia-Cache: MISS` or `HIT` makes behavior inspectable. Themes, reading preferences, and navigation history stay in browser storage and do not personalize the shared HTML.
-
-This Cache API cache is local to each Cloudflare location. A miss or eviction runs Astro again. Cache hits still execute the Worker middleware; this is not the newer Cloudflare cache layer that can bypass Worker execution. Local preview verifies cache logic, while real edge behavior and CPU limits must be verified after deployment.
+Game images use content-hashed filenames and `public/_headers` gives `/images/game/*` a one-year immutable browser cache lifetime. Astro emits content-hashed CSS and JavaScript under `/_astro/`. Updating an image must generate a new filename through the artwork pipeline; never replace its contents at the same URL. Unversioned HTML and data files retain the platform's default revalidation policy. Cloudflare serves matching files directly from Static Assets, so article requests do not invoke a Worker or consume Worker CPU. Themes, reading preferences, and navigation history stay in browser storage and do not personalize the shared HTML.
 
 ## Refreshing the game snapshot
 

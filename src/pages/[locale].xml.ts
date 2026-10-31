@@ -1,5 +1,6 @@
 import type {APIRoute} from 'astro';
 import {getContent,entryUrl} from '../lib/content';
+export const getStaticPaths=()=>getContent().locales.map(locale=>({params:{locale:locale.slug}}));
 export const GET:APIRoute=({params,site})=>{
  const data=getContent(),locale=data.locales.find(l=>l.slug===params.locale);
  if(!site || !locale)return new Response('Sitemap unavailable',{status:404});
