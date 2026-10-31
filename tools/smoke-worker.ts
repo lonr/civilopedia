@@ -2,18 +2,22 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Window} from 'happy-dom';
 import type {ContentData} from '../src/lib/content-types.ts';
-// Usage: node tools/smoke-worker.ts [origin] [--site https://canonical.example] [--check-headers] [--noindex]
+// Usage: node tools/smoke-worker.ts [origin] [--site https://canonical.example] [--check-headers] [--noindex] [--worker-preview]
 // Without --site, require the build's optional SEO URLs to be disabled.
 const args=process.argv.slice(2);
 const origin=new URL(args.shift()??'http://localhost:4322').origin;
 const localPreview=['localhost','127.0.0.1'].includes(new URL(origin).hostname);
+const workerPreviewFlag=args.indexOf('--worker-preview');
+if(workerPreviewFlag!==-1)args.splice(workerPreviewFlag,1);
+const workerPreview=workerPreviewFlag!==-1;
 const noindexFlag=args.indexOf('--noindex');
 if(noindexFlag!==-1)args.splice(noindexFlag,1);
 const noindex=noindexFlag!==-1;
 const headerFlag=args.indexOf('--check-headers');
 if(headerFlag!==-1)args.splice(headerFlag,1);
 const checkHeaders=!localPreview || headerFlag!==-1;
-assert.ok(args.length===0 || (args.length===2 && args[0]==='--site'),'Usage: smoke-worker.ts [origin] [--site https://canonical.example] [--check-headers] [--noindex]');
+assert.ok(!workerPreview||noindex,'--worker-preview requires --noindex; production checks retain custom 404 assertions.');
+assert.ok(args.length===0 || (args.length===2 && args[0]==='--site'),'Usage: smoke-worker.ts [origin] [--site https://canonical.example] [--check-headers] [--noindex] [--worker-preview]');
 const site=args[1]?new URL(args[1]):undefined;
 if(site){
  assert.ok(['https:','http:'].includes(site.protocol),'Expected site must use HTTP(S)');
@@ -61,10 +65,18 @@ for(const [path,status,needle] of [
  ['/images/game/Units32-c1d9f4107150.png',404,'could not be found'],
 ] as const){
  const response=await request(origin+path);const text=await response.text();
- assert.equal(response.status,status,`${path}: ${text.slice(0,300)}`);assert.ok(text.includes(needle),`${path}: missing ${needle}`);
+ assert.equal(response.status,status,`${path}: ${text.slice(0,300)}`);
+ const previewFallback=workerPreview && status===404 && text.trim()==='Not found';
+ assert.ok(previewFallback||text.includes(needle),`${path}: missing ${needle}`);
  if(status===404)assert.equal(response.headers.get('x-civilopedia-cache'),null);
  if(path==='/')checkSEO(text,path);
  console.log(`${status} ${path}`);
+}
+if(workerPreview){
+ const response=await request(origin+'/404.html');
+ assert.equal(response.status,200,'Custom 404 asset remains available on the branch Preview');
+ assert.ok((await response.text()).includes('could not be found'),'Custom 404 asset content');
+ console.log('Worker Preview mode: exact generic 404 fallbacks allowed; custom 404 asset verified separately.');
 }
 const url=origin+'/en-US/standard/UNITS/UNIT_WARRIOR/';
 const first=await request(url),firstHtml=await first.text();

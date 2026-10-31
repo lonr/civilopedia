@@ -88,9 +88,11 @@ pnpm exec wrangler deploy --config wrangler.jsonc --dry-run
 To test a preview output, add `SITE_NOINDEX=1` to the build command and pass `--noindex` to the HTTP smoke command. Astro preview does not apply `_headers`; use `--check-headers` with local Wrangler, or test the actual Cloudflare preview URL. Public-origin smoke runs always check headers. For example:
 
 ```sh
-node tools/smoke-worker.ts https://your-preview-host.example --site https://your-public-origin.example --noindex
+node tools/smoke-worker.ts https://your-preview-host.example --site https://your-public-origin.example --noindex --worker-preview
 node tools/smoke-worker.ts https://your-public-origin.example --site https://your-public-origin.example
 ```
+
+On 2026-11-01, the branch Preview runtime returned the exact body `Not found` for missing paths despite the deployed assets configuration reporting `not_found_handling: "404-page"`. The custom `/404.html` asset was served correctly when requested directly. `--worker-preview` (which requires `--noindex`) permits only that exact generic fallback for expected HTTP 404 responses and verifies the custom asset separately. Status codes, removed-data checks, and all successful-page/header/SEO checks remain strict. Production smoke checks retain the custom 404-body requirement.
 
 Cloudflare HTTP checks occur after a preview or production deployment; output verification is the pre-deployment gate. Keep the previous successful Worker version available for rollback. If a deployment fails smoke checks, investigate and roll back explicitly; the build scripts do not silently publish a replacement or trigger a rollback.
 
