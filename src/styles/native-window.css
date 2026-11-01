@@ -260,6 +260,11 @@
 }
 .game-portrait.tall-portrait>.game-icon { width: 100%!important; max-width: 256px; filter: none; }
 .native-quote { min-height: 100px; display: flex; align-items: center; }
+/* Match the facts sections below; the desktop facts column is wider than
+   its cards, so a full-width quote would not line up with them. */
+@media (min-width: 1024px) {
+  .native-quote { width: 260px; }
+}
 
 /* Keep the sequence and separators emitted by the native page layout. */
 .native-ordered-facts h2 { border: 0; padding-bottom: 0; }

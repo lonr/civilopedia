@@ -189,9 +189,28 @@
   .native-page-footer { margin-top: 16px; }
 }
 
+@media (min-width: 600px) and (max-width: 899px) {
+  /* Fill the two facts columns from top to bottom, then left to right, so
+     the portrait and quotes precede the reference cards in reading order. */
+  .facts-column { display: block; columns: 2; column-gap: 16px; }
+  /* A lone portrait has no second column to fill. */
+  .facts-column:not(:has(.facts-card)) { columns: 1; }
+  .facts-column > * { margin: 0 0 16px; break-inside: avoid; }
+  .facts-column > .game-portrait { margin-inline: auto; }
+  .facts-column > *:last-child { margin-bottom: 0; }
+}
+
 @media (max-width: 599px) {
   .chapter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .facts-column { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 899px) {
+  /* Below the two-column page breakpoint, show the portrait and reference
+     data before the prose. */
+  .article-and-aside > .facts-column { order: 1; }
+  .article-and-aside > .entry-article { order: 2; }
+  .article-and-aside > .native-page-footer { order: 3; }
 }
 
 @media (max-width: 379px) {
