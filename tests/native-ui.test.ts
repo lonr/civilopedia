@@ -112,6 +112,34 @@ test('native history enables visited directions and navigates forward',t=>{
  assert.equal(back.disabled,false);assert.equal(forward.disabled,false);forward.click();assert.equal(h.assignments[0],archer);
 });
 
+test('history arrows keep targeting the neighbor of the displayed entry while navigation is pending',t=>{
+ const h=setup(t,{trail:{paths:[overview,warrior,archer],cursor:1},state:1});h.start();
+ const back=h.root.querySelector<HTMLButtonElement>('[data-history-back]')!;
+ const forward=h.root.querySelector<HTMLButtonElement>('[data-history-forward]')!;
+ forward.click();
+ back.click();
+ assert.deepEqual(h.assignments,[archer,overview],'changing direction is relative to Warrior, which is still displayed');
+ back.click();
+ assert.deepEqual(h.assignments,[archer,overview,overview],'repeated clicks must not skip entries');
+ assert.equal(h.root.querySelector('.history-visit[aria-current=page]')?.getAttribute('href'),warrior);
+ h.layoutQuery.dispatchEvent(new h.window.Event('change'));
+ const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
+ assert.equal(saved.cursor,0,'a render before departure must preserve the requested destination');
+ assert.equal((h.window.history.state as Record<string,unknown>).civilopediaVisit,saved.ids[1],'browser state still identifies the displayed page');
+ const restored=new h.window.Event('pageshow');
+ Object.defineProperty(restored,'persisted',{value:true});
+ h.window.dispatchEvent(restored);
+ assert.equal(JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!).cursor,1,'restoring the page clears its old pending destination');
+ forward.click();
+ assert.equal(h.assignments.at(-1),archer);
+});
+
+test('selecting the current desktop history record does not reload it',t=>{
+ const h=setup(t);h.start();
+ h.root.querySelector<HTMLAnchorElement>('.history-visit[aria-current=page]')!.click();
+ assert.deepEqual(h.assignments,[]);
+});
+
 test('a new entry after going back appends without dropping later records',t=>{
  const builder='/en-US/standard/UNITS/UNIT_BUILDER/';
  const h=setup(t,{path:builder,trail:{paths:[overview,warrior,archer],cursor:1}});h.start();

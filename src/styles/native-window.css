@@ -104,6 +104,9 @@
 }
 .reading-tabs { height: 38px; padding: 0 4px; align-items: flex-start; }
 .history-button {
+  /* Scrolled record hit areas must never cover the adjacent controls. */
+  position: relative;
+  z-index: 1;
   width: 15px;
   height: 18px;
   margin-top: 7px;

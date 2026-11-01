@@ -265,6 +265,7 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
   return {paths:[],ids:[],cursor:-1};
  }
  let trail=readTrail();
+ let pendingVisitId:string|undefined;
  let visitSequence=0;
  function newVisitId(){visitSequence+=1;return `${Date.now().toString(36)}-${visitSequence.toString(36)}-${Math.random().toString(36).slice(2,6)}`;}
  function trimTrail(){
@@ -283,7 +284,12 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
   trail.cursor=trail.paths.length-1;
   trimTrail();
  }
- function saveTrail(){try{sessionStorage.setItem(historyKey,JSON.stringify(trail));}catch{}}
+ function saveTrail(){
+  // Persist the destination for the next document without moving this page's
+  // cursor: another click must still be relative to the entry on screen.
+  const pendingPosition=pendingVisitId===undefined?-1:trail.ids.indexOf(pendingVisitId);
+  try{sessionStorage.setItem(historyKey,JSON.stringify({...trail,cursor:pendingPosition>=0?pendingPosition:trail.cursor}));}catch{}
+ }
  function writeHistoryState(){
   try{
    const current=history.state;
@@ -296,8 +302,8 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
   }catch{}
  }
  function navigateHistory(position:number){
-  if(position<0 || position>=trail.paths.length)return;
-  trail.cursor=position;
+  if(position<0 || position>=trail.paths.length || position===trail.cursor)return;
+  pendingVisitId=trail.ids[position];
   saveTrail();
   location.assign(trail.paths[position]);
  }
@@ -314,7 +320,7 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
  function syncHistory(event?:PageTransitionEvent){
   // A bfcached page keeps an old in-memory trail. Re-read the shared session
   // before writing, or a browser Back would erase visits recorded since.
-  if(event?.persisted)trail=readTrail();
+  if(event?.persisted){pendingVisitId=undefined;trail=readTrail();}
   const path=location.pathname;
   const currentState=history.state;
   const state=currentState && typeof currentState==='object'?currentState as Record<string,unknown>:{};
