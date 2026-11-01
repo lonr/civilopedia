@@ -28,7 +28,7 @@ Font stacks prefer locally installed Myriad Pro for body text and Minion Pro for
 - Native back/forward buttons maintain an encyclopedia-only session trail of up to fifty visits. Links and language switches use the same rule: remove any older occurrence of the destination and append it to the end, preserving all other records. Selecting a history entry moves the cursor without reordering records; subsequent links or language switches still append at the end. Each record keeps its original language, label, and link. Records carry ids for browser back/forward selection, and a bfcache restore re-reads the shared trail before writing so a restored page cannot erase newer records.
 - Group expansion and list scroll positions persist in session storage. The desktop sidebar stores them per locale/chapter, while the compact contents sheet stores them per visited page so each history entry remembers its own panel. The group containing the current entry opens by default until that page records a choice.
 - Legacy persistent reading-tab identities and storage remain readable for recovering titles. The current interface presents session visits in the access-history strip; it does not expose a saved-entry menu.
-- The access-history strip restores its horizontal position and scrolls only when the current visit lies outside the viewport, so opening a recorded visit does not move the strip.
+- The access-history strip restores its horizontal position and scrolls only when the current visit lies outside the viewport, so opening a recorded visit does not move the strip. Every record also reserves the width of its bold label, so marking the current visit never resizes the strip on desktop or the compact layout.
 - Narrow screens collapse the entry index initially and use document scrolling instead of desktop independent panes. Desktop tooltips are replaced by accessible names and native link titles on the scrolling mobile chapter strip.
 
 ## Verification and limits
@@ -247,3 +247,7 @@ classes. This supersedes the earlier colored city-state icon implementation.
 Native reference: `artifacts/previews/citystates-game-reference.jpg`.
 Regression checks cover English group order, translated-name tie-breaking,
 and white class icons across all 24 imported City-States.
+
+## Desktop visit-strip scrollbar clearance (2026-11-01)
+
+The desktop search/history row is now 38px tall. The history strip keeps its 3px top inset and 24px records, so the extra 4px moves the horizontal scrollbar clear of the labels. The entry index gives up its former 2px top inset and its first record's 2px top margin, so its first row stays in place while the page grid starts 4px lower. The search artwork keeps its previous vertical position instead of recentering in the taller row.
