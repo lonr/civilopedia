@@ -7,10 +7,10 @@ const context={locale:{id:'en_US',slug:'en-US'},section:'UNITS',title:'Warrior',
 const warrior='/en-US/standard/UNITS/UNIT_WARRIOR/';
 const archer='/en-US/standard/UNITS/UNIT_ARCHER/';
 const overview='/en-US/standard/';
-const fixture=`<div id="root"><div class="workspace-toolbar"><button data-search-toggle aria-expanded="false">Search</button><search data-pedia-search><input data-search-input aria-expanded="false"/><button data-search-close>Close</button><div data-search-results hidden></div><span data-search-status></span></search><div data-access-history></div><button data-history-back></button><button data-history-forward></button></div><aside data-entry-rail><details open class="rail-disclosure"><details open data-entry-group="ERA_ANCIENT"><summary>Ancient</summary><a aria-current="page">Warrior</a></details><details open data-entry-group="ERA_CLASSICAL"><summary>Classical</summary><a>Swordsman</a></details></details></aside><details class="window-settings"><summary>Settings</summary></details></div>`;
+const fixture=`<div id="root"><div class="workspace-toolbar"><button data-search-toggle aria-expanded="false">Search</button><search data-pedia-search><input data-search-input aria-expanded="false"/><button data-search-close>Close</button><div data-search-results hidden></div><span data-search-status></span></search><div data-access-history></div><button data-history-back></button><button data-history-forward></button></div><aside data-entry-rail><details open class="rail-disclosure"><details open data-entry-group="ERA_ANCIENT"><summary>Ancient</summary><a aria-current="page">Warrior</a></details><details open data-entry-group="ERA_CLASSICAL"><summary>Classical</summary><a>Swordsman</a></details></details></aside><details class="window-settings"><summary>Settings</summary></details><div class="page-grid"></div><footer class="site-footer"></footer></div>`;
 const catalog=[{ruleset:'standard',locale:'en_US',sectionId:'UNITS',pageId:'UNIT_WARRIOR',name:'Warrior'},{ruleset:'standard',locale:'en_US',sectionId:'UNITS',pageId:'UNIT_EAGLE_WARRIOR',name:'Eagle Warrior'}];
 async function flush(){await new Promise(resolve=>setImmediate(resolve));await new Promise(resolve=>setImmediate(resolve));}
-function setup(t:test.TestContext,options:{path?:string;trail?:unknown;state?:number;mobile?:boolean;load?:()=>Promise<Response>}={}){
+function setup(t:test.TestContext,options:{path?:string;trail?:unknown;state?:number;statePath?:string;mobile?:boolean;load?:()=>Promise<Response>}={}){
  const window=new Window({url:'http://civilopedia.test'+(options.path??warrior)});
  window.document.body.innerHTML=fixture;
  const assignments:string[]=[];
@@ -22,10 +22,21 @@ function setup(t:test.TestContext,options:{path?:string;trail?:unknown;state?:nu
  t.after(()=>{window.happyDOM.abort();for(const [key,descriptor] of previous){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else Reflect.deleteProperty(globalThis,key);}});
  if(options.trail)window.sessionStorage.setItem('civilopedia.navigation.v1',JSON.stringify(options.trail));
  if(options.state!==undefined)window.history.replaceState({civilopediaTrail:options.state},'');
+ if(options.statePath!==undefined)window.history.replaceState({civilopediaPath:options.statePath},'');
  const root=window.document.querySelector('#root') as unknown as HTMLElement;
  const input=root.querySelector<HTMLInputElement>('[data-search-input]')!;
  const results=root.querySelector<HTMLElement>('[data-search-results]')!;
  return {window,root,input,results,assignments,layoutQuery,start:()=>initializeNativeUI(root,context)};
+}
+
+function placeHistoryStrip(h:ReturnType<typeof setup>,strip:HTMLElement,activeLeft:number){
+ const prototype=h.window.HTMLElement.prototype as unknown as {getBoundingClientRect(this:unknown):DOMRect};
+ prototype.getBoundingClientRect=function(){
+  const element=this as HTMLElement;
+  if(element===strip)return new h.window.DOMRect(0,0,300,44) as unknown as DOMRect;
+  if(element.hasAttribute('aria-current'))return new h.window.DOMRect(activeLeft,0,100,44) as unknown as DOMRect;
+  return new h.window.DOMRect(0,0,0,0) as unknown as DOMRect;
+ };
 }
 
 test('native search renders ranked names and opens the selected result with the keyboard',async t=>{
@@ -58,15 +69,29 @@ test('search recovers from a catalog failure and announces no matches',async t=>
  assert.equal(h.results.textContent,'No matching entries.');assert.equal(requests,2);
 });
 
-test('native list restores collapsed groups, opens the current group, and collapses the mobile index',async t=>{
+test('mobile contents remember group expansion per visited page and collapse the index',async t=>{
  const h=setup(t,{mobile:true});
- h.window.sessionStorage.setItem('civilopedia.group.v2.en_US.UNITS.ERA_ANCIENT','closed');
- h.window.sessionStorage.setItem('civilopedia.group.v2.en_US.UNITS.ERA_CLASSICAL','closed');h.start();await flush();
+ const sheetKey=`civilopedia.sheet.v1.${warrior}`;
+ h.window.sessionStorage.setItem(sheetKey,JSON.stringify({scroll:0,groups:{ERA_ANCIENT:false}}));h.start();await flush();
  const current=h.root.querySelector<HTMLDetailsElement>('[data-entry-group="ERA_ANCIENT"]')!;
  const other=h.root.querySelector<HTMLDetailsElement>('[data-entry-group="ERA_CLASSICAL"]')!;
- assert.equal(current.open,true);assert.equal(other.open,false);assert.equal(h.root.querySelector<HTMLDetailsElement>('.rail-disclosure')!.open,false);
+ assert.equal(current.open,false,'a collapsed current group stays collapsed for that page');
+ assert.equal(other.open,false);assert.equal(h.root.querySelector<HTMLDetailsElement>('.rail-disclosure')!.open,false);
  other.open=true;other.dispatchEvent(new h.window.Event('toggle') as unknown as Event);
- assert.equal(h.window.sessionStorage.getItem('civilopedia.group.v2.en_US.UNITS.ERA_CLASSICAL'),'open');
+ const stored=JSON.parse(h.window.sessionStorage.getItem(sheetKey)!);
+ assert.equal(stored.groups.ERA_CLASSICAL,true);assert.equal(stored.groups.ERA_ANCIENT,false);
+ assert.equal(h.window.sessionStorage.getItem('civilopedia.group.v2.en_US.UNITS.ERA_CLASSICAL'),null,'compact layout leaves the desktop keys alone');
+});
+
+test('contents state is scoped to the visited page, not the whole chapter',t=>{
+ const h=setup(t,{mobile:true});
+ h.window.sessionStorage.setItem(`civilopedia.sheet.v1.${archer}`,JSON.stringify({scroll:200,groups:{ERA_CLASSICAL:true}}));
+ h.start();
+ h.root.querySelector<HTMLAnchorElement>('.history-visit[aria-current=page]')!.click();
+ const disclosure=h.root.querySelector<HTMLDetailsElement>('.rail-disclosure')!;
+ assert.equal(disclosure.scrollTop,0,'another page in the chapter keeps its own position');
+ assert.equal(h.root.querySelector<HTMLDetailsElement>('[data-entry-group="ERA_CLASSICAL"]')!.open,false);
+ assert.equal(h.root.querySelector<HTMLDetailsElement>('[data-entry-group="ERA_ANCIENT"]')!.open,true,'the current group still opens by default');
 });
 
 test('resizing restores the desktop index and collapses it when returning to compact layout',t=>{
@@ -101,26 +126,106 @@ test('unvisited groups start collapsed even if legacy markup has open attributes
 });
 
 
-test('access records show the current visit, retain ten visits, and navigate to a selected record',t=>{
+test('access records show every visit and navigate to a selected record',t=>{
  const paths=Array.from({length:12},(_,i)=>`/en-US/standard/UNITS/UNIT_${i}/`);
- const h=setup(t,{trail:{paths,cursor:11}});h.start();
+ const h=setup(t,{path:paths[11],trail:{paths,cursor:11},statePath:paths[11]});h.start();
  const links=[...h.root.querySelectorAll<HTMLAnchorElement>('[data-access-history] a')];
- assert.equal(links.length,10);
- assert.equal(links[0].getAttribute('href'),paths[3]);
- assert.equal(links[9].textContent,'Warrior');
- assert.equal(links[9].getAttribute('aria-current'),'page');
+ assert.equal(links.length,12,'no visit is dropped from the strip');
+ assert.equal(links[0].getAttribute('href'),paths[0]);
+ assert.equal(links[11].getAttribute('aria-current'),'page');
  links[1].click();
- assert.equal(h.assignments[0],paths[4]);
+ assert.equal(h.assignments[0],paths[1]);
  const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
- assert.equal(saved.cursor,1);assert.equal(saved.paths.length,10);
+ assert.equal(saved.cursor,1);assert.equal(saved.paths.length,12);
 });
 
-test('invalid stored navigation paths recover without breaking native controls',t=>{
+test('the visit trail keeps the fifty most recent records',t=>{
+ const paths=Array.from({length:55},(_,i)=>`/en-US/standard/UNITS/UNIT_${i}/`);
+ const h=setup(t,{path:paths[54],trail:{paths,cursor:54},statePath:paths[54]});h.start();
+ const links=[...h.root.querySelectorAll<HTMLAnchorElement>('[data-access-history] a')];
+ assert.equal(links.length,50);
+ assert.equal(links[0].getAttribute('href'),paths[5]);
+ assert.equal(links[49].getAttribute('aria-current'),'page');
+});
+
+test('a browser back to an older visit keeps the whole trail in order',t=>{
+ const paths=Array.from({length:12},(_,i)=>`/en-US/standard/UNITS/UNIT_${i}/`);
+ // The stored cursor advanced to the last visit, which is exactly what made the
+ // old index-based state truncate the trail on the way back.
+ const h=setup(t,{path:paths[6],trail:{paths,cursor:11},statePath:paths[6]});h.start();
+ const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
+ assert.deepEqual(saved.paths,paths,'a back navigation must not drop or reorder records');
+ assert.equal(saved.cursor,6);
+ const current=h.root.querySelector<HTMLAnchorElement>('.history-visit[aria-current=page]')!;
+ assert.equal(current.getAttribute('href'),paths[6]);
+ assert.equal(h.root.querySelector<HTMLButtonElement>('[data-history-back]')!.disabled,false);
+ assert.equal(h.root.querySelector<HTMLButtonElement>('[data-history-forward]')!.disabled,false);
+});
+
+test('a stale legacy cursor is upgraded without rewriting the trail',t=>{
+ const h=setup(t,{path:archer,trail:{paths:[overview,warrior,archer],cursor:1},state:0});
+ h.start();
+ const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
+ assert.deepEqual(saved.paths,[overview,warrior,archer]);
+ assert.equal(saved.cursor,2,'the page itself identifies the current visit');
+ assert.deepEqual(h.window.history.state,{civilopediaPath:archer});
+});
+
+test('revisiting a page keeps only its newest record',t=>{
+ const builder='/en-US/standard/UNITS/UNIT_BUILDER/';
+ const h=setup(t,{path:archer,trail:{paths:[overview,warrior,archer,builder],cursor:3}});
+ h.start();
+ const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
+ assert.deepEqual(saved.paths,[overview,warrior,builder,archer]);
+ assert.equal(saved.cursor,3);
+ const links=[...h.root.querySelectorAll<HTMLAnchorElement>('[data-access-history] a')];
+ assert.equal(links.filter(link=>link.getAttribute('href')===archer).length,1);
+ assert.equal(links[3].getAttribute('aria-current'),'page');
+});
+
+test('legacy duplicate records collapse to their newest occurrence',t=>{
+ const h=setup(t,{path:overview,trail:{paths:[overview,warrior,overview,archer],cursor:2}});
+ h.start();
+ const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
+ assert.deepEqual(saved.paths,[warrior,overview,archer]);
+ assert.equal(saved.cursor,1);
+ assert.equal(h.root.querySelectorAll('[data-access-history] a').length,3);
+});
+
+test('tapping a visible history record keeps the strip position',t=>{
+ const h=setup(t,{path:archer,trail:{paths:[overview,warrior,archer],cursor:2},statePath:archer});
+ h.window.sessionStorage.setItem('civilopedia.history.scroll.v1','120');
+ h.start();
+ const strip=h.root.querySelector<HTMLElement>('[data-access-history]')!;
+ assert.equal(strip.scrollLeft,120,'the strip restores its recorded position');
+ // Each page load redraws the strip, so measure through the prototype to cover
+ // the replacement links as well.
+ placeHistoryStrip(h,strip,150);
+ h.window.dispatchEvent(new h.window.Event('pageshow'));
+ assert.equal(strip.scrollLeft,120,'a record already in view must not move');
+ strip.scrollLeft=250;
+ h.window.dispatchEvent(new h.window.Event('pagehide'));
+ assert.equal(h.window.sessionStorage.getItem('civilopedia.history.scroll.v1'),'250');
+});
+
+test('a new visit is revealed at the right edge of the history strip',t=>{
+ const builder='/en-US/standard/UNITS/UNIT_BUILDER/';
+ const h=setup(t,{path:builder,trail:{paths:[overview,warrior,archer],cursor:2}});
+ h.window.sessionStorage.setItem('civilopedia.history.scroll.v1','60');
+ h.start();
+ const strip=h.root.querySelector<HTMLElement>('[data-access-history]')!;
+ placeHistoryStrip(h,strip,600);
+ strip.scrollLeft=60;
+ h.window.dispatchEvent(new h.window.Event('pageshow'));
+ assert.equal(strip.scrollLeft,460,'only the overflowing new visit scrolls into view');
+});
+
+test('invalid records are dropped without discarding the valid trail',t=>{
  const h=setup(t,{trail:{paths:[overview,'/en-US/standard/UNITS/%ZZ/'],cursor:1}});
  assert.doesNotThrow(()=>h.start());
  const trail=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
- assert.deepEqual(trail.paths,[warrior]);
- assert.equal(h.root.querySelector<HTMLButtonElement>('[data-history-back]')!.disabled,true);
+ assert.deepEqual(trail.paths,[overview,warrior]);
+ assert.equal(trail.cursor,1);
 });
 
 
@@ -142,6 +247,49 @@ test('mobile current history toggles the entry list without navigating and resto
  h.layoutQuery.matches=false;h.layoutQuery.dispatchEvent(new h.window.Event('change'));
  assert.equal(rail.parentElement,h.root);assert.equal(disclosure.open,true);
  assert.equal(h.root.querySelector('.history-visit[aria-current=page]')!.hasAttribute('aria-controls'),false);
+});
+
+test('mobile contents sheet starts at the toolbar lower edge and fills the screen',t=>{
+ const h=setup(t,{mobile:true});
+ const toolbar=h.root.querySelector<HTMLElement>('.workspace-toolbar')!;
+ toolbar.getBoundingClientRect=()=>new h.window.DOMRect(0,120,390,60);
+ h.start();
+ const current=h.root.querySelector<HTMLAnchorElement>('.history-visit[aria-current=page]')!;
+ current.click();
+ assert.equal(toolbar.style.getPropertyValue('--entry-rail-top'),'180px');
+ const page=h.root.querySelector<HTMLElement>('.page-grid')!;
+ assert.equal(page.inert,true,'focus cannot move into the covered reading page');
+ assert.equal(h.root.querySelector<HTMLElement>('.site-footer')!.inert,true);
+ toolbar.getBoundingClientRect=()=>new h.window.DOMRect(0,60,390,60);
+ h.window.dispatchEvent(new h.window.Event('resize'));
+ assert.equal(toolbar.style.getPropertyValue('--entry-rail-top'),'120px');
+ toolbar.getBoundingClientRect=()=>new h.window.DOMRect(0,-100,390,60);
+ h.window.dispatchEvent(new h.window.Event('scroll'));
+ assert.equal(toolbar.style.getPropertyValue('--entry-rail-top'),'0px','a sheet scrolled past the toolbar fills the screen');
+ const disclosure=h.root.querySelector<HTMLDetailsElement>('.rail-disclosure')!;
+ disclosure.querySelector<HTMLElement>('summary')!.focus();
+ disclosure.open=false;disclosure.dispatchEvent(new h.window.Event('toggle') as unknown as Event);
+ assert.equal(h.window.document.activeElement,current,'closing the sheet returns focus to the visit');
+ assert.equal(page.inert,false,'closing the sheet restores the reading page');
+});
+
+test('reopening the mobile contents sheet returns to the position it was closed at',t=>{
+ const h=setup(t,{mobile:true});h.start();
+ const sheetKey=`civilopedia.sheet.v1.${warrior}`;
+ const current=h.root.querySelector<HTMLAnchorElement>('.history-visit[aria-current=page]')!;
+ const disclosure=h.root.querySelector<HTMLDetailsElement>('.rail-disclosure')!;
+ current.click();
+ disclosure.scrollTop=420;
+ disclosure.dispatchEvent(new h.window.Event('scroll') as unknown as Event);
+ const other=h.root.querySelector<HTMLDetailsElement>('[data-entry-group="ERA_CLASSICAL"]')!;
+ other.open=true;other.dispatchEvent(new h.window.Event('toggle') as unknown as Event);
+ current.click();
+ const stored=JSON.parse(h.window.sessionStorage.getItem(sheetKey)!);
+ assert.equal(stored.scroll,420);assert.equal(stored.groups.ERA_CLASSICAL,true);
+ current.click();
+ assert.equal(disclosure.open,true);
+ assert.equal(disclosure.scrollTop,420,'reopening returns to the last closed position');
+ assert.equal(other.open,true,'group expansion is part of the page record');
 });
 
 test('mobile search focuses on open, replaces the entry panel, and dismisses with focus restoration',async t=>{

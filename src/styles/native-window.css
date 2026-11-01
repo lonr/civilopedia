@@ -274,7 +274,7 @@
 .native-fact-number { font-weight: 400; }
 .native-fact-icons { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* Native ten-visit trail; hierarchy navigation belongs to the reading page. */
+/* Native visit trail; hierarchy navigation belongs to the reading page. */
 .access-history {
   display: flex;
   flex: 1;

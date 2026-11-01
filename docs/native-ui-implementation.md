@@ -4,7 +4,7 @@ This implementation uses the installed game's artwork and measurements, with ind
 
 ## Composition
 
-- `PageShell.astro`: native window-title frame, centered title, icon-only chapter ledge, search and history toolbar, a ten-visit access-history strip and settings menu.
+- `PageShell.astro`: native window-title frame, centered title, icon-only chapter ledge, search and history toolbar, a session visit-history strip and settings menu.
 - `EntryRail.astro`: 250px list with brown grid-button states and option-frame group headers. Native `details` elements provide keyboard-accessible expand/collapse behavior.
 - Article route: independent scroll surface, native title and topic headers, translucent page/statistics frames, 256px atlas portrait inside the map frame, compass and divider footer.
 - Chapter and overview routes: the same list/reading-canvas hierarchy.
@@ -25,9 +25,10 @@ Font stacks prefer locally installed Myriad Pro for body text and Minion Pro for
 - Search lazily loads the current locale's existing catalog and uses the tested name-search index. Exact, prefix, then substring matches retain their established ranking. Results include chapter icons and names.
 - Arrow keys select results; Enter opens the selection; Escape or outside focus dismisses the list. A pending fetch cannot reopen a dismissed list. Failed loads have a retry action. `/` focuses search outside editable controls.
 - Chapter navigation supports left/right arrows and Home/End to move keyboard focus, with Enter following the link.
-- Native back/forward buttons maintain an encyclopedia-only session trail, including forward-branch truncation when a new page is visited.
-- Group expansion and list scroll positions persist per locale/chapter in session storage. The group containing the current entry opens automatically.
+- Native back/forward buttons maintain an encyclopedia-only session trail of up to fifty visits, including forward-branch truncation when a new page is visited. Visits are identified by path in `history.state` rather than by trail index, so trimming or deduplicating the trail cannot make a browser back/forward look like a new branch. Opening a page again keeps only its newest record.
+- Group expansion and list scroll positions persist in session storage. The desktop sidebar stores them per locale/chapter, while the compact contents sheet stores them per visited page so each history entry remembers its own panel. The group containing the current entry opens by default until that page records a choice.
 - Legacy persistent reading-tab identities and storage remain readable for recovering titles. The current interface presents session visits in the access-history strip; it does not expose a saved-entry menu.
+- The access-history strip restores its horizontal position and scrolls only when the current visit lies outside the viewport, so opening a recorded visit does not move the strip.
 - Narrow screens collapse the entry index initially and use document scrolling instead of desktop independent panes. Desktop tooltips are replaced by accessible names and native link titles on the scrolling mobile chapter strip.
 
 ## Verification and limits
