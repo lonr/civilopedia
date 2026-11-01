@@ -2,7 +2,7 @@
 
 A multilingual Civilization VI reference built with Astro and TypeScript. Every localized route is generated as static HTML and deployed with Cloudflare Workers Static Assets. The browser uses TypeScript for name search, navigation history, collapsible entry groups, language selection, reading preferences, and appearance.
 
-The bundled Standard snapshot contains **1,121 entries in 17 sections and 12 languages**. The importer, formatter, artwork, and URLs were migrated from the earlier Next.js project. Legacy tab-storage data remains readable for history titles; the current interface shows the ten most recent visits in a session history strip. No game installation or runtime database is required to browse the site.
+The bundled Standard snapshot contains **1,121 entries in 17 sections and 12 languages**. The importer, formatter, artwork, and URLs were migrated from the earlier Next.js project. Legacy tab-storage data remains readable for history titles; the current interface shows the fifty most recent visits in a session history strip. No game installation or runtime database is required to browse the site.
 
 ## Development
 
@@ -116,7 +116,7 @@ Game text and artwork belong to Firaxis Games, 2K, Take-Two Interactive, and the
 
 ## In-game visual design
 
-The interface follows the installed `CivilopediaScreen.xml` arrangement: chapter icons across the top, a grouped entry rail, parchment article content, and a portrait/statistics column. The default appearance is parchment. Native window and panel textures use sliced borders; chapter buttons use 51px sprite states and a separate selection arrow. Search, the 250px entry list, and the independently scrolling article follow the game layout. The dark option remains in the settings menu; the history strip shows up to ten visits beside the back/forward controls. Narrow screens use a scrolling chapter strip and an initially collapsed entry list.
+The interface follows the installed `CivilopediaScreen.xml` arrangement: chapter icons across the top, a grouped entry rail, parchment article content, and a portrait/statistics column. The default appearance is parchment. Native window and panel textures use sliced borders; chapter buttons use 51px sprite states and a separate selection arrow. Search, the 250px entry list, and the independently scrolling article follow the game layout. The dark option remains in the settings menu; the history strip shows up to fifty visits beside the back/forward controls. Narrow screens use a scrolling chapter strip and an initially collapsed entry list.
 
 `data/ui-art.json` maps icon identifiers to bounds-checked sprite regions. Selected, content-addressed WebP atlases and chrome live in `public/images/game/`; source PNGs and the full extraction tree stay outside the deployment. `GameIcon.astro` renders CSS sprites and fluid SVG atlas views without a client runtime. Typography prefers locally installed Myriad Pro for body text and Minion Pro for headings, followed by generic UI/system fonts and platform fallbacks. East Asian text includes language-appropriate local fallbacks. No font files are downloaded or bundled. Missing entry-specific icons use explicit chapter symbols in navigation.
 

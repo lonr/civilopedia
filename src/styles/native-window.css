@@ -290,8 +290,8 @@
 .access-history::-webkit-scrollbar { height: 6px; }
 .access-history::-webkit-scrollbar-track { border-radius: 3px; background: #332f2855; }
 .access-history::-webkit-scrollbar-thumb { border: 1px solid transparent; border-radius: 3px; background: #807967; background-clip: padding-box; }
-.history-visit { flex: 0 0 138px; display: block; height: 24px; line-height: 24px; padding: 1px 8px 0 16px; position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #bfb6a1; }
-.history-visit::before { content: '•'; position: absolute; left: 2px; color: #998650; }
+.history-visit { flex: 0 0 auto; max-width: 180px; display: block; height: 24px; line-height: 24px; padding: 1px 8px 0; position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #bfb6a1; }
+.history-visit::before { content: '•'; margin-right: 6px; color: #998650; }
 .history-visit[aria-current=page] { color: #fff0c4; font-weight: 700; }
 .history-visit:hover { background: #ffffff0c; color: #fff0c4; }
 /* Every reading page shares the same gutter and breadcrumb rhythm. Keep the

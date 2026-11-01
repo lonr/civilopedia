@@ -10,7 +10,7 @@ const overview='/en-US/standard/';
 const fixture=`<div id="root"><div class="workspace-toolbar"><button data-search-toggle aria-expanded="false">Search</button><search data-pedia-search><input data-search-input aria-expanded="false"/><button data-search-close>Close</button><div data-search-results hidden></div><span data-search-status></span></search><div data-access-history></div><button data-history-back></button><button data-history-forward></button></div><aside data-entry-rail><details open class="rail-disclosure"><details open data-entry-group="ERA_ANCIENT"><summary>Ancient</summary><a aria-current="page">Warrior</a></details><details open data-entry-group="ERA_CLASSICAL"><summary>Classical</summary><a>Swordsman</a></details></details></aside><details class="window-settings"><summary>Settings</summary></details><div class="page-grid"></div><footer class="site-footer"></footer></div>`;
 const catalog=[{ruleset:'standard',locale:'en_US',sectionId:'UNITS',pageId:'UNIT_WARRIOR',name:'Warrior'},{ruleset:'standard',locale:'en_US',sectionId:'UNITS',pageId:'UNIT_EAGLE_WARRIOR',name:'Eagle Warrior'}];
 async function flush(){await new Promise(resolve=>setImmediate(resolve));await new Promise(resolve=>setImmediate(resolve));}
-function setup(t:test.TestContext,options:{path?:string;trail?:unknown;state?:number;statePath?:string;mobile?:boolean;load?:()=>Promise<Response>}={}){
+function setup(t:test.TestContext,options:{path?:string;trail?:unknown;state?:number;statePath?:string;stateVisit?:string;mobile?:boolean;pageContext?:typeof context;load?:()=>Promise<Response>}={}){
  const window=new Window({url:'http://civilopedia.test'+(options.path??warrior)});
  window.document.body.innerHTML=fixture;
  const assignments:string[]=[];
@@ -23,10 +23,11 @@ function setup(t:test.TestContext,options:{path?:string;trail?:unknown;state?:nu
  if(options.trail)window.sessionStorage.setItem('civilopedia.navigation.v1',JSON.stringify(options.trail));
  if(options.state!==undefined)window.history.replaceState({civilopediaTrail:options.state},'');
  if(options.statePath!==undefined)window.history.replaceState({civilopediaPath:options.statePath},'');
+ if(options.stateVisit!==undefined)window.history.replaceState({civilopediaVisit:options.stateVisit},'');
  const root=window.document.querySelector('#root') as unknown as HTMLElement;
  const input=root.querySelector<HTMLInputElement>('[data-search-input]')!;
  const results=root.querySelector<HTMLElement>('[data-search-results]')!;
- return {window,root,input,results,assignments,layoutQuery,start:()=>initializeNativeUI(root,context)};
+ return {window,root,input,results,assignments,layoutQuery,start:()=>initializeNativeUI(root,options.pageContext??context)};
 }
 
 function placeHistoryStrip(h:ReturnType<typeof setup>,strip:HTMLElement,activeLeft:number){
@@ -111,11 +112,11 @@ test('native history enables visited directions and navigates forward',t=>{
  assert.equal(back.disabled,false);assert.equal(forward.disabled,false);forward.click();assert.equal(h.assignments[0],archer);
 });
 
-test('a new entry after going back starts a fresh forward branch',t=>{
+test('a new entry after going back appends without dropping later records',t=>{
  const builder='/en-US/standard/UNITS/UNIT_BUILDER/';
  const h=setup(t,{path:builder,trail:{paths:[overview,warrior,archer],cursor:1}});h.start();
  const trail=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
- assert.deepEqual(trail.paths,[overview,warrior,builder]);assert.equal(trail.cursor,2);
+ assert.deepEqual(trail.paths,[overview,warrior,archer,builder]);assert.equal(trail.cursor,3);
  assert.equal(h.root.querySelector<HTMLButtonElement>('[data-history-forward]')!.disabled,true);
 });
 
@@ -162,13 +163,30 @@ test('a browser back to an older visit keeps the whole trail in order',t=>{
  assert.equal(h.root.querySelector<HTMLButtonElement>('[data-history-forward]')!.disabled,false);
 });
 
+test('a bfcache restore adopts visits recorded after the page was left',t=>{
+ const h=setup(t,{path:warrior,trail:{paths:[overview,warrior],cursor:1}});
+ h.start();
+ const stored=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
+ stored.paths.push(archer);stored.ids.push('archer-visit');stored.cursor=2;stored.titles[archer]='Archer';
+ h.window.sessionStorage.setItem('civilopedia.navigation.v1',JSON.stringify(stored));
+ const event=new h.window.Event('pageshow');
+ Object.defineProperty(event,'persisted',{value:true});
+ h.window.dispatchEvent(event);
+ const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
+ assert.deepEqual(saved.paths,[overview,warrior,archer]);
+ assert.equal(saved.cursor,1,'the restored page selects its own visit');
+ assert.equal(saved.titles[archer],'Archer');
+});
+
 test('a stale legacy cursor is upgraded without rewriting the trail',t=>{
  const h=setup(t,{path:archer,trail:{paths:[overview,warrior,archer],cursor:1},state:0});
  h.start();
  const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
  assert.deepEqual(saved.paths,[overview,warrior,archer]);
  assert.equal(saved.cursor,2,'the page itself identifies the current visit');
- assert.deepEqual(h.window.history.state,{civilopediaPath:archer});
+ const state=h.window.history.state as Record<string,unknown>;
+ assert.equal(state.civilopediaPath,undefined);
+ assert.equal(state.civilopediaVisit,saved.ids[2]);
 });
 
 test('revisiting a page keeps only its newest record',t=>{
@@ -181,6 +199,125 @@ test('revisiting a page keeps only its newest record',t=>{
  const links=[...h.root.querySelectorAll<HTMLAnchorElement>('[data-access-history] a')];
  assert.equal(links.filter(link=>link.getAttribute('href')===archer).length,1);
  assert.equal(links[3].getAttribute('aria-current'),'page');
+});
+
+test('revisiting a later record from the middle preserves every other record',t=>{
+ const builder='/en-US/standard/UNITS/UNIT_BUILDER/';
+ const h=setup(t,{path:archer,trail:{paths:[overview,warrior,archer,builder],ids:['home','warrior','old-archer','builder'],cursor:0}});
+ h.start();
+ const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
+ assert.deepEqual(saved.paths,[overview,warrior,builder,archer]);
+ assert.deepEqual(saved.ids.slice(0,3),['home','warrior','builder']);
+ assert.notEqual(saved.ids[3],'old-archer');
+ assert.equal(saved.cursor,3);
+ // Re-rendering after load or a layout change must not add another visit.
+ h.window.dispatchEvent(new h.window.Event('pageshow'));
+ h.layoutQuery.matches=true;h.layoutQuery.dispatchEvent(new h.window.Event('change'));
+ assert.deepEqual(JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!),saved);
+});
+
+test('switching overview language appends without translating saved chapter labels',t=>{
+ const zhOverview='/zh-Hans-CN/standard/';
+ const enUnits='/en-US/standard/UNITS/';
+ const titles={[overview]:'Overview',[enUnits]:'Units',[warrior]:'Warrior'};
+ const h=setup(t,{path:zhOverview,trail:{paths:[overview,enUnits,warrior],cursor:0,titles},pageContext:{locale:{id:'zh_Hans_CN',slug:'zh-Hans-CN'},section:'',title:'概览',searchSections:[{id:'UNITS',title:'单位'}]}});
+ h.start();
+ const links=[...h.root.querySelectorAll<HTMLAnchorElement>('[data-access-history] a')];
+ assert.deepEqual(links.map(link=>link.getAttribute('href')),[overview,enUnits,warrior,zhOverview]);
+ assert.deepEqual(links.map(link=>link.textContent),['Overview','Units','Warrior','概览']);
+});
+
+test('a language switch appends a visit without relabelling older visits',t=>{
+ const zhOverview='/zh-Hans-CN/standard/';
+ const zhUnits='/zh-Hans-CN/standard/UNITS/';
+ const zhWarrior='/zh-Hans-CN/standard/UNITS/UNIT_WARRIOR/';
+ const enWarrior='/en-US/standard/UNITS/UNIT_WARRIOR/';
+ const titles={[zhOverview]:'概览',[zhUnits]:'单位',[zhWarrior]:'勇士'};
+ // Switch from Chinese to English while on the last record.
+ const h=setup(t,{path:enWarrior,trail:{paths:[zhOverview,zhUnits,zhWarrior],cursor:2,titles}});
+ h.start();
+ const links=[...h.root.querySelectorAll<HTMLAnchorElement>('[data-access-history] a')];
+ assert.deepEqual(links.map(link=>link.textContent),['概览','单位','勇士','Warrior']);
+ assert.deepEqual(links.map(link=>link.getAttribute('href')),[zhOverview,zhUnits,zhWarrior,enWarrior]);
+ const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
+ assert.deepEqual(saved.paths,[zhOverview,zhUnits,zhWarrior,enWarrior]);
+ assert.equal(saved.titles[zhOverview],'概览');
+ assert.equal(saved.titles[zhUnits],'单位');
+});
+
+test('switching language in the middle of the trail keeps the forward records',t=>{
+ const zhOverview='/zh-Hans-CN/standard/';
+ const zhWarrior='/zh-Hans-CN/standard/UNITS/UNIT_WARRIOR/';
+ const zhArcher='/zh-Hans-CN/standard/UNITS/UNIT_ARCHER/';
+ const enWarrior='/en-US/standard/UNITS/UNIT_WARRIOR/';
+ const h=setup(t,{path:enWarrior,trail:{paths:[zhOverview,zhWarrior,zhArcher],cursor:1,titles:{[zhOverview]:'概览',[zhWarrior]:'勇士',[zhArcher]:'弓箭手'}}});
+ h.start();
+ const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
+ assert.deepEqual(saved.paths,[zhOverview,zhWarrior,zhArcher,enWarrior]);
+ assert.equal(saved.cursor,3);
+ const links=[...h.root.querySelectorAll<HTMLAnchorElement>('[data-access-history] a')];
+ assert.deepEqual(links.map(link=>link.textContent),['概览','勇士','弓箭手','Warrior']);
+ assert.equal(links[3].getAttribute('aria-current'),'page');
+ const forward=h.root.querySelector<HTMLButtonElement>('[data-history-forward]')!;
+ assert.equal(forward.disabled,true);
+ const back=h.root.querySelector<HTMLButtonElement>('[data-history-back]')!;
+ back.click();
+ assert.equal(h.assignments[0],zhArcher);
+});
+
+test('switching back to a visited language moves its record to the end',t=>{
+ const zhOverview='/zh-Hans-CN/standard/';
+ const zhWarrior='/zh-Hans-CN/standard/UNITS/UNIT_WARRIOR/';
+ const enWarrior='/en-US/standard/UNITS/UNIT_WARRIOR/';
+ const h=setup(t,{path:zhWarrior,trail:{paths:[zhOverview,zhWarrior,enWarrior],cursor:2,titles:{[zhOverview]:'概览',[zhWarrior]:'勇士'}}});
+ h.start();
+ const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
+ assert.deepEqual(saved.paths,[zhOverview,enWarrior,zhWarrior],'the older occurrence is removed');
+ assert.equal(saved.cursor,2,'the Chinese record is appended');
+ assert.equal(saved.titles[zhWarrior],'勇士');
+ const links=[...h.root.querySelectorAll<HTMLAnchorElement>('[data-access-history] a')];
+ assert.equal(links.filter(link=>link.getAttribute('href')===zhWarrior).length,1);
+ assert.equal(links[2].getAttribute('aria-current'),'page');
+});
+
+test('switching after clicking a language record moves the destination past later entries',t=>{
+ const enEgypt='/en-US/standard/CIVILIZATIONS/CIVILIZATION_EGYPT/';
+ const zhEgypt='/zh-Hans-CN/standard/CIVILIZATIONS/CIVILIZATION_EGYPT/';
+ // The reader switched en->zh, clicked the earlier English record, then switched to zh again.
+ const h=setup(t,{path:zhEgypt,trail:{paths:[enEgypt,zhEgypt,archer],cursor:0}});
+ h.start();
+ const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
+ assert.deepEqual(saved.paths,[enEgypt,archer,zhEgypt]);
+ assert.equal(saved.cursor,2);
+ const links=[...h.root.querySelectorAll<HTMLAnchorElement>('[data-access-history] a')];
+ assert.equal(links.filter(link=>link.getAttribute('href')===zhEgypt).length,1);
+ assert.equal(links[2].getAttribute('aria-current'),'page');
+});
+
+test('a browser entry whose record was deduplicated selects the surviving page',t=>{
+ const h=setup(t,{path:warrior,trail:{paths:[overview,warrior,archer],cursor:2},stateVisit:'removed-visit'});
+ h.start();
+ const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
+ assert.deepEqual(saved.paths,[overview,warrior,archer],'the surviving record is reused');
+ assert.equal(saved.cursor,1);
+});
+
+test('a stale visit id cannot select a different page after legacy migration',t=>{
+ // Migration can reuse an old generated id for a different surviving path.
+ const h=setup(t,{path:warrior,trail:{paths:[overview,warrior,archer],ids:['r1','r2','r3'],cursor:2},stateVisit:'r1'});
+ h.start();
+ const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
+ assert.deepEqual(saved.paths,[overview,warrior,archer]);
+ assert.equal(saved.cursor,1);
+ assert.equal(h.root.querySelector('.history-visit[aria-current=page]')!.getAttribute('href'),warrior);
+});
+
+test('legacy state for a different path does not suppress a new visit',t=>{
+ const h=setup(t,{path:archer,trail:{paths:[overview,warrior],cursor:0},statePath:overview});
+ h.start();
+ const saved=JSON.parse(h.window.sessionStorage.getItem('civilopedia.navigation.v1')!);
+ assert.deepEqual(saved.paths,[overview,warrior,archer]);
+ assert.equal(saved.cursor,2);
 });
 
 test('legacy duplicate records collapse to their newest occurrence',t=>{

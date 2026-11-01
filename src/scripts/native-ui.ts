@@ -215,8 +215,8 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
   window.addEventListener('pageshow',event=>{if(!event.persisted)reader.scrollTop=0;});
  }
  // Keep the native back/forward controls inside the encyclopedia's own history.
- // A visit is identified by its path, not by its trail index: the trail drops
- // forward branches and repeated paths, so an index stored in history.state
+ // A visit is identified by its path, not by its trail index: deduplication
+ // and trimming change indices, so an index stored in history.state
  // goes stale and would make a browser back/forward look like a new visit,
  // silently discarding records.
  const back=root.querySelector<HTMLButtonElement>('[data-history-back]')!;
@@ -224,7 +224,7 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
  const historyKey='civilopedia.navigation.v1';
  const historyScrollKey='civilopedia.history.scroll.v1';
  const maxVisits=50;
- type Trail={paths:string[];cursor:number;titles?:Record<string,string>};
+ type Trail={paths:string[];ids:string[];cursor:number;titles?:Record<string,string>};
  function readTrail():Trail{
   try{
    const value=JSON.parse(sessionStorage.getItem(historyKey)??'null');
@@ -236,40 +236,61 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
      return !parts.some(part=>part==='.'||part==='..'||part.includes('\\'));
     }catch{return false;}
    };
-   if(!value || !Array.isArray(value.paths))return {paths:[],cursor:-1};
+   if(!value || !Array.isArray(value.paths))return {paths:[],ids:[],cursor:-1};
    const rawPaths=value.paths as unknown[];
-   const storedCursor=Number.isInteger(value.cursor)&&value.cursor>=0&&value.cursor<rawPaths.length?rawPaths[value.cursor]:rawPaths.at(-1);
-   // Drop only the malformed records; one bad entry must not erase the trail.
-   // Repetitions keep their newest occurrence so a visited page appears once.
-   const valid=rawPaths.filter(validPath) as string[];
+   const rawIds=Array.isArray(value.ids)?value.ids as unknown[]:[];
+   const rawCursor=Number.isInteger(value.cursor)&&value.cursor>=0&&value.cursor<rawPaths.length?value.cursor as number:rawPaths.length-1;
+   const records=rawPaths.map((path,index)=>({path,index})).filter((record):record is {path:string;index:number}=>validPath(record.path));
+   // A page appears once. Repetitions keep their newest occurrence, so a
+   // duplicate left by an older trail version also collapses on reload.
    const newest=new Map<string,number>();
-   valid.forEach((path,index)=>newest.set(path,index));
-   const paths=valid.filter((path,index)=>newest.get(path)===index);
-   let cursor=typeof storedCursor==='string'?paths.indexOf(storedCursor):-1;
+   records.forEach((record,index)=>newest.set(record.path,index));
+   const unique=records.filter((record,index)=>newest.get(record.path)===index);
+   const used=new Set<string>();
+   let generated=0;
+   const ids=unique.map(record=>{
+    let id=typeof rawIds[record.index]==='string'&&(rawIds[record.index] as string).length>0?rawIds[record.index] as string:undefined;
+    if(id&&used.has(id))id=undefined;
+    if(!id){do{id=`r${++generated}`;}while(used.has(id));}
+    used.add(id);
+    return id;
+   });
+   const paths=unique.map(record=>record.path);
+   let cursor=typeof rawPaths[rawCursor]==='string'?paths.indexOf(rawPaths[rawCursor] as string):-1;
    if(cursor<0)cursor=paths.length-1;
-   if(paths.length>maxVisits){const drop=paths.length-maxVisits;paths.splice(0,drop);cursor=Math.max(0,cursor-drop);}
+   if(paths.length>maxVisits){const drop=paths.length-maxVisits;paths.splice(0,drop);ids.splice(0,drop);cursor=Math.max(0,cursor-drop);}
    const titles=value.titles&&typeof value.titles==='object'?Object.fromEntries(Object.entries(value.titles).filter((item):item is [string,string]=>typeof item[1]==='string')):{};
-   return {paths,cursor,titles};
+   return {paths,ids,cursor,titles};
   }catch{}
-  return {paths:[],cursor:-1};
+  return {paths:[],ids:[],cursor:-1};
  }
  let trail=readTrail();
- /** Record a visit at the end, dropping the older occurrence of the same page. */
- function rememberVisit(path:string,cutForward:boolean){
-  if(cutForward)trail.paths=trail.paths.slice(0,Math.max(0,trail.cursor)+1);
-  const existing=trail.paths.indexOf(path);
-  if(existing>=0)trail.paths.splice(existing,1);
-  trail.paths.push(path);
-  if(trail.paths.length>maxVisits)trail.paths.splice(0,trail.paths.length-maxVisits);
+ let visitSequence=0;
+ function newVisitId(){visitSequence+=1;return `${Date.now().toString(36)}-${visitSequence.toString(36)}-${Math.random().toString(36).slice(2,6)}`;}
+ function trimTrail(){
+  const excess=trail.paths.length-maxVisits;
+  if(excess>0){trail.paths.splice(0,excess);trail.ids.splice(0,excess);trail.cursor=Math.max(0,trail.cursor-excess);}
+ }
+ /** Links and language switches append a visit, removing its older occurrence.
+  * Selecting a history record only moves the cursor; later records stay intact. */
+ function rememberVisit(path:string){
+  for(let index=trail.paths.length-1;index>=0;index--){
+   if(trail.paths[index]!==path)continue;
+   trail.paths.splice(index,1);
+   trail.ids.splice(index,1);
+  }
+  trail.paths.push(path);trail.ids.push(newVisitId());
   trail.cursor=trail.paths.length-1;
+  trimTrail();
  }
  function saveTrail(){try{sessionStorage.setItem(historyKey,JSON.stringify(trail));}catch{}}
  function writeHistoryState(){
   try{
    const current=history.state;
    const next=current && typeof current==='object'?{...current as Record<string,unknown>}:{};
-   next.civilopediaPath=location.pathname;
-   // Drop the pre-path cursor format; it cannot survive trail trimming.
+   // The id identifies this exact visit, so repeated paths stay distinguishable.
+   next.civilopediaVisit=trail.ids[trail.cursor];
+   delete next.civilopediaPath;
    delete next.civilopediaTrail;
    history.replaceState(next,'');
   }catch{}
@@ -290,32 +311,43 @@ export function initializeNativeUI(root:HTMLElement,context:NativeContext){
   if(item.left<view.left)strip.scrollLeft+=item.left-view.left;
   else if(item.right>view.right)strip.scrollLeft+=item.right-view.right;
  }
- function syncHistory(){
+ function syncHistory(event?:PageTransitionEvent){
+  // A bfcached page keeps an old in-memory trail. Re-read the shared session
+  // before writing, or a browser Back would erase visits recorded since.
+  if(event?.persisted)trail=readTrail();
   const path=location.pathname;
   const currentState=history.state;
   const state=currentState && typeof currentState==='object'?currentState as Record<string,unknown>:{};
+  const stateId=typeof state.civilopediaVisit==='string'?state.civilopediaVisit:undefined;
   const statePath=typeof state.civilopediaPath==='string'?state.civilopediaPath:undefined;
   const legacyIndex=Number.isInteger(state.civilopediaTrail)?state.civilopediaTrail as number:undefined;
-  const recorded=trail.paths.indexOf(path);
   // An entry with state already existed in the browser stack: this is a back,
   // forward, history-strip, or same-page navigation. Keep every record.
-  const existingEntry=statePath===path || (statePath===undefined && legacyIndex!==undefined);
-  if(existingEntry){
-   if(recorded>=0)trail.cursor=recorded;
-   else rememberVisit(path,false);
-  }else if(statePath===undefined && legacyIndex===undefined && trail.paths[trail.cursor]===path){
+  if(stateId!==undefined){
+   // A deduplicated or trimmed record may be gone; select the surviving page.
+   const byId=trail.ids.indexOf(stateId);
+   const byPath=trail.paths.indexOf(path);
+   if(byId>=0 && trail.paths[byId]===path)trail.cursor=byId;
+   else if(byPath>=0)trail.cursor=byPath;
+   else rememberVisit(path);
+  }else if(statePath===path || (statePath===undefined && legacyIndex!==undefined)){
+   // Older entries identify the visit by path; migrate them on first use.
+   const index=trail.paths.indexOf(path);
+   if(index>=0)trail.cursor=index;
+   else rememberVisit(path);
+  }else if(trail.paths[trail.cursor]===path){
    // Reloading the current visit keeps its position and forward records.
   }else{
-   // A newly opened page starts after the current visit.
-   rememberVisit(path,true);
+   rememberVisit(path);
   }
   trail.titles=Object.fromEntries(trail.paths.map(path=>{
    const parts=path.split('/').filter(Boolean);
-   const category=parts.length===3?context.searchSections.find(section=>section.id===parts[2]):undefined;
-   const title=parts.length===2?ui(locale.id,'overview'):category?.title??trail.titles?.[path]??context.historyTitles?.[path]??decodeURIComponent(parts.at(-1)??'').replace(/^(TECH|CIVIC|DISTRICT|UNIT|BUILDING)_/,'').replaceAll('_',' ');
+   const category=parts[0]===locale.slug && parts.length===3?context.searchSections.find(section=>section.id===parts[2]):undefined;
+   // Each visit keeps the language it was recorded in. Translate only a new
+   // path; an existing path must not change label when the page language does.
+   const title=trail.titles?.[path]??(path===location.pathname?context.title:undefined)??context.historyTitles?.[path]??(parts.length===2?ui(parts[0].replaceAll('-','_'),'overview'):category?.title??decodeURIComponent(parts.at(-1)??'').replace(/^(TECH|CIVIC|DISTRICT|UNIT|BUILDING)_/,'').replaceAll('_',' '));
    return [path,title];
   }));
-  if(context.title)trail.titles[path]=context.title;
   saveTrail();writeHistoryState();
   const strip=root.querySelector<HTMLElement>('[data-access-history]');
   if(strip){
