@@ -1,3 +1,4 @@
+import {initializeChapterTooltips} from './chapter-tooltips';
 import {languageStorageKey} from '../lib/start-page';
 import {entryHref,type NamedEntry} from '../lib/entries';
 import {initializeReadingSettings} from './reading-settings';
@@ -15,6 +16,7 @@ if(root){
  const {locale,locales,current,section}=context as {locale:{id:string;slug:string};locales:{id:string;slug:string}[];current?:NamedEntry;section?:string};
  try{localStorage.setItem(languageStorageKey,locale.slug);}catch{}
  initializeReadingSettings(root,locale);
+ initializeChapterTooltips(root);
  document.querySelector<HTMLSelectElement>('[data-language-switch]')?.addEventListener('change',event=>{
   const slug=(event.target as HTMLSelectElement).value;
   // Map BCP-47 route slugs back to engine locale IDs for persistent tab identities.

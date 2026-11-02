@@ -5,7 +5,7 @@ import {initializeReadingSettings} from '../src/scripts/reading-settings.ts';
 import {parseReadingPreferences,readingPreferencesKey} from '../src/lib/reading-preferences.ts';
 function setup(t:test.TestContext,path='/en-US/standard/DISTRICTS/DISTRICT_BATH/',preferences?:string){
  const window=new Window({url:'http://civilopedia.test'+path});
- window.document.body.innerHTML='<main><a href="/en-US/standard/">Overview</a><a data-section-link="DISTRICTS" href="/en-US/standard/DISTRICTS/">Districts</a><a data-section-link="UNITS" href="/en-US/standard/UNITS/">Units</a><div data-storage-warning hidden></div>'+['chapterLabels','breadcrumbs','entryPagination','overview'].map(key=>`<input type="checkbox" role="switch" checked data-reading-preference="${key}">`).join('')+'</main>';
+ window.document.body.innerHTML='<main><a href="/en-US/standard/">Overview</a><a data-section-link="DISTRICTS" href="/en-US/standard/DISTRICTS/">Districts</a><a data-section-link="UNITS" href="/en-US/standard/UNITS/">Units</a><div data-storage-warning hidden></div>'+['comfortableTypography','chapterLabels','breadcrumbs','entryPagination','overview'].map(key=>`<input type="checkbox" role="switch" checked data-reading-preference="${key}">`).join('')+'</main>';
  const redirects:string[]=[];
  const globals={window,document:window.document,localStorage:window.localStorage,location:{pathname:path,replace:(url:string)=>redirects.push(url)}};
  const previous=new Map(Object.keys(globals).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
@@ -17,15 +17,15 @@ function setup(t:test.TestContext,path='/en-US/standard/DISTRICTS/DISTRICT_BATH/
  return {window,root,redirects,toggle,start:()=>initializeReadingSettings(root,{id:'en_US',slug:'en-US'})};
 }
 test('reading preferences reject invalid values without losing supported options',()=>{
- assert.deepEqual(parseReadingPreferences('{"breadcrumbs":false,"entryPagination":"false"}'),{chapterLabels:false,breadcrumbs:false,entryPagination:true,overview:true});
- assert.deepEqual(parseReadingPreferences('broken'),{chapterLabels:false,breadcrumbs:true,entryPagination:true,overview:true});
+ assert.deepEqual(parseReadingPreferences('{"breadcrumbs":false,"entryPagination":"false"}'),{comfortableTypography:false,chapterLabels:false,breadcrumbs:false,entryPagination:true,overview:true});
+ assert.deepEqual(parseReadingPreferences('broken'),{comfortableTypography:false,chapterLabels:false,breadcrumbs:true,entryPagination:true,overview:true});
 });
 test('switches apply immediately, persist, and restore independently on reload',t=>{
  const h=setup(t);h.start();h.toggle('breadcrumbs',false);h.toggle('entryPagination',false);
  assert.equal(h.window.document.documentElement.dataset.breadcrumbs,'false');
  assert.equal(h.window.document.documentElement.dataset.entryPagination,'false');
  assert.equal(h.root.querySelector('[data-section-link]')!.getAttribute('href'),'/en-US/standard/DISTRICTS/');
- assert.deepEqual(parseReadingPreferences(h.window.localStorage.getItem(readingPreferencesKey)),{chapterLabels:false,breadcrumbs:false,entryPagination:false,overview:true});
+ assert.deepEqual(parseReadingPreferences(h.window.localStorage.getItem(readingPreferencesKey)),{comfortableTypography:false,chapterLabels:false,breadcrumbs:false,entryPagination:false,overview:true});
  h.start();assert.equal(h.root.querySelector<HTMLInputElement>('[data-reading-preference="breadcrumbs"]')!.checked,false);
 });
 test('section icons open their own introduction when Overview is disabled, without redirecting home',t=>{
@@ -54,4 +54,16 @@ test('chapter labels toggle immediately and restore the saved preference',t=>{
  assert.equal(h.root.querySelector<HTMLInputElement>('[data-reading-preference="chapterLabels"]')!.checked,false);
  h.toggle('chapterLabels',true);
  assert.equal(h.window.document.documentElement.dataset.chapterLabels,'true');
+});
+
+test('comfortable typography defaults off, persists and follows changes from another tab',t=>{
+ const h=setup(t);h.start();
+ assert.equal(h.window.document.documentElement.dataset.comfortableTypography,'false');
+ h.toggle('comfortableTypography',true);
+ assert.equal(h.window.document.documentElement.dataset.comfortableTypography,'true');
+ assert.equal(parseReadingPreferences(h.window.localStorage.getItem(readingPreferencesKey)).comfortableTypography,true);
+ h.start();
+ assert.equal(h.root.querySelector<HTMLInputElement>('[data-reading-preference="comfortableTypography"]')!.checked,true);
+ h.window.dispatchEvent(new h.window.StorageEvent('storage',{key:readingPreferencesKey,newValue:JSON.stringify({comfortableTypography:false})}));
+ assert.equal(h.window.document.documentElement.dataset.comfortableTypography,'false');
 });

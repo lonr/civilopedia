@@ -206,11 +206,14 @@
 }
 
 @media (max-width: 899px) {
-  /* Below the two-column page breakpoint, show the portrait and reference
-     data before the prose. */
-  .article-and-aside > .facts-column { order: 1; }
-  .article-and-aside > .entry-article { order: 2; }
-  .article-and-aside > .native-page-footer { order: 3; }
+  /* Promote descriptions and abilities without copying content or changing
+     native desktop chapter order. Pages without these keep their facts first. */
+  .article-and-aside > .entry-article { display: contents; }
+  .entry-article > .article-chapter { position: relative; z-index: 1; order: 3; }
+  .entry-article > .priority-chapter { order: 1; margin-bottom: 0; }
+  .article-and-aside > .facts-column { order: 2; }
+  .entry-article > .entry-pagination { position: relative; z-index: 1; order: 4; }
+  .article-and-aside > .native-page-footer { order: 5; }
 }
 
 @media (max-width: 379px) {
@@ -224,8 +227,95 @@
 
 /* Apply the saved label preference before workspace initialization. */
 :root[data-chapter-labels=false] .site-shell .chapter-tooltip { display: none !important; }
+@media (min-width: 1024px) {
+  /* Names determine the row height. Scroll instead of squeezing translated
+     names into the native 51px icon width. */
+  :root[data-chapter-labels=true] .site-shell {
+    grid-template-rows: 30px auto 38px auto minmax(0, 1fr);
+  }
+  :root[data-chapter-labels=true] .chapter-ledge { height: auto; min-width: 0; }
+  :root[data-chapter-labels=true] .chapter-navigation {
+    height: auto;
+    align-items: stretch;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-inline: 8px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    scrollbar-width: thin;
+    scrollbar-color: #a58c56 var(--burgundy);
+  }
+  :root[data-chapter-labels=true] .chapter-tab {
+    height: auto;
+    flex-basis: 76px;
+    width: 76px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    background-image: none;
+  }
+  :root[data-chapter-labels=true] .chapter-tab::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: calc(50% - 25.5px);
+    width: 51px;
+    height: 51px;
+    background: var(--game-launchbar-hook-button) 0 0 no-repeat;
+    z-index: -1;
+  }
+  :root[data-chapter-labels=true] .chapter-tab:hover::before,
+  :root[data-chapter-labels=true] .chapter-tab:focus-visible::before { background-position: 0 -51px; }
+  :root[data-chapter-labels=true] .chapter-tab.selected::before,
+  :root[data-chapter-labels=true] .chapter-tab:active::before { background-position: 0 -102px; }
+  :root[data-chapter-labels=true] .chapter-tab.selected::after { left: calc(50% - 33.5px); }
+  :root[data-chapter-labels=true] .chapter-tab > .game-icon { margin: 9px 0 10px; }
+  :root[data-chapter-labels=true] .site-shell .chapter-tooltip {
+    display: block;
+    position: static;
+    transform: none;
+    width: 74px;
+    padding: 3px 2px 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: #eee3c9;
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+}
 @media (max-width: 1023px) {
   :root[data-chapter-labels=false] .chapter-ledge,
   :root[data-chapter-labels=false] .chapter-navigation { height: 68px; }
   :root[data-chapter-labels=false] .chapter-tab { flex-basis: 51px; width: 51px; height: 51px; padding-bottom: 0; }
+}
+
+/* The floating tooltip lives outside the scrolling strip and scaled window. */
+.chapter-floating-tooltip {
+  position: fixed;
+  z-index: 100;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 6px 10px;
+  border: 1px solid #b79f69;
+  border-radius: 3px;
+  background: #211c18;
+  color: #eee3c9;
+  box-shadow: 0 2px 6px #0006;
+  font: 14px/1.4 var(--sans);
+  text-align: center;
+  pointer-events: none;
+}
+/* Optional spacing preserves the default native typography. */
+:root[data-comfortable-typography=true] .article-chapter p {
+  line-height: 1.65;
+  letter-spacing: .01em;
+  margin-bottom: 1.25em;
+}
+:root[data-comfortable-typography=true] .ability-name {
+  line-height: 1.5;
 }
