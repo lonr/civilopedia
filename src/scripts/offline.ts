@@ -1,9 +1,23 @@
+import {initializeOfflineDownloads} from './offline-downloads';
 // Development pages must never be cached by a production service worker.
 if(import.meta.env.PROD&&'serviceWorker' in navigator){
  void (async()=>{
   let updating=false;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(updating)location.reload();else warm();});
+  let downloadsInitialized=false;
+  function enableDownloads(){
+   if(downloadsInitialized||!navigator.serviceWorker.controller)return;
+   const channel=new MessageChannel();
+   const timeout=window.setTimeout(()=>channel.port1.close(),5000);
+   channel.port1.onmessage=event=>{
+    clearTimeout(timeout);channel.port1.close();
+    if(event.data?.downloads&&!downloadsInitialized){downloadsInitialized=true;initializeOfflineDownloads();}
+   };
+   navigator.serviceWorker.controller.postMessage({type:'CAPABILITIES'},[channel.port2]);
+  }
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(updating)location.reload();else {warm();enableDownloads();}});
   const registration=await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});
+  await navigator.serviceWorker.ready;
+  enableDownloads();
   function warm(){
    const context=document.querySelector<HTMLElement>('[data-workspace]')?.dataset.workspace;
    const locale=context?JSON.parse(context).locale:undefined;

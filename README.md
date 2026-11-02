@@ -159,3 +159,16 @@ Manual browser check: serve a production build, open an article, wait for saving
 then enable offline mode and reload. Check artwork, search, an unsaved result, and
 closing/reopening the installed app. Deploy a changed build and confirm the update
 prompt reloads only when selected.
+
+Settings offers one complete offline download per language. Choose any supported
+language to save every entry across all sections, with artwork and search. Size
+estimates use uncompressed built-file sizes and include shared artwork, scripts,
+styles, the launch page, and search. Each download has its own
+cache, outside the automatic recent-page limits. Keep the page open while saving;
+progress, cancellation, and removal are available in settings. Incomplete downloads
+are never served offline and remain removable if the page was closed abruptly.
+A replacement is completed before the earlier copy is removed. Downloads from an
+earlier release remain readable offline and are labeled in settings when connected.
+Each language download stores shared assets once. Removing a download leaves the
+automatic recent-page cache intact, so recently read entries may still be accessible
+offline.

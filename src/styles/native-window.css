@@ -349,3 +349,10 @@ html[data-breadcrumbs=false] .page-breadcrumb,html[data-entry-pagination=false] 
 .settings-switch input:checked { background: #125475; }
 .settings-switch input:checked::after { left: 16px; background: #e4d39d; }
 .window-settings .header-controls { max-height: min(600px,75dvh); overflow-y: auto; }
+.offline-downloads { font-size: 12px; line-height: 1.5; }
+.offline-downloads p { margin: 8px 0; }
+.offline-downloads button { border: 1px solid #8e7950; color: #e8dfcd; padding: 4px 8px; }
+.offline-downloads button:disabled { opacity: .5; cursor: default; }
+.offline-downloads progress { width: 100%; margin-top: 8px; }
+.offline-downloads ul { list-style: none; padding: 0; margin: 8px 0; }
+.offline-downloads li { display: grid; gap: 5px; border-top: 1px solid #8e7950; padding: 8px 0; }

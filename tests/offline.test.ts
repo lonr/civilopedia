@@ -60,3 +60,22 @@ test('activation retains previous assets and asset fetches can recover them offl
  const response=await h.emit('fetch',{request:{url:'https://civilopedia.test/_astro/previous.12345678.js',method:'GET',mode:'cors'}});
  assert.equal(await response!.text(),'previous build');
 });
+
+test('completed downloads serve uncached articles offline; incomplete downloads do not',async()=>{
+ const h=harness();await h.emit('install');
+ const url='https://civilopedia.test/en-US/standard/UNITS/DOWNLOADED/';
+ h.stores.set('civilopedia-download-ready',new Map([[url,new Response('saved article')],['https://civilopedia.test/__offline_pack__',new Response(JSON.stringify({complete:true}))]]));
+ h.stores.set('civilopedia-download-partial',new Map([['https://civilopedia.test/en-US/standard/UNITS/PARTIAL/',new Response('incomplete')],['https://civilopedia.test/__offline_pack__',new Response(JSON.stringify({complete:false}))]]));
+ h.offline();
+ assert.equal(await (await h.navigate('/en-US/standard/UNITS/DOWNLOADED/'))!.text(),'saved article');
+ assert.equal(await (await h.navigate('/en-US/standard/UNITS/PARTIAL/'))!.text(),'/offline.html');
+ h.stores.delete('civilopedia-download-ready');
+ assert.equal(await (await h.navigate('/en-US/standard/UNITS/DOWNLOADED/'))!.text(),'/offline.html');
+});
+
+test('explicit downloads bypass the automatic recent-page cache',async()=>{
+ const h=harness();await h.emit('install');
+ const result=await h.emit('fetch',{request:{url:'https://civilopedia.test/en-US/standard/UNITS/DOWNLOAD/',method:'GET',mode:'cors',headers:new Headers({'X-Civilopedia-Download':'1'})}});
+ assert.equal(result,undefined);
+ assert.equal([...h.stores.values()][0]!.size,2);
+});

@@ -3,6 +3,7 @@ import {readFileSync,readdirSync,statSync,mkdirSync,writeFileSync} from 'node:fs
 import {resolve,relative,sep} from 'node:path';
 import {Window} from 'happy-dom';
 import {buildOptions} from './build-options.ts';
+import {packAssets,type OfflineManifest} from '../src/lib/offline-packs.ts';
 
 type BuildContent={locales:{id:string;slug:string}[];sections:{id:string}[];entries:{section:string;id:string}[]};
 type Options=ReturnType<typeof buildOptions> & {directory:string;content:BuildContent};
@@ -21,7 +22,7 @@ export async function verifyBuild({directory,content,site,noindex,assetFileLimit
    assert.ok(!entry.isSymbolicLink(),`Symlink in output: ${name}`);
    if(entry.isDirectory()){walk(absolute);continue;}
    assert.ok(!/(^|\/)(?:runtime|translations|server|\.git|\.env[^/]*|\.DS_Store)(\/|$)|(^|\/)_worker\.js$|\.(?:ts|astro|map)$/u.test(name),`Build-only or unexpected file published: ${name}`);
-   assert.ok(!name.startsWith('data/') || name==='data/languages.json' || /^data\/catalogs\/standard-[^/]+\.json$/u.test(name),`Build-only data published: ${name}`);
+   assert.ok(!name.startsWith('data/') || name==='data/languages.json' || /^data\/catalogs\/standard-[^/]+\.json$/u.test(name)||/^data\/offline\/[\w-]+\.json$/u.test(name),`Build-only data published: ${name}`);
    const size=statSync(absolute).size;
    assert.ok(size<=25*1024*1024,`Asset exceeds 25 MiB: ${name}`);
    bytes+=size;largestFileBytes=Math.max(largestFileBytes,size);files.add(name);
@@ -84,6 +85,21 @@ export async function verifyBuild({directory,content,site,noindex,assetFileLimit
  for(const locale of content.locales){
   const catalog=JSON.parse(text(`data/catalogs/standard-${locale.id}.json`)) as {sectionId:string;pageId:string}[];
   assert.deepEqual(catalog.map(row=>`${row.sectionId}/${row.pageId}`).sort(),content.entries.map(row=>`${row.section}/${row.id}`).sort(),`${locale.id}: search catalog inventory`);
+  const manifest=JSON.parse(text(`data/offline/${locale.id}.json`)) as OfflineManifest;
+  assert.equal(manifest.locale,locale.id,'Offline manifest locale');
+  const workerVersion=text('sw.js').match(/const VERSION=['"]([^'"]+)['"]/)?.[1];
+  assert.equal(manifest.version,workerVersion,'Offline manifest build version');
+  const assets=packAssets(manifest);
+  const pages=assets.filter(asset=>asset.url.startsWith(`/${locale.slug}/standard/`)).map(asset=>asset.url).sort();
+  assert.deepEqual(pages,[...expectedHTML.values()].filter(path=>path.startsWith(`/${locale.slug}/standard/`)).sort(),'Offline page inventory');
+  const urls=new Set(assets.map(asset=>asset.url));
+  for(const required of ['/', '/offline.html',`/data/catalogs/standard-${locale.id}.json`,...generated.map(file=>'/'+file)])assert.ok(urls.has(required),`Missing offline dependency: ${required}`);
+  for(const asset of assets){
+   assert.ok(asset.url.startsWith('/')&&!asset.url.startsWith('//')&&!asset.url.includes('..'),'Invalid offline URL');
+   const file=asset.url.endsWith('/')?htmlFile(asset.url):asset.url.slice(1);
+   assert.ok(files.has(file),`Offline asset missing: ${asset.url}`);
+   assert.equal(asset.bytes,statSync(resolve(root,file)).size,`Offline size mismatch: ${asset.url}`);
+  }
  }
  const headers=text('_headers');
  for(const pattern of ['/images/game/*','/_astro/*']){

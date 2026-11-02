@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,writeFileSync,rmSync,truncateSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,writeFileSync,rmSync,truncateSync,statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {buildOptions} from '../tools/build-options.ts';
@@ -21,6 +21,8 @@ function fixture(site?:URL,noindex=false){
  put('_astro/test.12345678.js','console.log("test");');
  put('images/game/test-123456789abc.webp','image');
  put('data/catalogs/standard-en_US.json',JSON.stringify([{sectionId:'UNITS',pageId:'UNIT_WARRIOR'}]));
+ const offlineAsset=(url:string)=>({url,bytes:statSync(join(directory,url.endsWith('/')?url+'index.html':url)).size});
+ put('data/offline/en_US.json',JSON.stringify({version:'test',locale:'en_US',assets:['/','/offline.html','/en-US/standard/','/data/catalogs/standard-en_US.json','/_astro/test.12345678.css','/_astro/test.12345678.js','/en-US/standard/UNITS/','/en-US/standard/UNITS/UNIT_WARRIOR/'].map(offlineAsset)}));
  put('_headers','/images/game/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/_astro/*\n  Cache-Control: public, max-age=31536000, immutable\n'+(noindex?'\n/*\n  X-Robots-Tag: noindex\n':''));
  put('robots.txt',`User-agent: *\nAllow: /\n${site?`Sitemap: ${new URL('/sitemap.xml',site).href}\n`:''}`);
  if(site){

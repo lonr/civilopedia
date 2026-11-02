@@ -2,6 +2,16 @@ const PREFIX='civilopedia-offline-';
 const VERSION='__VERSION__';
 const NAME=PREFIX+VERSION;
 const FALLBACK='/offline.html';
+async function downloaded(request){
+ for(const name of (await caches.keys()).reverse()){
+  if(!name.startsWith('civilopedia-download-'))continue;
+  const cache=await caches.open(name);
+  const marker=await cache.match('/__offline_pack__');
+  if(marker&&(await marker.json()).complete===true){
+   const response=await cache.match(request);if(response)return response;
+  }
+ }
+}
 let writes=Promise.resolve();
 const kind=url=>url.pathname.startsWith('/_astro/')||url.pathname.startsWith('/images/')?'assets':url.pathname.startsWith('/data/')?'data':'pages';
 const allowed=url=>url.origin===self.location.origin&&!url.search&&(url.pathname==='/'||url.pathname===FALLBACK||/^\/[\w-]+\/standard\//.test(url.pathname)||/^\/data\/catalogs\/standard-[\w-]+\.json$/.test(url.pathname)||url.pathname.startsWith('/_astro/')||url.pathname.startsWith('/images/'));
@@ -26,6 +36,7 @@ self.addEventListener('activate',event=>{
  event.waitUntil(self.clients.claim());
 });
 self.addEventListener('message',event=>{
+ if(event.data?.type==='CAPABILITIES')event.ports?.[0]?.postMessage({downloads:true});
  if(event.data?.type==='ACTIVATE')event.waitUntil(self.skipWaiting());
  if(event.data?.type==='WARM'&&Array.isArray(event.data.urls))event.waitUntil((async()=>{
   // Migrate old caches only after a new page has loaded its dependencies.
@@ -49,6 +60,8 @@ self.addEventListener('message',event=>{
 });
 self.addEventListener('fetch',event=>{
  const request=event.request,url=new URL(request.url);
+ // Explicit downloads manage their own cache and completion marker.
+ if(request.headers?.get('X-Civilopedia-Download')==='1')return;
  if(request.method!=='GET'||!allowed(url))return;
  event.respondWith((async()=>{
   const cache=await caches.open(NAME);
@@ -60,9 +73,13 @@ self.addEventListener('fetch',event=>{
    return response;
   }catch{
    if(cached)return cached;
+   const saved=await downloaded(request);if(saved)return saved;
    // Old hashed resources remain available to tabs from an earlier release.
    if(kind(url)==='assets'){
-    const old=await caches.match(request);if(old)return old;
+    for(const name of await caches.keys()){
+     if(!name.startsWith(PREFIX))continue;
+     const old=await (await caches.open(name)).match(request);if(old)return old;
+    }
    }
    if(request.mode==='navigate')return await cache.match(FALLBACK)||Response.error();
    return Response.error();

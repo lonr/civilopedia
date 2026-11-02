@@ -26,6 +26,20 @@ const locales=shellData.locales;
           <label class="settings-switch"><span>{ui(locale.id,'entryNavigation')}</span><input type="checkbox" role="switch" checked aria-label={ui(locale.id,'entryNavigation')} data-reading-preference="entryPagination"/></label>
           <label class="settings-switch"><span>{ui(locale.id,'defaultOverview')}</span><input type="checkbox" role="switch" checked aria-label={ui(locale.id,'defaultOverview')} data-reading-preference="overview"/></label>
         </fieldset>
+        <fieldset class="reading-preferences offline-downloads" data-offline-downloads hidden>
+          <legend>Offline downloads</legend>
+          <label class="control-label"><span>Download language</span><select data-offline-language>
+            {locales.map(l=><option value={l.id} selected={l.id===locale.id}>{l.name}</option>)}
+          </select></label>
+          <p>Includes every entry in this language, with artwork and search.</p>
+          <p data-offline-estimate>Open settings while connected to prepare a download.</p>
+          <button type="button" data-offline-start disabled>Download</button>
+          <button type="button" data-offline-cancel hidden>Cancel</button>
+          <progress aria-label="Download progress" hidden></progress>
+          <p role="status" data-offline-status></p>
+          <ul aria-label="Saved offline downloads" data-offline-list></ul>
+          <p>Keep this page open until saving finishes. Browser storage may be cleared by your browser.</p>
+        </fieldset>
         <button class="theme-button" data-theme-toggle aria-label={ui(locale.id,'dark')} title={ui(locale.id,'dark')}>☾</button>
       </div></details>
     </header>
