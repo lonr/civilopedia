@@ -15,6 +15,8 @@ function fixture(site?:URL,noindex=false){
   const seo=site?`<link rel="canonical" href="${new URL(path!,site).href}">${path!.startsWith('/en-US/')?`<link rel="alternate" hreflang="en-US" href="${new URL(path!,site).href}">`:''}`:'';
   put(file!,`<!doctype html><html><head>${seo}${noindex?'<meta name="robots" content="noindex">':''}<link rel="stylesheet" href="/_astro/test.12345678.css"></head><body><img src="/images/game/test-123456789abc.webp"><script src="/_astro/test.12345678.js"></script></body></html>`);
  }
+ put('offline.html','<meta name="robots" content="noindex">');
+ put('sw.js','const VERSION="test";');
  put('_astro/test.12345678.css','body{background:url(/images/game/test-123456789abc.webp)}');
  put('_astro/test.12345678.js','console.log("test");');
  put('images/game/test-123456789abc.webp','image');

@@ -140,3 +140,22 @@ Before committing, run the tests, type check, production build, and smoke checks
 Run `pnpm audit --registry=https://registry.npmjs.org` to query the public advisory service if your configured registry does not support audits. `pnpm-workspace.yaml` temporarily overrides affected Undici 7 releases with 7.30.1 for Miniflare; revisit the override when upstream updates its pin.
 
 Game text and artwork remain third-party content; the fan-project notice does not grant a license to those assets. This repository does not bundle installed Lua/XML source or font files.
+
+## Offline reading
+
+Production builds register `/sw.js`. After a page finishes loading and saving,
+recent articles and the current language's name-search catalog can be used offline.
+Search still lists unsaved entries; opening one shows an offline explanation until
+connectivity returns. The launch page and offline fallback are retained, alongside
+up to 80 recent pages, 220 assets, and 12 catalogs. Browser storage can be evicted;
+this is a convenience cache rather than a guaranteed offline download.
+
+HTML and catalogs refresh from the network when available. Fingerprinted assets
+use the cache first. A source-derived worker version isolates releases, and an
+update prompt lets the reader choose when to reload. The previous release's cache
+is retained for older open tabs. Development does not register the worker.
+
+Manual browser check: serve a production build, open an article, wait for saving,
+then enable offline mode and reload. Check artwork, search, an unsaved result, and
+closing/reopening the installed app. Deploy a changed build and confirm the update
+prompt reloads only when selected.

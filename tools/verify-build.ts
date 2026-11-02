@@ -41,7 +41,11 @@ export async function verifyBuild({directory,content,site,noindex,assetFileLimit
    const path=entryPath(locale.slug,entry);expectedHTML.set(htmlFile(path),path);
   }
  }
- assert.deepEqual([...files].filter(file=>file.endsWith('.html')).sort(),[...expectedHTML.keys()].sort(),'HTML route inventory differs from the snapshot');
+ assert.deepEqual([...files].filter(file=>file.endsWith('.html')&&file!=='offline.html').sort(),[...expectedHTML.keys()].sort(),'HTML route inventory differs from the snapshot');
+ assert.ok(files.has('offline.html'),'Missing offline fallback');
+ assert.match(text('offline.html'),/<meta name="robots" content="noindex">/u,'Offline fallback must not be indexed');
+ assert.ok(files.has('sw.js'),'Missing service worker');
+ assert.ok(!text('sw.js').includes('__VERSION__'),'Service worker version was not generated');
  const references=new Set<string>();
  for(const [file,path] of expectedHTML){
   const html=text(file),links=[...html.matchAll(/<link\b[^>]*>/gu)].map(match=>match[0]);
