@@ -55,8 +55,76 @@ try {
   if (paths.target === 'all' || game === '5') {
     await tab.goto(origin + '/civilization/5/brave-new-world/en-US/units/unit-caravan/'); await tab.locator('[data-hydrated="true"]').waitFor();
     assert.ok((await tab.locator('.facts').innerText()).includes('75'));
-    await tab.locator('.notice').first().waitFor(); assert.equal(await tab.locator('.facts img').evaluate((image: HTMLImageElement) => image.naturalWidth), 256);
-    checks.push('V Brave New World text, static facts and verified portrait; explicit data coverage notice');
+    await tab.locator('.notice').first().waitFor();
+    assert.ok((await tab.request.get(new URL((await tab.locator('.facts svg.portrait image').getAttribute('href'))!, origin).href)).ok());
+    assert.ok((await tab.locator('.facts svg.portrait').getAttribute('viewBox'))!.endsWith('256 256'));
+    assert.equal(await tab.locator('meta[name="robots"]').getAttribute('content'), 'noindex');
+    for (const profile of ['base', 'gods-and-kings', 'brave-new-world']) {
+      await tab.goto(origin + `/civilization/5/${profile}/en-US/civilizations/leader-washington/`);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      const text = await tab.locator('article').innerText();
+      assert.ok(text.includes('Washington'));
+      assert.ok(text.length > 4000, 'Numbered leader history must be present');
+      assert.doesNotMatch(text, /TXT_KEY_|\{@?\d/);
+      assert.equal(await tab.locator('meta[name="robots"]').getAttribute('content'), 'noindex');
+      await tab.goto(origin + `/civilization/5/${profile}/en-US/technologies/tech-engineering/`);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      assert.doesNotMatch(await tab.locator('article').innerText(), /TXT_KEY_|\{@?\d/);
+      assert.doesNotMatch(await tab.locator('.facts blockquote').innerText(), /•|\[TAB\]/, 'Paragraph breaks must not turn into bullets');
+      assert.ok((await tab.request.get(new URL((await tab.locator('.facts svg.portrait image').getAttribute('href'))!, origin).href)).ok());
+    }
+    await tab.goto(origin + '/civilization/5/brave-new-world/fr-FR/units/unit-caravan/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.equal(await tab.locator('h1').innerText(), 'Caravane');
+    for (const language of [
+      { id: 'fr_FR', slug: 'fr-FR', name: 'French', warrior: 'Guerrier', history: 'Histoire' },
+      { id: 'de_DE', slug: 'de-DE', name: 'German', warrior: 'Krieger', history: 'Geschichte' },
+      { id: 'it_IT', slug: 'it-IT', name: 'Italian', warrior: 'Guerriero', history: 'Storia' },
+      { id: 'es_ES', slug: 'es-ES', name: 'Spanish', warrior: 'Guerrero', history: 'Historia' },
+    ]) {
+      const complete = ['base', 'gods-and-kings', 'brave-new-world'].every(profile => JSON.parse(readFileSync(`data/civ5/${profile}/localization-report.json`, 'utf8')).locales[language.id].missingKeys.length === 0);
+      if (!complete) continue;
+      for (const profile of ['base', 'gods-and-kings', 'brave-new-world']) {
+        await tab.goto(origin + `/civilization/5/${profile}/${language.slug}/units/unit-warrior/`);
+        await tab.locator('[data-hydrated="true"]').waitFor();
+        assert.equal(await tab.locator('h1').innerText(), language.warrior);
+        assert.doesNotMatch((await tab.locator('.notice').allTextContents()).join(' '), /English fallback|unavailable/);
+        await tab.goto(origin + `/civilization/5/${profile}/${language.slug}/civilizations/leader-washington/`);
+        await tab.locator('[data-hydrated="true"]').waitFor();
+        assert.ok((await tab.locator('article').innerText()).includes(language.history));
+        assert.doesNotMatch((await tab.locator('.notice').allTextContents()).join(' '), /English fallback|unavailable/);
+      }
+      await tab.screenshot({ path: resolve(paths.reports, `civ5-${language.name.toLowerCase()}-washington.png`) });
+      checks.push(`V ${language.name} Base language supplement: localized Warrior and numbered Washington prose across all three profiles without English fallback`);
+    }
+    for (const profile of ['base', 'gods-and-kings', 'brave-new-world']) {
+      await tab.goto(origin + `/civilization/5/${profile}/en-US/technologies/tech-calendar/`);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      const plantation = tab.locator('.facts a[href$="/improvements/improvement-plantation/"]');
+      assert.equal(await plantation.innerText(), 'Construct a Plantation');
+      assert.doesNotMatch(await tab.locator('article').innerText(), /\[LINK[=:]|\[\\LINK\]/i);
+      await plantation.click(); await tab.waitForURL(/improvements\/improvement-plantation\/$/);
+      assert.equal(await tab.locator('h1').innerText(), 'Plantation');
+      await tab.goto(origin + `/civilization/5/${profile}/en-US/resources/resource-gems/`);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      const facts = tab.locator('.facts');
+      await facts.getByRole('heading', { name: 'Yields:', exact: true }).waitFor();
+      assert.ok((await facts.innerText()).includes('+3'));
+      const terrainLinks = facts.locator('a[href*="/terrain/"]');
+      assert.equal(await terrainLinks.count(), 6);
+      assert.deepEqual((await terrainLinks.allTextContents()).map(text => text.trim()).sort(), ['Jungle', 'Grassland', 'Plains', 'Desert', 'Tundra', 'Hill'].sort());
+      await facts.getByRole('link', { name: 'Mine', exact: true }).waitFor();
+      assert.ok(await facts.locator('svg.inline-icon image').count() >= 8, 'Native yield glyph and seven linked portraits');
+      assert.doesNotMatch(await facts.innerText(), /Reference values|RESOURCECLASS_/);
+    }
+    await tab.screenshot({ path: resolve(paths.reports, 'civ5-gems-native-panels.png'), fullPage: true });
+    await tab.locator('.facts').getByRole('link', { name: 'Mine', exact: true }).click();
+    await tab.waitForURL(/improvements\/improvement-mine\/$/);
+    assert.equal(await tab.locator('h1').innerText(), 'Mine');
+    assert.ok((await tab.locator('.facts').innerText()).includes('Gems'));
+    checks.push('V Calendar worker action labels omit native LINK markup and navigate to Plantation in every profile');
+    checks.push('V Gems native yield, six terrain/feature portraits, Mine link and reciprocal improvement resources in every profile');
+    checks.push('V native numbered histories in all three profiles, localized BNW unit, technology artwork and persistent noindex');
   }
   if (paths.target !== 'all') {
     const excluded = game === '5' ? '6' : '5';
@@ -90,8 +158,25 @@ try {
   await tab.goto(origin + warrior); await tab.locator('h1').filter({ hasText: /^Warrior$/ }).waitFor();
   await tab.locator('#search').fill('Settler'); await tab.locator('.article-list a[href$="/units/unit-settler/"]').click(); await tab.waitForURL(/unit-settler\/$/);
   await tab.goto(origin + second); await tab.getByRole('heading', { level: 1, name: secondTitle, exact: true }).waitFor();
-  const offlineImages = tab.locator('.facts img, .portrait img');
-  if (await offlineImages.count()) assert.ok(await offlineImages.first().evaluate((image: HTMLImageElement) => image.naturalWidth > 0));
+  if (paths.target === 'all' || game === '5') {
+    await tab.goto(origin + second.replace(/\/units\/[^/]+\/$/, '/resources/resource-gems/'));
+    await tab.getByRole('heading', { level: 1, name: 'Gems', exact: true }).waitFor();
+    assert.ok((await tab.locator('.facts').innerText()).includes('+3'));
+    assert.equal(await tab.locator('.facts a[href*="/terrain/"]').count(), 6);
+    await tab.locator('.facts').getByRole('link', { name: 'Mine', exact: true }).click();
+    await tab.getByRole('heading', { level: 1, name: 'Mine', exact: true }).waitFor();
+    assert.ok((await tab.locator('.facts').innerText()).includes('Gems'));
+    await tab.goto(origin + second); await tab.getByRole('heading', { level: 1, name: secondTitle, exact: true }).waitFor();
+    checks.push('V native resource/improvement panels and relationship navigation survive offline restart');
+  }
+
+  await tab.locator('.facts img, .facts svg image, .portrait img').evaluateAll(async elements => {
+    for (const element of elements) {
+      const image = new Image(); image.src = element.getAttribute('src') ?? element.getAttribute('href')!;
+      await image.decode();
+      if (!image.naturalWidth) throw new Error('Offline artwork failed to decode');
+    }
+  });
   await tab.locator('.downloads li').filter({ hasText: removedPack }).getByRole('button', { name: 'Remove', exact: true }).click();
   await tab.locator('.downloads li').filter({ hasText: removedPack }).waitFor({ state: 'detached' });
   await tab.close(); tab = await context.newPage(); observe(tab);

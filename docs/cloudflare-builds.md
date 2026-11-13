@@ -55,6 +55,8 @@ We evaluated keeping one combined Worker, independent game origins, and path-bas
 
 ## Measured headroom — 2026-11-13
 
+The table below preserves the original deployment-headroom baseline. After the [V integration audit](civ5-integration.md), the verified combined artifact has **99,693 files (307 free)** and V has **20,328 files (79,672 free)**, including 33 V sprite sheets rather than two sample images. Article inventories, route counts and offline edition counts are unchanged. V still exceeds the Free file limit, now by 328. The current build/browser evidence is documented in [VERIFICATION.md](../VERIFICATION.md#v-data-integration-candidate--2026-11-13); the historical dry-run and cross-target-comparison results below were not rerun for the V data update.
+
 Production settings (`SITE_NOINDEX=0`, combined origin `https://civilopedia.app`, scoped example origins `https://civ<game>.civilopedia.app`); all installed bundles, full prerender, complete verification:
 
 | Target | Release digest | HTML files¹ | Total files | Free / 100,000 | Raw MB² | Offline editions | Prerender s | Peak RSS MiB³ | Build s⁴ |

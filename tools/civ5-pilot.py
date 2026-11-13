@@ -5,10 +5,13 @@ from collections import Counter
 from contextlib import closing
 from pathlib import Path
 import re
+import json
 import tempfile
 
 from lupa.lua51 import LuaRuntime, lua_type
 
+from civ5_panels import NativePanels
+from civ5_content import load_text, compose, apply_base_localization, coverage as text_coverage
 from snapshots import GAMES, ROOT, connect, file_record, verify, write_json
 
 SECTIONS = (
@@ -46,10 +49,10 @@ FACT_FIELDS = {
     'Improvements': ('CivilizationType', 'ImprovementPillage', 'ImprovementUpgrade'),
     'Routes': ('GoldMaintenance', 'Movement', 'FlatMovement'),
 }
-TEXT_FIELDS = ('Description', 'ShortDescription', 'Civilopedia', 'Help', 'Strategy', 'Quote', 'PediaEntry')
+TEXT_FIELDS = ('Description', 'ShortDescription', 'Civilopedia', 'Help', 'Strategy', 'Quote', 'PediaEntry', 'Summary', 'Extended', 'DesignNotes')
 
 
-def run_native(db, screen, icon_support):
+def run_native(db, screen, icon_support, capture=None):
     lua = LuaRuntime(unpack_returned_tuples=True, register_eval=False, register_builtins=False)
     g = lua.globals()
     lua.execute((ROOT / 'tools/civ5-native.lua').read_text())
@@ -65,10 +68,20 @@ def run_native(db, screen, icon_support):
             raise ValueError(f'GameInfo table unavailable: {name}')
         booleans = {field['name'] for field in fields if field['type'].lower() == 'boolean'}
         sql = f'SELECT * FROM "{name}"'
-        if condition:
+        parameters = []
+        if lua_type(condition) == 'table':
+            predicates = []
+            for field, value in condition.items():
+                if field not in {record['name'] for record in fields}:
+                    raise ValueError(f'Invalid GameInfo filter: {name}/{field}')
+                predicates.append(f'"{field}" = ?')
+                parameters.append(value)
+            if predicates:
+                sql += ' WHERE ' + ' AND '.join(predicates)
+        elif condition:
             sql += ' WHERE ' + condition
         records, index = [], {}
-        for raw in db.execute(sql):
+        for raw in db.execute(sql, parameters):
             row = dict(raw)
             for key in booleans:
                 if row[key] is not None:
@@ -80,6 +93,8 @@ def run_native(db, screen, icon_support):
                     index[row[key]] = record
         return lua.table_from(records), lua.table_from(index)
 
+    if capture:
+        capture(lua, db)
     g.read_query = query
     g.read_table = table_query
     g.query_table = lambda name, condition: table_query(name, condition)[0]
@@ -96,7 +111,7 @@ def run_native(db, screen, icon_support):
     if source.count(anchor) != 1:
         raise ValueError('Unrecognized native population boundary')
     population = source.split(anchor)[0]
-    return lua.execute(population + '\nreturn numCategories, sortedList', name=str(screen))
+    return lua, lua.execute(population + '\nreturn numCategories, sortedList, CivilopediaCategory', name=str(screen))
 
 
 def article_source(db, section, native_id):
@@ -121,8 +136,10 @@ def article_source(db, section, native_id):
     return table, dict(row)
 
 
-def build_inventory(db, screen, icon_support):
-    count, lists = run_native(db, screen, icon_support)
+def build_inventory(db, screen, icon_support, english):
+    panels = NativePanels(english)
+    lua, (count, lists, categories) = run_native(db, screen, icon_support, panels.configure)
+    panels.install(categories, screen.with_suffix('.xml'))
     if not 1 < count <= len(SECTIONS):
         raise ValueError(f'Unrecognized native category count: {count}')
     pages = {}
@@ -153,34 +170,28 @@ def build_inventory(db, screen, icon_support):
                         ]}
                     if row.get('IconAtlas') and row.get('PortraitIndex') is not None:
                         page['artwork'] = {'atlas': row['IconAtlas'], 'index': row['PortraitIndex']}
+                    compose(page, row, db, english)
+                    panels.capture(page, category, native.entryID, db, article_source, SECTIONS)
                     pages[key] = page
                 pages[key]['placements'].append({'group': group, 'index': index})
     return {
         'status': 'native-list-pilot', 'pageCount': len(pages), 'sectionCount': count,
         'sections': dict(Counter(page['section'] for page in pages.values())),
         'pages': list(pages.values()),
+        'artworkRequests': [value for key, value in sorted(panels.artwork.items()) if key not in pages],
+        'nativeSidebarCapture': {'method': 'shipped-Lua-static-menu-handlers', 'panelsByLayout': dict(panels.counts)},
         'limitations': [
             'Population runs in menu context with the shipped Lua. Within-group alphabetical order uses text keys.',
-            'Text and static facts come from database fields. Native article composition and live calculations are separate.',
+            'Sidebar panels execute shipped article handlers in static/menu context. Live-player calculations are not simulated.',
         ],
     }
 
 
-def export_localization(db, inventory, output):
-    keys = {page['name'] for page in inventory['pages']}
-    keys.update(value for page in inventory['pages'] for value in page['textFields'].values())
-    keys = {key for key in keys if key.startswith('TXT_KEY_')}
-    locales = {}
-    for language, in db.execute('SELECT DISTINCT Language FROM LocalizedText ORDER BY Language'):
-        translations = {}
-        for tag, text, gender, plurality in db.execute(
-            'SELECT Tag, Text, Gender, Plurality FROM LocalizedText WHERE Language = ? ORDER BY Tag', (language,)
-        ):
-            if tag in keys and text and text.strip():
-                translations[tag] = {'text': text, 'gender': gender, 'plurality': plurality}
-        write_json(output / f'{language}.json', translations)
-        locales[language] = {'resolved': len(translations), 'missingKeys': sorted(keys - translations.keys())}
-    return {'requiredKeys': len(keys), 'locales': locales}
+def export_localization(texts, inventory, output):
+    keys, report = text_coverage(inventory, texts)
+    for language, translations in texts.items():
+        write_json(output / f'{language}.json', {key: translations[key] for key in sorted(keys) if key in translations})
+    return report
 
 
 def main():
@@ -189,6 +200,7 @@ def main():
     parser.add_argument('--assets', required=True, type=Path, help='Contents/Assets of the installed app')
     parser.add_argument('--profile', required=True, choices=PROFILES)
     parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--base-localization', type=Path, action='append', default=[], help='Verified Base language archive; repeat for each captured Steam language')
     args = parser.parse_args()
     manifest = verify(args.snapshot)
     if manifest.get('game') != 'civ5':
@@ -204,6 +216,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='.civ5-', dir=args.output.parent) as tmp:
         stage = Path(tmp) / 'candidate'
         stage.mkdir()
+        texts, replay = load_text(cache, args.assets)
+        supplements = apply_base_localization(texts, cache, args.base_localization, manifest['steamBuildId'])
         with closing(connect(cache / GAMES['civ5']['gameplay'])) as db:
             # Detect mismatched expansion databases using populated gameplay markers.
             marker = db.execute("SELECT 1 FROM Units WHERE Type = 'UNIT_ARCHAEOLOGIST'").fetchone()
@@ -212,18 +226,23 @@ def main():
             observed = 'brave-new-world' if marker else 'gods-and-kings' if religion else 'base'
             if observed != args.profile:
                 parser.error(f'Snapshot gameplay markers indicate {observed}, expected {args.profile}')
-            inventory = build_inventory(db, screen, icon_support)
-        write_json(stage / 'inventory.json', inventory)
+            inventory = build_inventory(db, screen, icon_support, texts['en_US'])
         locales = stage / 'locales'
         locales.mkdir()
-        with closing(connect(cache / GAMES['civ5']['localization'])) as db:
-            coverage = export_localization(db, inventory, locales)
+        coverage = export_localization(texts, inventory, locales)
+        required_keys, _ = text_coverage(inventory, texts)
+        icon_sources = [json.dumps(inventory['pages'])] + [language[key]['text'] for language in texts.values() for key in required_keys if key in language]
+        inventory['inlineIcons'] = sorted({name for source in icon_sources for name in re.findall(r'\[(ICON_\w+)\]', source)})
+        write_json(stage / 'inventory.json', inventory)
         write_json(stage / 'localization-report.json', coverage)
         write_json(stage / 'manifest.json', {
             'schemaVersion': 1, 'kind': 'private-civ5-pilot', 'game': 'civ5', 'profile': args.profile,
             'steamBuildId': manifest['steamBuildId'],
             'snapshot': file_record(args.snapshot / 'manifest.json', 'manifest.json'),
-            'nativeSources': [file_record(path, str(path.relative_to(assets))) for path in (screen, icon_support)],
+            'localizationReplay': replay,
+            'localizationSupplements': supplements,
+            'panelBridge': [file_record(ROOT / 'tools' / name, name) for name in ('civ5_panels.py', 'civ5-panels.lua')],
+            'nativeSources': [file_record(path, str(path.relative_to(assets))) for path in (screen, screen.with_suffix('.xml'), icon_support)],
             'files': [file_record(path, str(path.relative_to(stage))) for path in sorted(stage.rglob('*.json'))],
         })
         stage.rename(args.output)

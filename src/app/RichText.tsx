@@ -9,7 +9,7 @@ export default function RichText(props: { text: string; icons?: Record<string, I
     return props.text.split(/(\[[^\]]*\])/g).map(part => {
       const tag = part.toLowerCase();
       if (['[b]', '[/b]', '[i]', '[/i]'].includes(tag)) { if (tag.includes('b')) bold = tag === '[b]'; else italic = tag === '[i]'; return { text: '', bold, italic }; }
-      if (/^\[(?:newline|n|br|li|bullet)\]$/i.test(part)) return { text: '', break: true, bullet: /li|bullet/i.test(part), bold, italic };
+      if (/^\[(?:newline|n|br|li|bullet)\]$/i.test(part)) return { text: '', break: true, bullet: /^\[(?:li|bullet)\]$/i.test(part), bold, italic };
       const icon = /^\[(ICON_[\w]+|icon:[\w]+)\]$/i.exec(part)?.[1];
       if (icon) return { text: '', image: props.icons?.[icon.toUpperCase()], glyph: icon.includes('GOLD') || icon.toLowerCase().includes('gold') ? '●' : icon.toLowerCase().includes('production') ? '⚒' : '◆', bold, italic };
       if (/^\[(?:\/?(?:color|link|tip|u|list|blist)(?::[^\]]*)?|COLOR[^\]]*|ENDCOLOR|ENDLINK)\]$/i.test(part)) return { text: '', bold, italic };

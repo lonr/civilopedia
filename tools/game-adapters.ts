@@ -6,6 +6,7 @@ import { validateProfile } from './validate-profile.ts';
 import { validateCiv7Bundle } from './validate-civ7-bundle.ts';
 import { makeLocalizer, entryText, readableKey } from '../src/lib/civ-format.ts';
 import { nativeFactText, type NativeFactExpression } from '../src/lib/native-fact-text.ts';
+import { civ5Localizer, type Civ5Expression } from './civ5-text.ts';
 import { ui } from '../src/lib/ui-text.ts';
 import { slug, plain, variantPath, type Article, type Catalog, type Game, type Profile, type Image, type Fact } from '../src/app/model.ts';
 import type { TranslationData } from '../src/lib/content-types.ts';
@@ -124,37 +125,48 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
       if (bytes.length !== file.bytes || createHash('sha256').update(bytes).digest('hex') !== file.sha256) throw new Error('Invalid V bundle checksum');
     }
     const inventory = read(join(directory, 'inventory.json'));
+    const artworkFile = 'data/civ5/artwork-report.json';
+    const artwork = existsSync(artworkFile) ? read(artworkFile) : {};
+    const checkedArtwork = new Map<string, { bytes: number; sha256: string }>();
+    const portraitFor = (key: string): Image | undefined => {
+      const portrait = artwork[id + '/' + key];
+        if (portrait) {
+          const record = portrait.sprite?.image ?? portrait.image;
+          const file = join('data/civ5/portraits', record.path);
+          if (!checkedArtwork.has(file)) {
+            const bytes = readFileSync(file);
+            checkedArtwork.set(file, { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+          }
+          const checked = checkedArtwork.get(file)!;
+          if (checked.bytes !== record.bytes || checked.sha256 !== record.sha256) throw new Error('Invalid V portrait checksum');
+          return { ...image(file, '5'), ...(portrait.sprite ? { cell: portrait.sprite.cell, x: portrait.sprite.x, y: portrait.sprite.y, width: portrait.sprite.width, height: portrait.sprite.height } : {}) };
+        }
+    };
+    const referencePaths = new Map<string, string>(inventory.pages.map((page: any) => [page.key, slug(page.section) + '/' + slug(page.id)]));
     const localeIds = readdirSync(join(directory, 'locales')).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5));
     const english = read(join(directory, 'locales/en_US.json'));
     const catalogs: Catalog[] = [], articles: Map<string, Article>[] = [];
     for (const localeId of localeIds) {
       const locale = localeId.replaceAll('_', '-'), translations = read(join(directory, 'locales', localeId + '.json'));
-      const missing = new Set<string>(), fallback = new Set<string>();
-      const t = (key: string, depth = 0): string => {
-        if (depth > 12) return nice(key);
-        let value = key;
-        if (key.startsWith('TXT_KEY_')) {
-          if (translations[key]?.text) value = translations[key].text;
-          else if (english[key]?.text) { fallback.add(key); value = english[key].text; }
-          else { missing.add(key); value = nice(key); }
-        }
-        return value.replace(/\{(TXT_KEY_[\w]+)(?::[^}]+)?\}/g, (_match: string, nested: string) => t(nested, depth + 1));
-      };
       const sections: Catalog['sections'] = Object.keys(inventory.sections).map(section => ({ id: section, name: nice(section), count: 0, items: [] }));
       const map = new Map<string, Article>();
       for (const entry of inventory.pages) {
-        missing.clear(); fallback.clear();
+        const { t, missing, fallback } = civ5Localizer(translations, english, locale, entry.nativeExpressions ?? {});
         const path = slug(entry.section) + '/' + slug(entry.id);
         const title = t(entry.name);
-        const chapters = Object.entries(entry.textFields as Record<string, string>).filter(([field, key]) => !['Description', 'ShortDescription', 'Quote'].includes(field) && key !== entry.name).map(([field, key]) => ({ title: field === 'Civilopedia' ? 'Historical context' : nice(field), paragraphs: [t(key)] }));
+        if (!Array.isArray(entry.chapters)) throw new Error('V bundle lacks native prose; re-export with tools/civ5-pilot.py');
+        const chapters = entry.chapters.map((chapter: { title: string; paragraphs: Civ5Expression[] }) => ({ title: t(chapter.title), paragraphs: chapter.paragraphs.map(key => t(key)) }));
+        if (!Array.isArray(entry.nativeSidebar)) throw new Error('V bundle lacks native sidebars; re-export with tools/civ5-pilot.py');
+        const facts: Article['facts'] = entry.nativeSidebar.map((box: any) => ({ title: t(box.title), rows: box.rows.map((row: any) => ({
+          kind: row.links ? 'icons' : 'text', text: row.text ? t(row.text) : '',
+          links: row.links?.map((link: any) => ({ text: t(link.text), target: referencePaths.get(link.target), image: link.artwork ? portraitFor(link.artwork) : undefined })),
+        })) }));
+        const quotes = entry.textFields.Quote ? [{ text: t(entry.textFields.Quote) }] : [];
         const article: Article = { path, identity: entry.layout + '/' + entry.id, title, section: nice(entry.section), chapters,
-          facts: [{ title: 'Reference values', rows: Object.entries(entry.staticFacts).map(([key, value]) => ({ kind: 'text', text: key.replace(/([a-z])([A-Z])/g, '$1 $2'), value: String(value) })) }],
-          quotes: entry.textFields.Quote ? [{ text: t(entry.textFields.Quote) }] : [], icons: {},
-          notices: ['Civilization V data is a native extraction pilot. Full article composition and artwork coverage are still being reviewed.', ...(fallback.size ? [`${fallback.size} text fields use English fallback.`] : []), ...(missing.size ? [`${missing.size} source text fields are unavailable in this capture.`] : [])],
+          facts, quotes, icons: Object.fromEntries([...new Set([...JSON.stringify({ chapters, facts, quotes }).matchAll(/\[(ICON_\w+)\]/g)].map(match => match[1]))].flatMap(name => { const sprite = portraitFor('icons/' + name); return sprite ? [[name, sprite]] : []; })),
+          notices: ['Civilization V is a preview. Native article, localization and artwork acceptance checks are still in progress.', ...(fallback.size ? [`${fallback.size} distinct text keys use English fallback.`] : []), ...(missing.size ? [`${missing.size} source text keys are unavailable.`] : [])],
         };
-        if (id === 'brave-new-world' && ['UNIT_CARAVAN', 'UNIT_ARCHAEOLOGIST'].includes(entry.id)) {
-          const file = join('data/civ5/portraits', entry.id + '.png'); if (existsSync(file)) article.portrait = image(file, '5');
-        }
+        article.portrait = portraitFor(entry.key);
         if (map.has(path)) throw new Error(`Duplicate V path: ${path}`);
         map.set(path, article);
         const section = sections.find(section => section.id === entry.section)!;
@@ -163,7 +175,7 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
       for (const section of sections) section.items.sort((a, b) => a.name.localeCompare(b.name, locale));
       catalogs.push({ game: '5', profile: id, locale, full: true, sections }); articles.push(map);
     }
-    datasets.push({ game: '5', profile: { id, name: id === 'base' ? 'Base' : id === 'gods-and-kings' ? 'Gods & Kings' : 'Brave New World', articles: inventory.pageCount, locales: localeIds.map(id => ({ id: id.replaceAll('_', '-'), name: localeName(id.replaceAll('_', '-')) })), status: 'pilot' }, catalogs, articles, sources: [join(directory, 'manifest.json')] });
+    datasets.push({ game: '5', profile: { id, name: id === 'base' ? 'Base' : id === 'gods-and-kings' ? 'Gods & Kings' : 'Brave New World', articles: inventory.pageCount, locales: localeIds.map(id => ({ id: id.replaceAll('_', '-'), name: localeName(id.replaceAll('_', '-')) })), status: 'pilot' }, catalogs, articles, sources: [join(directory, 'manifest.json'), ...(existsSync(artworkFile) ? [artworkFile] : [])] });
   }
   if (target !== 'all' && !datasets.some(dataset => dataset.game === target)) throw new Error(`No normalized inputs installed for Civilization ${target}`);
   // Availability links refer to distinct resolved variants; no content deduplication.

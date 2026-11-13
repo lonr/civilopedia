@@ -7,7 +7,7 @@ import { paths } from './build-target.ts';
 const start = performance.now();
 const datasets = await loadDatasets(paths.target);
 const digest = createHash('sha256');
-for (const file of [...new Set(datasets.flatMap(dataset => dataset.sources)), 'pnpm-lock.yaml', 'tools/game-adapters.ts', 'tools/prepare-runtime.ts', 'tools/build-target.ts'].sort()) digest.update(file).update(readFileSync(file));
+for (const file of [...new Set(datasets.flatMap(dataset => dataset.sources)), 'pnpm-lock.yaml', 'tools/game-adapters.ts', 'tools/civ5-text.ts', 'tools/prepare-runtime.ts', 'tools/build-target.ts'].sort()) digest.update(file).update(readFileSync(file));
 for (const file of readdirSync('src', { recursive: true }).map(String).sort()) if (/\.(tsx?|css|js)$/.test(file)) digest.update(file).update(readFileSync('src/' + file));
 digest.update(readFileSync('vite.config.ts')).update(readFileSync('tools/prerender.ts'));
 for (const asset of [...media.values()].sort((a, b) => a.url.localeCompare(b.url))) digest.update(asset.url).update(asset.sha256);
@@ -56,7 +56,7 @@ if (new Set(routes).size !== routes.length) throw new Error('Duplicate generated
 for (const file of media.values()) { const output = resolve(root, '.' + file.url); mkdirSync(dirname(output), { recursive: true }); copyFileSync(file.source, output); }
 for (const name of ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) { mkdirSync(resolve(root, 'icons'), { recursive: true }); copyFileSync('public/images/icons/' + name, resolve(root, 'icons', name)); }
 json('/manifest.webmanifest', { id: '/', name: 'Civilopedia', short_name: 'Civilopedia', start_url: '/', scope: '/', display: 'standalone', background_color: '#101c22', theme_color: '#14232a', icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] });
-writeFileSync(resolve(root, '_headers'), `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n${noindex ? '  X-Robots-Tag: noindex\n' : ''}/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/media/*\n  Cache-Control: public, max-age=31536000, immutable\n/content/*\n  Cache-Control: public, max-age=31536000, immutable\n/sw.js\n  Cache-Control: no-cache\n`);
+writeFileSync(resolve(root, '_headers'), `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n${noindex ? '  X-Robots-Tag: noindex\n' : ''}${library.games.some(game => game.id === '5') ? '/civilization/5/*\n  X-Robots-Tag: noindex\n' : ''}/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/media/*\n  Cache-Control: public, max-age=31536000, immutable\n/content/*\n  Cache-Control: public, max-age=31536000, immutable\n/sw.js\n  Cache-Control: no-cache\n`);
 mkdirSync(paths.generated, { recursive: true });
 writeFileSync(`${paths.generated}/library.json`, JSON.stringify(library));
 writeFileSync(`${paths.generated}/routes.json`, JSON.stringify(routes));

@@ -33,6 +33,8 @@ There is one application and one lockfile. A monorepo is unnecessary. `src/app` 
 
 All captured article variants remain separate: V Base/Gods & Kings/Brave New World, VI Standard/Rise and Fall/Gathering Storm, and VII Antiquity/Exploration/Modern. New URLs use `/civilization/<5|6|7>/<profile>/<locale>/<chapter>/<article>/`. There are no old URL redirects or old offline cache migration readers.
 
+The Mac language scope is **five languages for V** (English, French, Italian, German and Spanish), and **twelve languages each for VI and VII**. V is not expected to match VI/VII's locale count. Its localization audit must check missing text and fallback within those five supported languages; obtaining seven additional languages is outside this project's Mac scope.
+
 SSG provides useful initial HTML. Solid hydrates it and retains the application shell for navigation, fetching versioned catalogs and chapter JSON rather than reloading whole pages. Article HTML embeds only compact chapter navigation; the complete catalog loads separately for browsing/search. Game strings are rendered as text and structured icon elements, never as HTML.
 
 Offline editions contain a catalog, chapter data and referenced artwork. A cached neutral application shell opens any installed article URL, including after browser restart. Pack installation validates hashes and sizes, commits only a complete pack, and supports cancellation, retry and independent removal. Offline navigation checks the installed registry, so deleted packs cannot reappear merely because an HTTP response remains cached. Offline downloads omit generated article HTML.
@@ -48,10 +50,12 @@ python3 tools/install-civ5-data.py \
   --base /path/to/base-candidate \
   --gods-and-kings /path/to/gods-candidate \
   --brave-new-world /path/to/bnw-candidate \
-  --artwork /path/to/verified-portraits
+  --artwork /path/to/base-artwork \
+  --artwork /path/to/gods-artwork \
+  --artwork /path/to/bnw-artwork
 ```
 
-V currently exposes its measured native inventories and static facts with explicit data-coverage notices. Its article composition, language gaps and artwork coverage are not complete; those routes remain noindex even in an indexable build. See [snapshot-workflow.md](docs/snapshot-workflow.md) for the source evidence and extraction limitations.
+V now includes composed native prose, numbered leader/civilization histories, nested localization references and native static sidebar panels across its three profiles. Artwork includes all 2,255 article portraits, linked sidebar images and native inline glyphs. All five supported languages resolve every audited key without English fallback, using four archived Steam Base-language packs alongside the original profile captures. V remains a data preview and noindex while native-panel, grammar and visual acceptance remain incomplete. See the [V integration audit](docs/civ5-integration.md) for measured coverage, reproducible commands and remaining checks.
 
 `public/` now holds checked-in artwork and audit inputs. Vite uses `generated/public/` as its public directory. Only the selected client directory (`dist/client/` or `dist/civ<game>/client/`) is deployed; `dist/server/` is used to prerender and is not uploaded. No raw translations, game UI source, fonts or databases are published.
 
@@ -96,6 +100,6 @@ BUILD_GAME=6 pnpm deploy:assets
 
 The hostname above is an example, not a configured public release. Scope `SITE_URL` to the actual target origin. Target inputs, output and evidence live in `generated/civ6/`, `dist/civ6/{client,server}/` and `artifacts/solid/civ6/`; other games use their own directories. The default combined paths are unchanged. Builds can coexist without clearing another target. Keep build-only generated inventories with the release candidate for verification; upload only its client directory. Apply the same `BUILD_GAME` to preparation, build, CI, preview, browser checks, verification and deployment. Deployment selects the matching Wrangler environment/Worker automatically and does not rebuild.
 
-Measured on 2026-11-13: the combined build has 99,662 files and only 338 files free. V has 20,297 files (79,703 free), VI 53,182 (46,818 free), and VII 26,213 (73,787 free) under the Paid 100,000-file limit. All exceed the Free 20,000-file limit. Run `pnpm verify:targets` after building all four candidates to compare their route union, profile inventories and offline content checksums. Full measurements and topology tradeoffs are in [Cloudflare builds](docs/cloudflare-builds.md).
+Measured after V integration on 2026-11-13: the combined build has 99,693 files and only 307 files free. V has 20,328 files (79,672 free), VI 53,182 (46,818 free), and VII 26,213 (73,787 free) under the Paid 100,000-file limit. All exceed the Free 20,000-file limit. Run `pnpm verify:targets` after building all four candidates to compare their route union, profile inventories and offline content checksums. Full measurements and topology tradeoffs are in [Cloudflare builds](docs/cloudflare-builds.md).
 
 Each origin serves its own root shell, service worker, catalogs, artwork, sitemap and offline library. URLs keep their existing `/civilization/<game>/…` shape; offline editions remain JSON and artwork, without article HTML. Game targets list only their own game. Offline installs do not transfer between origins. Sharing a hostname across Workers would require an additional routing and service-worker design and is not this deployment topology. There is still one Solid application, root package and lockfile; no repository restructuring is needed.

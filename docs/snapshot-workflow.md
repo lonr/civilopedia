@@ -210,7 +210,9 @@ The pilot runs the installed Civilopedia screen's Lua population functions using
 
 The totals include category introductions. Brave New World adds 270 routes and removes 23 relative to Gods & Kings. These are comparisons of the observed sessions, which retain other enabled packs. The DLC screen and the presence of religion and Archaeologist gameplay records distinguish the controls.
 
-The English Brave New World export resolves 3,395 of 3,438 referenced keys. German, Spanish, French, and Italian each resolve 1,574. The merged cache supplies the translations with their gender and plurality fields. Each locale's unresolved keys are listed separately. Leader records account for the English gaps because their Civilopedia field can be a prefix for numbered native paragraphs. Additional base-language files and native paragraph expansion require a separate coverage pass.
+The Mac release supports English, French, Italian, German and Spanish only, as confirmed by the user from the platform availability notice. These five languages are the intended V extraction scope; VI and VII each target twelve. Missing V translations must be measured within these five languages, not against a twelve-language target.
+
+The initial pilot English Brave New World export resolved 3,395 of 3,438 referenced keys. German, Spanish, French, and Italian each resolve 1,574. The merged cache supplies the translations with their gender and plurality fields. Each locale's unresolved keys are listed separately. Leader records account for the English gaps because their Civilopedia field can be a prefix for numbered native paragraphs. Additional installed files for the supported languages and native paragraph expansion require a separate coverage pass.
 
 The live English Civilopedia showed the Caravan at 75 Production and 1 Movement and the Archaeologist at 200 Production and 4 Movement. Both had Game Info, Strategy, and Historical Info, and the screenshots showed the Caravan's ability icon. The exported units link to Animal Husbandry and Archaeology, respectively. The matching 256px portraits come from the Expansion2 FPK. Its companion DDS indexes the packed texture's 4×4 tiles. The artwork report records both DDS hashes and the reconstructed PNG hashes.
 
@@ -231,6 +233,10 @@ artifacts/civ5-venv/bin/python tools/civ5-artwork.py \
 
 The measured controls are `artifacts/snapshots/civ5-base-2026-11-06` and `artifacts/snapshots/civ5-gods-and-kings-2026-11-06`. Compare the candidate `inventory.json` files with `pnpm snapshot compare`.
 
+
+### V integration follow-up — 2026-11-13
+
+The [V integration audit](civ5-integration.md) supersedes the initial text/artwork coverage measurements above. It records composed native chapters, numbered histories, nested references, all three profile portrait exports, the archived French/German/Italian/Spanish supplements that close the five-language key-coverage gaps, and the commands for installing multiple artwork reports and validating every emitted article. V stays a preview and noindex until its acceptance checks pass. Historical Astro preview commands elsewhere in this document are evidence for retired previews; use the root Solid commands for current builds.
 
 ## Civilization VII Age pilot
 

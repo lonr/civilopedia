@@ -9,6 +9,11 @@ const root = resolve(paths.client);
 const library: Library = JSON.parse(readFileSync(`${paths.generated}/library.json`, 'utf8'));
 const routes: string[] = JSON.parse(readFileSync(`${paths.generated}/routes.json`, 'utf8'));
 assert.ok(library.games.length > 0);
+if (library.games.some(game => game.id === '5')) {
+  assert.ok(library.games.find(game => game.id === '5')!.profiles.every(profile => profile.status === 'pilot'));
+  assert.match(readFileSync(`${paths.client}/_headers`, 'utf8'), /\/civilization\/5\/\*\n  X-Robots-Tag: noindex/);
+}
+
 assert.ok(paths.target === 'all' || library.games.length === 1 && library.games[0].id === paths.target, 'Wrong build target');
 assert.deepEqual(JSON.parse(readFileSync(resolve(root, 'library.json'), 'utf8')), library);
 const expected = new Set(routes), files: string[] = [];
@@ -35,6 +40,7 @@ for (const path of routes) {
   assert.doesNotMatch(text.match(/<title[^>]*>([\s\S]*?)<\/title>/)?.[1] ?? '', /<!--/);
   assert.equal(text.match(/<html\b[^>]*lang="([^"]+)"/)?.[1], page.route?.locale ?? 'en-US');
   if (page.route?.id) { assert.equal(page.article?.path, page.route.section + '/' + page.route.id); assert.ok(page.article?.title); }
+  if (page.route?.game === '5') assert.match(text, /<meta\b[^>]*name="robots"[^>]*content="noindex"/, `V preview must remain noindex: ${path}`);
   if (page.article && page.route) for (const box of page.article.facts) for (const row of box.rows) {
     for (const target of [row.target, ...(row.links ?? []).map(link => link.target)].filter((path): path is string => !!path)) {
       const [section, id] = target.split('/'); assert.ok(expected.has(href({ ...page.route, section, id })), `Broken native fact link: ${path} -> ${target}`);

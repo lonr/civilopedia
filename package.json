@@ -23,6 +23,8 @@
     "verify:build": "node tools/verify-build.ts",
     "deploy:assets": "node tools/deploy-assets.ts",
     "deploy": "pnpm build && pnpm deploy:assets",
+    "audit:civ5": "python3 tools/audit-civ5.py",
+    "verify:civ5": "node tools/verify-civ5-pages.ts",
     "verify:targets": "node tools/verify-targets.ts"
   },
   "dependencies": {

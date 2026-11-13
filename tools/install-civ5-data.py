@@ -21,7 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('base', 'gods-and-kings', 'brave-new-world'):
         parser.add_argument('--' + name, type=Path, required=True)
-    parser.add_argument('--artwork', type=Path)
+    parser.add_argument('--artwork', type=Path, action='append', default=[])
     parser.add_argument('--replace', action='store_true')
     args = parser.parse_args()
     destination = ROOT / 'data/civ5'
@@ -34,9 +34,21 @@ def main():
             parser.error('Wrong candidate for ' + profile)
         for record in manifest['files']:
             check(source, record)
-    artwork = json.loads((args.artwork / 'artwork-report.json').read_text()) if args.artwork else {}
-    for row in artwork.values():
-        check(args.artwork, row['image'])
+    artwork = {}
+    coverage = {}
+    for directory in args.artwork:
+        rows = json.loads((directory / 'artwork-report.json').read_text())
+        for key, row in rows.items():
+            if key in artwork:
+                parser.error('Duplicate artwork request: ' + key)
+            check(directory, row['image'])
+            if row.get('sprite'):
+                check(directory, row['sprite']['image'])
+            artwork[key] = (directory, row)
+        audit = json.loads((directory / 'artwork-coverage.json').read_text())
+        candidate = getattr(args, audit['profile'].replace('-', '_'))
+        check(candidate, audit['candidate'])
+        coverage[audit['profile']] = audit
     with tempfile.TemporaryDirectory(dir=ROOT / 'data', prefix='.civ5-') as temp:
         stage = Path(temp) / 'bundle'
         stage.mkdir()
@@ -44,9 +56,18 @@ def main():
             shutil.copytree(getattr(args, profile.replace('-', '_')), stage / profile)
         if artwork:
             (stage / 'portraits').mkdir()
-            for row in artwork.values():
-                shutil.copyfile(args.artwork / row['image']['path'], stage / 'portraits' / row['image']['path'])
-            shutil.copyfile(args.artwork / 'artwork-report.json', stage / 'artwork-report.json')
+            for directory, row in artwork.values():
+                target = stage / 'portraits' / row['image']['path']
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(directory / row['image']['path'], target)
+                if row.get('sprite'):
+                    sprite = row['sprite']['image']['path']
+                    target = stage / 'portraits' / sprite
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    if not target.exists():
+                        shutil.copyfile(directory / sprite, target)
+            (stage / 'artwork-report.json').write_text(json.dumps({key: row for key, (_, row) in artwork.items()}, indent=2) + '\n')
+            (stage / 'artwork-coverage.json').write_text(json.dumps(coverage, indent=2) + '\n')
         if destination.exists():
             shutil.rmtree(destination)
         stage.rename(destination)
