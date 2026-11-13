@@ -1,18 +1,29 @@
 {
-  "extends": "astro/tsconfigs/strict",
-  "include": [
-    ".astro/types.d.ts",
-    "src/**/*",
-    "tests/**/*",
-    "tools/**/*"
-  ],
-  "exclude": [
-    "dist",
-    "worker-configuration.d.ts"
-  ],
   "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "preserve",
+    "jsxImportSource": "@solidjs/web",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
     "types": [
-      "node"
-    ]
-  }
+      "node",
+      "vite/client"
+    ],
+    "skipLibCheck": true
+  },
+  "include": [
+    "src",
+    "tools/prepare-runtime.ts",
+    "tools/prerender.ts",
+    "tools/verify-build.ts",
+    "tools/browser.ts",
+    "vite.config.ts",
+    "tools/build.ts",
+    "tools/deploy-assets.ts",
+    "tools/verify-targets.ts"
+  ]
 }

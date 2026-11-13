@@ -1,136 +1,77 @@
-# Cloudflare Workers Builds
+# Solid static release on Cloudflare Workers
 
-## Design and release goals
+The combined artifact is `dist/client/`; per-game production artifacts are `dist/civ5/client/`, `dist/civ6/client/` and `dist/civ7/client/`. Start Mode also builds `dist/server/server.js` for local prerendering; that server bundle is not deployed.
 
-A clean Git checkout is the source of a release. Cloudflare installs the pinned dependencies, generates compact locale dictionaries, checks the source, renders all localized HTML, validates the output, and deploys that exact output. Builds use the committed game snapshot, translations, catalogs, and selected WebP artwork. No installed game, Lua interpreter, image conversion, local extraction output, database binding, or SSR adapter is involved.
+## Build
 
-`data/runtime/` is a build/test input. It is never published. Unversioned HTML and search catalogs revalidate; fingerprinted JS, CSS, and artwork use immutable browser caching. Keep file counts within the selected plan's budget and record build duration separately from request serving costs.
+Pin Node/pnpm from the root manifests. Supply the approved normalized data bundles if all three games are enabled; the VI fallback builds without private bundles. Cloud CI must receive those normalized inputs through the release process and must not require the game installation.
 
-## Dashboard configuration
+Use `pnpm run ci:build` for install, data/unit tests, Python extraction checks, the complete static build verifier and type checking. Set `SITE_URL` to the canonical HTTPS origin and `SITE_NOINDEX=0` for the indexable release. Preview builds use `SITE_NOINDEX=1`. V's data-preview routes remain noindex.
 
-Connect this repository to **Workers Builds**, using the Worker named `civilopedia` in `wrangler.jsonc`. This workflow is for Workers Static Assets; it does not use Cloudflare Pages settings. Select the intended production branch, normally `main` after merging the reviewed `dev` changes. Use preview builds for development branches.
+The verifier checks every HTML route against the source inventory, locale and embedded article identity, every catalog/variant destination, static assets, pack manifests/checksums and file budgets. Reports are under `artifacts/solid/`. The default Paid limit is 100,000 files; a warning starts at 90,000. Each file must be at most 25 MiB. Offline JSON packs do not reduce the number of prerendered online HTML files.
 
-| Setting | Value |
-|---|---|
-| Root directory | Repository root |
-| Build command | `pnpm run ci:build` |
-| Deploy command | `pnpm run deploy:assets` |
-| Preview command | `pnpm run preview:assets` |
-| `SKIP_DEPENDENCY_INSTALL` | `1` (the CI entry point installs with the frozen lockfile) |
-| `SITE_URL` | Actual public HTTPS origin, with no path, query, or fragment |
-| `SITE_NOINDEX` | `0` for production; `1` for preview builds |
-| `ASSET_FILE_LIMIT` | Omit for Free (20,000); set `100000` after upgrading to Paid |
+## Local release checks
 
-The exact Node and pnpm versions come from `.node-version` and `package.json` respectively. Python 3 is required for decoder tests and is provided by the build image. Keep developer dependencies installed: Astro's checker and Wrangler are used during CI. Workers Builds manages deployment authentication; do not run interactive `wrangler login` in a build.
+Run `pnpm preview` on port 4420, followed by `pnpm test:browser`. The browser test uses a dedicated persistent Chrome profile under ignored artifacts and restarts with networking disabled. It covers cross-game search/navigation, ruleset/Age and locale variants, native facts and portraits, offline deep links and independent removal. Run the same checks for the exact candidate that will be uploaded.
 
-Configure production and preview build variables independently. If the dashboard configuration does not provide the required separation, use a separate preview Worker/build connection. Never set `SITE_NOINDEX=1` globally on the production build. Preview builds can keep the production `SITE_URL` for canonicals; their HTTP origin does not need to match it. The noindex flag generates both HTML robots metadata and a global `X-Robots-Tag: noindex` rule in the output `_headers`. It is an indexing instruction, not access control.
+Use `pnpm exec wrangler deploy --config wrangler.jsonc --dry-run` to verify upload configuration. For Workers-specific local response headers, use `pnpm exec wrangler dev --config wrangler.jsonc --port 8789` and inspect representative HTML, content JSON, media, script and unknown-page responses. The simple static preview server intentionally revalidates all assets while testing.
 
-The CI entry point requires `SITE_URL` before doing any work. Local `pnpm build` still supports an omitted origin: canonical/alternate links and sitemap files are then absent. `SITE_URL` and indexing settings must be build variables, since this static site has no runtime environment-variable reader.
+## Publish
 
-Workers Builds runs build and deployment as separate commands. Do not select `pnpm deploy` as its deploy command: that local convenience command rebuilds. Do not add a Wrangler custom `[build]` command to duplicate the dashboard build stage. Publish `dist/` only after the CI command succeeds.
+Record the selected account, current deployed version and the candidate's source and output checksums. Then deploy the verified output with `pnpm deploy:assets`. Check public direct URLs, unknown-page 404s, canonical metadata, hydration/navigation and service-worker installation. Roll back using `pnpm exec wrangler rollback <recorded-version> --config wrangler.jsonc` if the public candidate fails.
 
-## workers.dev Preview URLs
+No historical application compatibility is required. This does not remove the need for reproducible artifacts, release checks or a recorded rollback target. Public publishing remains a separate authorized release action.
 
-`wrangler.jsonc` explicitly enables `preview_urls` for workers.dev preview hosting and includes `previews: {}`. Preview setup must leave the existing production build and hosting settings unchanged. For the normal development workflow, set the preview build's `SITE_URL` to the existing production canonical origin (`https://civilopedia.app`) and `SITE_NOINDEX=1`. The dev preview is served at `https://dev-civilopedia.lonr.workers.dev`; the production canonical origin may intentionally differ from that serving hostname. If testing preview-specific absolute URLs, use the preview hostname as `SITE_URL` for that build instead. The empty block enables the `wrangler preview` workflow for this assets-only site. Assets and compatibility settings stay at the top level; there are no runtime variables or storage bindings to duplicate under `previews`.
+## Deployment boundaries
 
-Cloudflare provides the hostname and HTTPS certificate using the account's configured workers.dev subdomain. No custom DNS record or custom domain is needed. A branch Preview URL is `<preview-name>-civilopedia.<account-subdomain>.workers.dev`; each deployment also receives a unique URL. The production `workers_dev` route and Preview URL setting are separate, so production can use a custom domain while previews use workers.dev.
+The repository contains one application. Use one Worker only while its complete artifact fits the measured budget. Per-game build/deployment now reuses the same adapters and source. Multiple Workers do not require multiple source applications or a workspace. If scopes or asset origins change, test offline deep links and service-worker control on the resulting topology.
 
-In the dashboard, enable Builds for Preview branches and select `pnpm run preview:assets` as the Preview command. Configure build variables in the Builds section's Previews Base tab: `SKIP_DEPENDENCY_INSTALL=1`, `SITE_NOINDEX=1`, and `SITE_URL` equal to the production canonical origin. Do not put these build-time variables in runtime `previews.vars`. Keep production `SITE_NOINDEX=0` and use the same canonical origin.
+## Chosen deployment targets
 
-Cloudflare's workers.dev Preview responses already include a noindex header. The explicit build flag also emits HTML metadata and protects preview output when served through another host or local tooling. `preview_urls` also governs the older Version URL routing; our branch workflow uses `wrangler preview`, rather than `wrangler versions upload`.
+Prefer three independent-origin Paid Workers. Set `BUILD_GAME=5`, `6` or `7` for each CI build and every subsequent command. `BUILD_GAME=all` (the default) retains the combined build. A target includes all installed profiles/Ages, locales, article HTML, catalogs, chapter JSON and referenced artwork for that game. It never selects just one profile or reduces translations. Unselected adapters are not run; a selected game with no normalized inputs fails clearly.
 
-References: [Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/), [workers.dev Preview hosting](https://developers.cloudflare.com/workers/previews/custom-domains/#enable-workersdev-preview-urls).
-
-## Build stages
-
-`pnpm run ci:build` performs these steps in order and stops on the first failure:
-
-1. Validate the public origin, indexing setting, and asset budget.
-2. Install dependencies with `pnpm install --frozen-lockfile`.
-3. Generate runtime dictionaries from the committed snapshot and translations.
-4. Run Node tests, Astro type checking, and Python decoder tests.
-5. Run Astro once to produce `dist/`.
-6. Validate the rendered output and save `artifacts/build-report.json`.
-
-The report is a local/build-log artifact, not a deployed asset. Logs include each stage's duration, the total CI duration, HTML/sitemap counts, total bytes, and the remaining file budget. Cloudflare's build log also captures dependency bootstrap and deployment/upload time; measure the first clean cloud build before estimating monthly build usage.
-
-`pnpm run verify:build` can check existing output without rebuilding. Run it with the same `SITE_URL`, `SITE_NOINDEX`, and `ASSET_FILE_LIMIT` used to build that output. It checks every HTML route, canonical and language alternate, local HTML/CSS asset reference, generated JS/CSS names, search catalog inventory, sitemap XML inventory at current and legacy URLs, cache rules, and preview indexing. It rejects runtime dictionaries, translations, server bundles, source maps, environment files, symlinks, oversized files, and output over the file budget. The file budget conservatively counts every output file, including configuration files.
-
-## Test plan
-
-| Check | When | Acceptance criteria |
-|---|---|---|
-| Node, Astro, Python tests | Every Cloudflare build | All pass; runtime generation precedes localization tests |
-| Output verification | Every Cloudflare build | Complete snapshot route inventory, valid SEO/XML, all referenced local assets present, no build-only data, correct cache/indexing rules, within plan limits |
-| SEO-disabled build and HTTP smoke | Routing/build changes | No canonicals, alternates, or sitemap files; sitemap and runtime dictionary requests return 404 |
-| Production build and HTTP smoke | Routing/build changes and release verification | Correct canonical origin, all language alternates and both sitemap URL sets, catalogs/artwork load, removed assets return 404 |
-| Preview noindex build | Indexing/build changes | Noindex HTML metadata and Cloudflare response header; production build remains indexable |
-| Cloudflare HTTP smoke | First setup, release, host/header/routing changes | Actual MIME types, statuses, immutable JS/CSS/image caching, HTML/JSON revalidation, noindex behavior |
-| Clean checkout reproduction | Toolchain/dependency/build changes | No reliance on existing `dist/`, `.astro/`, `.wrangler/`, ignored assets, or preinstalled node_modules |
-
-For local builds without SEO:
+| Target | Generated inputs | Upload directory | Reports | Wrangler environment / Worker |
+| --- | --- | --- | --- | --- |
+| all | `generated/` | `dist/client/` | `artifacts/solid/` | default / `civilopedia` |
+| 5 | `generated/civ5/` | `dist/civ5/client/` | `artifacts/solid/civ5/` | `civ5` / `civilopedia-civ5` |
+| 6 | `generated/civ6/` | `dist/civ6/client/` | `artifacts/solid/civ6/` | `civ6` / `civilopedia-civ6` |
+| 7 | `generated/civ7/` | `dist/civ7/client/` | `artifacts/solid/civ7/` | `civ7` / `civilopedia-civ7` |
 
 ```sh
-pnpm build
-pnpm run verify:build
-pnpm astro preview --background --port 4322
-node tools/smoke-worker.ts http://localhost:4322
-pnpm astro preview stop
+BUILD_GAME=7 SITE_URL=https://civ7.civilopedia.app SITE_NOINDEX=0 pnpm ci:build
+BUILD_GAME=7 pnpm preview
+# Another terminal:
+BUILD_GAME=7 pnpm test:browser
+BUILD_GAME=7 pnpm deploy:assets --dry-run
+# Authorized public release only:
+BUILD_GAME=7 pnpm deploy:assets
 ```
 
-To reproduce Cloudflare's production build (replace the example origin):
+Example origins are not provisioned domains. Configure the selected account/domain before release. `deploy:assets` runs the full static verifier, selects the matching Wrangler environment and uploads without rebuilding. Retain the corresponding generated inventories alongside the client candidate for later verification. For direct Wrangler diagnostics use `--env civ7` (or `civ5`/`civ6`); omitting it targets the combined Worker. Each target needs its own recorded deployed version and rollback command with the matching environment.
 
-```sh
-SITE_URL=https://your-public-origin.example pnpm run ci:build
-pnpm exec wrangler deploy --config wrangler.jsonc --dry-run
-```
+The origins must each serve `/`, `/offline/`, `/sw.js`, `/library.json`, `/content/`, `/media/`, `/assets/`, the manifest and sitemaps. Existing article path shapes are unchanged. Canonical and language alternate URLs use that target's `SITE_URL`. The home page lists the included game. Service-worker scope, Cache Storage and installed-edition registry are isolated by origin; there are no cross-origin offline downloads or shared offline installations. Test previews on distinct ports/origins, or clear site data before switching the same port between scopes.
 
-To test a preview output, add `SITE_NOINDEX=1` to the build command and pass `--noindex` to the HTTP smoke command. Astro preview does not apply `_headers`; use `--check-headers` with local Wrangler, or test the actual Cloudflare preview URL. Public-origin smoke runs always check headers. For example:
+We evaluated keeping one combined Worker, independent game origins, and path-based routing to multiple Workers behind one hostname. The combined Worker has no useful growth margin. Independent origins provide large per-game margins with the existing root-scoped service worker and same-origin JSON packs. A same-host split needs ownership of root shell/assets/registry plus dispatch routing, version consistency and additional offline tests; it adds infrastructure without improving the per-game file budgets. Moving article HTML to runtime SSR or dropping variants would change the static/offline architecture and is unnecessary here. A workspace or separate repositories would duplicate deployment configuration without creating another application boundary.
 
-```sh
-node tools/smoke-worker.ts https://your-preview-host.example --site https://your-public-origin.example --noindex --worker-preview
-node tools/smoke-worker.ts https://your-public-origin.example --site https://your-public-origin.example
-```
+## Measured headroom — 2026-11-13
 
-On 2026-11-01, the branch Preview runtime returned the exact body `Not found` for missing paths despite the deployed assets configuration reporting `not_found_handling: "404-page"`. The custom `/404.html` asset canonicalized to `/404` and was served correctly at that URL. `--worker-preview` (which requires `--noindex`) permits only that exact generic fallback for expected HTTP 404 responses and verifies the custom asset separately. Status codes, removed-data checks, and all successful-page/header/SEO checks remain strict. Production smoke checks retain the custom 404-body requirement.
+Production settings (`SITE_NOINDEX=0`, combined origin `https://civilopedia.app`, scoped example origins `https://civ<game>.civilopedia.app`); all installed bundles, full prerender, complete verification:
 
-Cloudflare HTTP checks occur after a preview or production deployment; output verification is the pre-deployment gate. Keep the previous successful Worker version available for rollback. If a deployment fails smoke checks, investigate and roll back explicitly; the build scripts do not silently publish a replacement or trigger a rollback.
+| Target | Release digest | HTML files¹ | Total files | Free / 100,000 | Raw MB² | Offline editions | Prerender s | Peak RSS MiB³ | Build s⁴ |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| all | `3d41d46fb8b79879` | 97,296 | 99,662 | 338 | 3,777.5 | 87 | 48.0 | 2,756 | 88.2 |
+| 5 | `8a4e8f52204ecd3d` | 20,028 | 20,297 | 79,703 | 548.3 | 15 | 8.6 | 560 | 12.9 |
+| 6 | `60ec0d22ed1aa58c` | 52,227 | 53,182 | 46,818 | 2,065.4 | 36 | 26.4 | 1,778 | 46.8 |
+| 7 | `722c4a1ea376b41d` | 25,047 | 26,213 | 73,787 | 862.2 | 36 | 10.9 | 825 | 20.9 |
 
-## Publishing the three-preset release
+¹ Includes each deployment's 404 plus common home/offline pages. The split route union equals the combined 97,295 routes; repeated shells explain the extra files across deployments. All nine article inventories remain unchanged: V 1,080 / 1,315 / 1,562; VI 1,115 / 1,405 / 1,776; VII 590 / 702 / 753 per locale.
 
-Confirm that the target account has the Workers Paid Static Assets limit. The
-three-preset output exceeds the Free limit. The normalized inputs live in
-`data/profiles/`. A Git-based build must receive that directory before
-`prepare:data` runs. For the prepared local candidate, use the checked output
-in the release workspace. Run these checks from that workspace before approval
-to publish.
+² Decimal MB, uncompressed. Fewer embedded game choices reduce HTML bytes in scoped targets; no article content was removed. Artwork files are 2 / 234 / 614 for V / VI / VII (850 combined). Shared client JavaScript is unchanged at 84,145 bytes, 30,767 bytes gzip per target. Largest files are 0.43 / 5.37 / 2.73 MB (5.14 MB combined), below 25 MiB.
 
-```sh
-(cd dist && shasum -a 256 --check --status ../dist.sha256)
-pnpm exec wrangler deployments status --config wrangler.jsonc --json
-pnpm exec wrangler deploy --config wrangler.jsonc --dry-run
-```
+³ Peak RSS of the prerender process, not the entire pipeline. Four concurrent renders per process.
 
-Record the version currently serving production and resolve it with
-`wrangler versions view <previous-version-id> --config wrangler.jsonc`.
-After approval, deploy the already verified output with
-`pnpm run deploy:assets` and run the HTTP smoke check from the release workspace.
-That check reads the three installed profiles to verify the expected catalogs and
-sitemaps.
+⁴ Wall time for preparation, compilation, prerender and verification, recorded in `build-timing.json`; excludes dependency installation, browser tests and upload. Local warm-cache runs; V and VI overlapped, so these are observations rather than a controlled performance benchmark.
 
-```sh
-node tools/smoke-worker.ts https://civilopedia.app --site https://civilopedia.app
-```
+The [current Workers limits](https://developers.cloudflare.com/workers/platform/limits/) are 20,000 static files on Free and 100,000 on Paid, with a 25 MiB per-file ceiling. No measured target fits Free: even V exceeds it by 297 files. `ASSET_FILE_LIMIT=20000` correctly rejects V. Warnings start at 90% of the selected limit. Do not count directory traversal entries in Wrangler's “Read … files” log as upload assets; the verifier measures actual regular files conservatively, including `_headers`.
 
-If that check fails after deployment, restore the recorded version with
-`pnpm exec wrangler rollback <previous-version-id> --config wrangler.jsonc`.
-Confirm the restored version serves 100% of traffic and run the HTTP smoke check
-with the restored release's profile inputs. [Cloudflare rollback procedure](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
-
-## Limits and operational decisions
-
-Start with the Free asset budget. Upgrading does not change the SSG design: update `ASSET_FILE_LIMIT` only after changing the account plan. A new ruleset or language increases the route count and can require an upgrade before traffic does. Static asset serving and CI build allowances are separate.
-
-Workers Builds currently documents 3,000 Free build minutes per month, one concurrent build, and a 20-minute timeout. Free Static Assets supports 20,000 files; Paid supports 100,000; the per-file maximum is 25 MiB on both. Recheck the linked limits before changing the configured budgets. Avoid importing/re-encoding game assets in CI or building both SEO variants for every routine production push. Dependency caches may speed up CI, but correctness must not depend on cached generated output.
-
-References: [Workers Builds configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/), [build image/tool versions](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/), [build limits](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/), [Static Assets limits](https://developers.cloudflare.com/workers/platform/limits/#static-assets), [headers](https://developers.cloudflare.com/workers/static-assets/headers/).
+`pnpm verify:targets`, after building all four, writes `target-comparison.json` and checks route union, profile counts, edition inventory and exact asset checksums/sizes after normalizing version prefixes. Individual verifiers additionally check all route identities, native fact/variant links, edition completeness, SHA-256 integrity, output scope and file budgets. Browser reports and screenshots live in each target's report directory. Worker upload dry runs passed for all three scoped targets and the combined artifact; public publishing was not performed.

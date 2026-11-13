@@ -4,6 +4,8 @@ Updated 2026-11-07. This replaces the original execution tracker. The [cross-gam
 
 Publication is on hold while local Civilopedia refinement continues.
 
+**Frontend direction updated 2026-11-13:** the [Solid replacement plan](solid-production-migration.md) replaces the Astro implementation in place. No legacy URL or offline-download compatibility is required. All captured article variants and native data audits are retained. The records below describe the historical extraction and Astro validation baseline.
+
 ## Current progress
 
 | Area | Verified so far | Remaining |

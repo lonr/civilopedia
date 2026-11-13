@@ -225,7 +225,7 @@ for group in ['SCIENCE','TRADE','INDUSTRIAL','CULTURAL','RELIGIOUS','MILITARISTI
   seen.add(value);value=color_values[value]
  channels=[int(v) for v in value.split(',')]
  color_css+='--game-citystate-'+group.lower()+'-color:rgb('+','.join(str(v) for v in channels[:3])+');'
-Path('src/styles/game-art.css').write_text(':root{'+color_css+''.join(f'{variables[name]}:url("{url}");' for name,url in chrome.items())+'}\n')
+Path('data/native-ui-css-reference.txt').write_text(':root{'+color_css+''.join(f'{variables[name]}:url("{url}");' for name,url in chrome.items())+'}\n')
 Path('data/ui-art.json').write_text(json.dumps(manifest,separators=(',',':'))+'\n')
 Path('data/ui-art-report.json').write_text(json.dumps({'mappedEntries':len(entries),'totalEntries':len(content['entries']),'mappedIcons':len(icons),'publicAtlasCount':len(assets),'sources':assets,'alphaConversions':{'Controls_TabLedge2':{'source':str(ledge_source),'operation':'premultiplied-to-straight RGBA; alpha and dimensions preserved'},'CityPanel_ActionProduction':{'source':str(textures['citypanel_actionproduction'][0]),'operation':'premultiplied-to-straight RGBA; two 32px states preserved'},'Civilopedia_backgrounds':{'sources':[str(textures[n.lower()][0]) for n in ['Civilopedia_PageHeader','Civilopedia_PortraitSquare','Civilopedia_ChapterHeader']],'operation':'premultiplied-to-straight RGBA; alpha and dimensions preserved; no tint'},'Civilopedia_footer':{'sources':[str(textures[n.lower()][0]) for n in ['Controls_Compass','Controls_Div2']],'operation':'verified RGB=alpha white masks; straight RGB tinted 120,113,102; alpha preserved'}}},indent=2)+'\n')
 # This directory contains generated artwork; keep obsolete atlas versions out of deployments.

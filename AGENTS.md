@@ -1,22 +1,19 @@
 ## Development
 
-When starting the dev server, use background mode:
+This project uses Solid 2 + Start Mode in `@solidjs/vite-plugin`. Do not reintroduce Astro or compatibility layers for the retired frontend.
 
-```
-astro dev --background
-```
+Start the local server in the background with `pnpm dev`. Manage it with `pnpm dev:status`, `pnpm dev:logs`, and `pnpm dev:stop`. The dev server uses port 4420. `pnpm preview` serves the built static artifact.
 
-Manage the background server with `astro dev stop`, `astro dev status`, and `astro dev logs`.
+## Architecture
+
+One application serves Civilization V, VI and VII. Keep game extraction adapters separate, preserve profile/Age article variants, and share navigation, safe text rendering and offline storage. No pnpm workspace is needed while there is one application.
+
+`public/` holds checked-in extraction assets and test inputs. The default deployed directory is `dist/client/`, built using `generated/public/`. `BUILD_GAME=5|6|7` isolates a complete game into `generated/civ<game>/`, `dist/civ<game>/client/` and `artifacts/solid/civ<game>/`. Keep the same target for build, preview, verification and deployment; use independent origins for per-game Workers. Do not publish raw game files, source maps, SQLite databases or translation sources.
+
+## Verification
+
+Use `pnpm test`, `pnpm typecheck`, `pnpm build`, and `pnpm test:browser` against `pnpm preview`. Python extraction tests remain under `tests/assets` and `tests/snapshots`. Run the complete static build verifier before deployment. Browser tests require installed Chrome and validate offline restart behavior.
 
 ## Documentation
 
-Full documentation: https://docs.astro.build
-
-Consult these guides before working on related tasks:
-
-- [Adding pages, dynamic routes, or middleware](https://docs.astro.build/en/guides/routing/)
-- [Working with Astro components](https://docs.astro.build/en/basics/astro-components/)
-- [Using React, Vue, Svelte, or other framework components](https://docs.astro.build/en/guides/framework-components/)
-- [Adding or managing content](https://docs.astro.build/en/guides/content-collections/)
-- [Adding styles or using Tailwind](https://docs.astro.build/en/guides/styling/)
-- [Supporting multiple languages](https://docs.astro.build/en/guides/internationalization/)
+Solid 2 differs from Solid 1: use the installed runtime's `CHEATSHEET.md` and the `@solidjs/vite-plugin` README for matching APIs. Start Mode is not `@solidjs/start`. Pin compatible runtime/compiler versions and consult official documentation before changing them.

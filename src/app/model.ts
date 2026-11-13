@@ -1,0 +1,46 @@
+export type Game = '5' | '6' | '7';
+export type Route = { game: Game; profile: string; locale: string; section: string; id: string };
+export type Image = { src: string; cell?: number; x?: number; y?: number; width?: number; height?: number };
+export type Fact = { kind: 'text' | 'header' | 'separator' | 'icons'; text: string; value?: string; target?: string; images?: Image[]; links?: { text: string; detail?: string; target?: string; image?: Image }[] };
+export type Article = {
+  path: string; identity: string; title: string; section: string;
+  chapters: { title: string; subtitle?: string; paragraphs: string[] }[];
+  facts: { title: string; rows: Fact[] }[]; quotes: { text: string; author?: string }[];
+  portrait?: Image; icons: Record<string, Image>; notices: string[];
+};
+export type Item = { path: string; identity: string; name: string; group: string; variants: Record<string, string> };
+export type Catalog = {
+  game: Game; profile: string; locale: string; full: boolean;
+  sections: { id: string; name: string; count: number; items: Item[] }[];
+};
+export type Profile = { id: string; name: string; articles: number; locales: { id: string; name: string }[]; status: 'verified' | 'pilot' };
+export type Library = { version: string; site: string | null; noindex: boolean; games: { id: Game; name: string; profiles: Profile[] }[] };
+export type Page = { route: Route | null; library: Library; catalog: Catalog | null; article: Article | null; status: number; offline?: boolean };
+export type Asset = { url: string; bytes: number; sha256: string };
+export type Pack = { id: string; title: string; version: string; assets: Asset[]; bytes: number };
+export const slug = (value: string) => value.toLowerCase().replaceAll('_', '-');
+export function href(route: Route) {
+  return '/civilization/' + [route.game, route.profile, route.locale, route.section, route.id].filter(Boolean).map(encodeURIComponent).join('/') + '/';
+}
+export function parseRoute(path: string): Route | null {
+  const segments = path.split('/').filter(Boolean);
+  if (segments.length < 4 || segments.length > 6 || segments[0] !== 'civilization' || !['5', '6', '7'].includes(segments[1])) return null;
+  if (segments.slice(2).some(value => !/^[a-zA-Z0-9-]+$/.test(value))) return null;
+  return { game: segments[1] as Game, profile: segments[2], locale: segments[3], section: segments[4] ?? '', id: segments[5] ?? '' };
+}
+export function profileFor(library: Library, route: Route) {
+  return library.games.find(game => game.id === route.game)?.profiles.find(profile => profile.id === route.profile && profile.locales.some(locale => locale.id === route.locale));
+}
+export const contentBase = (library: Library, route: Route) => `/content/${library.version}/${route.game}/${route.profile}/${route.locale}`;
+export const articlePath = (route: Route) => [route.section, route.id].filter(Boolean).join('/');
+export const packId = (route: Route) => [route.game, route.profile, route.locale].join('/');
+export function variantPath(articles: Map<string, Article>, item: Pick<Item, 'path' | 'identity'>): string | undefined {
+  const exact = articles.get(item.path);
+  if (exact?.identity === item.identity) return exact.path;
+  const matches = [...articles.values()].filter(article => article.identity === item.identity);
+  return matches.length === 1 ? matches[0].path : undefined;
+}
+export function initialPage(): Page { return JSON.parse(document.getElementById('page-data')!.textContent!); }
+export function plain(text: string) {
+  return text.replace(/\[(?:NEWLINE|n|br)\]/gi, ' ').replace(/\[(?:ICON_[^\]]+|icon:[^\]]+|\/?(?:b|i|u|color|link|tip)(?::[^\]]*)?|COLOR[^\]]*|ENDCOLOR)\]/gi, '').replace(/\s+/g, ' ').trim();
+}

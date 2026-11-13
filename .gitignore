@@ -41,3 +41,6 @@ __pycache__/
 
 # Installed Civilization VII preview bundle
 /data/civ7-preview/
+
+/data/civ5/
+/generated/

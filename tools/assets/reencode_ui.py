@@ -54,8 +54,10 @@ with ThreadPoolExecutor(max_workers=3) as pool:
 # Finish all conversions before changing references or removing old files.
 for _, name, encoded, _ in results:
     (output / name).write_bytes(encoded)
-for filename in ['data/ui-art.json', 'src/styles/game-art.css']:
+for filename in ['data/ui-art.json', 'data/native-ui-css-reference.txt']:
     path = Path(filename)
+    if filename.endswith('.txt') and not path.exists():
+        continue
     text = path.read_text()
     for old_name, name, _, _ in results:
         text = text.replace(old_name, name)
