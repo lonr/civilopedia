@@ -5,7 +5,7 @@ export interface Statistic { label: string; value: string | number; icon?: strin
 export interface RelatedGroup { label: string; keys: string[]; }
 export interface SidebarSection { title:string; keys?:string[]; paragraphs?:string[]; stats?:Statistic[]; icons?:Array<{icon:string;label:string;color?:string}>; }
 export interface NativeFactIcon {icon:string;tooltip?:string;target?:string;tint?:unknown;}
-export interface NativeFact {kind:'separator'|'header'|'label'|'small'|'icon'|'number'|'icons';text?:string;value?:string|number;icon?:NativeFactIcon;icons?:NativeFactIcon[];}
+export interface NativeFact {kind:'separator'|'header'|'label'|'small'|'icon'|'number'|'icons';text?:string;value?:string|number;icon?:NativeFactIcon;icons?:NativeFactIcon[];target?:string;}
 export interface NativeFactBox {title:string;items:NativeFact[];}
 export interface SidebarBox { title:string; sections:SidebarSection[]; items?:NativeFact[]; }
 export interface GameEntry {

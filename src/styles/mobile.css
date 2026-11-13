@@ -2,7 +2,7 @@
 /* Reflow the native window instead of shrinking its text and controls.
    Keep this after the native artwork rules so each compact layout has one owner. */
 @media (max-width: 1023px) {
-  /* Keep the reading width stable while history loads or changes page height. */
+  /* Keep the reading width stable across compact layouts. */
   html:has(.site-shell) { overflow-x: clip; scrollbar-gutter: stable; }
   body:has(.site-shell) { overflow: visible; }
   .site-shell {
@@ -58,9 +58,7 @@
   .chapter-tab { flex: 0 0 76px; width: 76px; height: 80px; padding-bottom: 29px; background-image: none; }
   .chapter-tab::before { content: ''; position: absolute; top: 0; left: calc(50% - 25.5px); width: 51px; height: 51px; background: var(--game-launchbar-hook-button) 0 0 no-repeat; z-index: -1; }
   .chapter-tab:hover::before, .chapter-tab:focus-visible::before { background-position: 0 -51px; }
-  .chapter-tab.selected::before, .chapter-tab:active::before { background-position: 0 -102px; }
-  /* Match the selection artwork's native offset from the 51px button face. */
-  .chapter-tab.selected::after { left: calc(50% - 33.5px); top: -12px; }
+  .chapter-tab:active::before { background-position: 0 -102px; }
   .site-shell .chapter-tooltip {
     display: block !important;
     top: 54px;
@@ -81,58 +79,13 @@
   .mobile-search-toggle:hover, .mobile-search-toggle[aria-expanded=true], .mobile-search-close:hover { background: #ffffff12; }
   .pedia-search { display: none; position: absolute; top: 8px; left: 8px; right: 8px; width: auto; height: 44px; margin: 0; border: 1px solid #b59b63; border-radius: 4px; background: #36251e; z-index: 32; }
   .workspace-toolbar.search-open .pedia-search { display: flex; }
-  .workspace-toolbar.search-open > .mobile-search-toggle, .workspace-toolbar.search-open > .reading-tabs { visibility: hidden; }
+  .workspace-toolbar.search-open > .mobile-search-toggle { visibility: hidden; }
   .pedia-search::before { content: none; }
   .pedia-search input { position: static; flex: 1; min-width: 0; width: 100%; height: 42px; padding: 10px 12px; font-size: 16px; line-height: normal; }
   .mobile-search-close { height: 42px; border: 0; font-size: 26px; }
   .search-results { top: 48px; left: -1px; width: calc(100% + 2px); max-height: min(420px, 50dvh); overscroll-behavior: contain; }
   .search-result, .search-retry { min-height: 44px; }
   .result-copy { overflow-wrap: anywhere; }
-  .reading-tabs { flex: 1; height: 44px; padding: 0; align-items: center; gap: 0; }
-  .history-button { display: none; }
-  .access-history { height: 44px; padding-top: 0; gap: 3px; scrollbar-width: none; }
-  .access-history::-webkit-scrollbar { display: none; }
-  /* Records size to their text, but reserve both the contents-arrow column and
-     the width of the bold current label. A hidden bold copy shares the label's
-     grid cell, so emphasizing a record never changes the strip layout. */
-  .history-visit { flex: 0 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); max-width: 150px; height: 44px; line-height: 44px; padding: 0 30px 0 10px; font-size: 12px; border-radius: 4px; }
-  .history-label { grid-area: 1 / 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .history-visit::before { grid-area: 1 / 1; position: static; margin-right: 0; content: attr(data-label); font-weight: 700; height: 0; overflow: hidden; visibility: hidden; white-space: nowrap; }
-  .history-visit[aria-current=page] { background: #ffffff12; box-shadow: inset 0 -2px #b59b63; }
-  .history-visit[aria-controls]::after { content: ''; position: absolute; right: 11px; top: 17px; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
-  .history-visit[aria-expanded=true]::after { top: 21px; transform: rotate(225deg); }
-  /* The server renders the rail inside the article grid. Keep it out of the
-     mobile flow before workspace setup moves it into the toolbar; otherwise
-     its summary briefly adds a row above the page on every navigation. */
-  .entry-rail { display: none; }
-  /* The current visit's contents list fills the screen. Workspace setup pins
-     --entry-rail-top to the toolbar's lower edge so the visit history that
-     opened the sheet stays readable and tappable while the list scrolls. The
-     rail summary is redundant here: the chapter ledge already names the list,
-     and the current visit closes the sheet. */
-  .workspace-toolbar > .entry-rail {
-    display: flex;
-    flex-direction: column;
-    position: fixed;
-    top: var(--entry-rail-top, 0px);
-    right: 0;
-    bottom: 0;
-    left: 0;
-    height: auto;
-    z-index: 31;
-    overflow: hidden;
-    border: 0;
-    border-top: 1px solid #a58c56;
-    box-shadow: 0 -8px 22px #0007;
-  }
-  .workspace-toolbar > .entry-rail:not(:has(.rail-disclosure[open])) { display: none; }
-  .workspace-toolbar > .entry-rail .rail-disclosure { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .workspace-toolbar > .entry-rail .rail-title { display: none; }
-  .workspace-toolbar > .entry-rail .entry-rail-body {
-    max-height: none;
-    overflow: visible;
-    padding: 6px max(10px, env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
-  }
   .page-grid {
     flex: 1 0 auto;
     overflow: visible;
@@ -143,11 +96,9 @@
   .article-grid, .front-grid { display: block; }
   .entry-rail { height: auto; overflow: visible; direction: ltr; border-right: 0; border-bottom: 1px solid #7c6742; scrollbar-gutter: auto; }
   .rail-title { display: flex; min-height: 48px; padding: 10px 12px; font-size: 14px; gap: 10px; }
-  .rail-disclosure>.rail-title>span { margin-left: auto; }
-  .rail-disclosure>.rail-title::after { content: '⌄'; margin-left: 0; font-size: 20px; transition: transform .15s; }
-  .rail-disclosure[open]>.rail-title::after { transform: rotate(180deg); }
-  .entry-rail-body { max-height: min(360px, 50dvh); overflow-y: auto; overscroll-behavior: contain; padding: 4px 10px 12px; }
-  .entry-group>summary, .entry-row { min-height: 44px; padding-block: 10px; font-size: 14px; line-height: 1.5; }
+  .rail-title>span { margin-left: auto; }
+  .entry-rail-body { overflow: visible; padding: 4px 10px 12px; }
+  .entry-group>h3, .entry-row { min-height: 44px; padding-block: 10px; font-size: 14px; line-height: 1.5; }
   .front-rail { display: none; }
   .article-scroll, .category-page, .overview-page { height: auto; overflow: visible; overscroll-behavior: auto; scrollbar-gutter: auto; padding: 0 clamp(4px, 1.5vw, 16px); }
   .page-breadcrumb { padding: 8px 12px; gap: 0 6px; }
@@ -268,9 +219,7 @@
   }
   :root[data-chapter-labels=true] .chapter-tab:hover::before,
   :root[data-chapter-labels=true] .chapter-tab:focus-visible::before { background-position: 0 -51px; }
-  :root[data-chapter-labels=true] .chapter-tab.selected::before,
   :root[data-chapter-labels=true] .chapter-tab:active::before { background-position: 0 -102px; }
-  :root[data-chapter-labels=true] .chapter-tab.selected::after { left: calc(50% - 33.5px); }
   :root[data-chapter-labels=true] .chapter-tab > .game-icon { margin: 9px 0 10px; }
   :root[data-chapter-labels=true] .site-shell .chapter-tooltip {
     display: block;

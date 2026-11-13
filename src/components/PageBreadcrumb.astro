@@ -1,13 +1,13 @@
 ---
-import {getContent,entryName,type LocalizedLocale} from '../lib/content';
+import {getContent,profileUrl,entryName,type LocalizedLocale} from '../lib/content';
 import type {GameEntry} from '../lib/content-types';
 import {ui} from '../lib/ui-text';
 interface Props {locale:LocalizedLocale;section?:string;current?:GameEntry;}
 const {locale,section,current}=Astro.props;
-const category=getContent().sections.find(s=>s.id===section);
+const category=getContent(locale.ruleset).sections.find(s=>s.id===section);
 ---
 <nav class="page-breadcrumb" aria-label={ui(locale.id,'breadcrumbs')} data-page-breadcrumb>
- <a class="overview-crumb" href={`/${locale.slug}/standard/`}>{ui(locale.id,'overview')}</a>
- {category&&<><span class="overview-crumb" aria-hidden="true">›</span>{current?<a href={`/${locale.slug}/standard/${section}/`}>{locale.t(category.name)}</a>:<span aria-current="page">{locale.t(category.name)}</span>}</>}
+ <a class="overview-crumb" href={profileUrl(locale,locale.ruleset)}>{ui(locale.id,'overview')}</a>
+ {category&&<><span class="overview-crumb" aria-hidden="true">›</span>{current?<a href={profileUrl(locale,locale.ruleset,section)}>{locale.t(category.name)}</a>:<span aria-current="page">{locale.t(category.name)}</span>}</>}
  {current&&<><span aria-hidden="true">›</span><span aria-current="page">{entryName(locale,current)}</span></>}
 </nav>

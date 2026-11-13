@@ -1,22 +1,37 @@
 import {applyNativeLayout} from './native-layout.ts';
-import {captureNativeFacts} from './capture-native-facts.ts';
+import {captureNativeFacts,type NativePortrait} from './capture-native-facts.ts';
 import {auditResearchFacts} from './audit-research-facts.ts';
+import {addPromotionLinks} from './promotion-links.ts';
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import {spawnSync} from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeLocalizer, plainCivText, readableKey } from "../src/lib/civ-format.ts";
 import type { Chapter, ContentData, GameEntry, GameLocale, RelatedGroup, Statistic, TranslationData, TranslationRow } from "../src/lib/content-types.ts";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 function option(name: string): string | undefined { const i = process.argv.indexOf(name); return i < 0 ? undefined : process.argv[i + 1]; }
+const output = option('--output');
+const root = output ? path.resolve(output) : projectRoot;
 const cache = option("--cache") ?? process.env.CIV6_CACHE;
 const assets = option("--assets") ?? process.env.CIV6_ASSETS;
 const ruleset = option("--ruleset") ?? "standard";
 if (!cache || !assets) throw new Error("Provide --cache and --assets, or CIV6_CACHE and CIV6_ASSETS.");
-if (ruleset !== "standard") throw new Error("Only the verified Standard importer is implemented. Expansion snapshots need explicit integration and validation.");
+const sourceRulesets:Record<string,string>={standard:'RULESET_STANDARD','rise-and-fall':'RULESET_EXPANSION_1','gathering-storm':'RULESET_EXPANSION_2'};
+if(!sourceRulesets[ruleset])throw new Error('Unsupported ruleset: '+ruleset);
+if(output&&existsSync(root))throw new Error('Output directory already exists; choose a new candidate directory.');
+const snapshot=option('--snapshot');
+let provenance:unknown;
+if (ruleset !== 'standard' || snapshot) {
+ if (!output || !snapshot || !process.argv.includes('--experimental')) throw new Error('A snapshot-backed import requires --experimental, --snapshot and a new --output directory.');
+ const verified=spawnSync('python3',[path.join(projectRoot,'tools/snapshots.py'),'verify',snapshot],{encoding:'utf8'});
+ if(verified.status!==0)throw new Error('Snapshot verification failed: '+verified.stderr);
+ const manifest=JSON.parse(readFileSync(path.join(snapshot,'manifest.json'),'utf8'));
+ if(manifest.game!=='civ6'||manifest.profile?.ruleset!==ruleset||path.resolve(cache)!==path.resolve(snapshot,'cache'))throw new Error('Requested ruleset/cache does not match captured provenance.');
+ provenance=manifest;
+}
 type Row = Record<string, string | number | null>;
 const dbFile = path.join(cache, "DebugGameplay.sqlite");
 const locFile = path.join(cache, "DebugLocalization.sqlite");
@@ -25,7 +40,7 @@ const db = new DatabaseSync(dbFile, { readOnly: true, enableDoubleQuotedStringLi
 const loc = new DatabaseSync(locFile, { readOnly: true });
 const config = new DatabaseSync(path.join(cache, "DebugConfiguration.sqlite"), { readOnly: true });
 const configured = config.prepare("SELECT RulesetType FROM Rulesets").all() as Row[];
-if (configured.length !== 1 || configured[0]?.RulesetType !== "RULESET_STANDARD") throw new Error("Cache configuration is not an unambiguous Standard ruleset. Preserve/verify the correct snapshot first.");
+if (ruleset==='standard'&&(configured.length !== 1 || configured[0]?.RulesetType !== "RULESET_STANDARD")) throw new Error("Cache configuration is not an unambiguous Standard ruleset. Preserve/verify the correct snapshot first.");
 config.close();
 db.exec("BEGIN"); loc.exec("BEGIN");
 if (db.prepare("PRAGMA quick_check").get()?.quick_check !== "ok" || loc.prepare("PRAGMA quick_check").get()?.quick_check !== "ok") throw new Error("SQLite integrity check failed");
@@ -46,11 +61,21 @@ locales.sort((a, b) => (a.id === "en_US" ? -1 : b.id === "en_US" ? 1 : a.slug.lo
 mkdirSync(path.join(root, "data/translations"), { recursive: true });
 mkdirSync(path.join(root, "public/data/catalogs"), { recursive: true });
 mkdirSync(path.join(root, "data"), { recursive: true });
+if(output)writeFileSync(path.join(root,'candidate-status.json'),JSON.stringify({status:'incomplete',ruleset,publishable:false},null,2)+'\n');
 const translations = new Map<string, Record<string, TranslationRow>>();
+let localizationPatch: Record<string, Record<string, TranslationRow | null>> = {};
+if (ruleset !== 'standard' && snapshot) {
+  const replay = spawnSync('python3', [
+    path.join(projectRoot, 'tools/replay_localization.py'), assets, path.join(snapshot, 'Modding.log'),
+    locFile, path.join(root, 'data'),
+  ], { encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 });
+  if (replay.status !== 0) throw new Error('Localization replay failed: ' + (replay.error ?? replay.stderr));
+  localizationPatch = JSON.parse(replay.stdout);
+}
 // Caesar is present in this gameplay snapshot but its loose DLC text is absent
 // from DebugLocalization. Fill missing keys only; never override the cache.
 let supplemental:Record<string,Record<string,TranslationRow>>={};
-if(one('Leaders','LeaderType','LEADER_JULIUS_CAESAR')){
+if(ruleset==='standard' && one('Leaders','LeaderType','LEADER_JULIUS_CAESAR')){
   const result=spawnSync('python3',['tools/assets/read_localization.py',path.join(assets,'DLC/JuliusCaesar/Text')],{encoding:'utf8'});
   if(result.status!==0)throw new Error(result.stderr);
   supplemental=JSON.parse(result.stdout);
@@ -59,6 +84,10 @@ for (const locale of locales) {
   const entries: Record<string, TranslationRow> = {};
   for (const r of loc.prepare("SELECT Tag,Text,Gender,Plurality FROM LocalizedText WHERE Language=? ORDER BY Tag").all(locale.id) as Row[]) entries[str(r.Tag)] = { Text: r.Text === null ? null : str(r.Text), Gender: r.Gender === null ? null : str(r.Gender), Plurality: r.Plurality === null ? null : str(r.Plurality) };
   for(const [key,value] of Object.entries(supplemental[locale.id]??{}))if(!entries[key]?.Text)entries[key]=value;
+  for (const [key, value] of Object.entries(localizationPatch[locale.id] ?? {})) {
+    if (value === null) delete entries[key];
+    else entries[key] = value;
+  }
   translations.set(locale.id, entries);
   writeFileSync(path.join(root, "data/translations", `${locale.id}.json`), JSON.stringify({ locale, entries } satisfies TranslationData));
 }
@@ -89,6 +118,12 @@ function chapterKey(p: Row, chapter: string, suffix: string): string | undefined
   return keys.find(has);
 }
 const entitySpecs: Record<string, [string, string]> = { Civilization: ["Civilizations", "CivilizationType"], CityState: ["Civilizations", "CivilizationType"], Leader: ["Leaders", "LeaderType"], Unit: ["Units", "UnitType"], UnitPromotion: ["UnitPromotions", "UnitPromotionType"], Building: ["Buildings", "BuildingType"], District: ["Districts", "DistrictType"], Technology: ["Technologies", "TechnologyType"], Civic: ["Civics", "CivicType"], Policy: ["Policies", "PolicyType"], Government: ["Governments", "GovernmentType"], Belief: ["Beliefs", "BeliefType"], Religion: ["Religions", "ReligionType"], Feature: ["Features", "FeatureType"], Terrain: ["Terrains", "TerrainType"], Resource: ["Resources", "ResourceType"], Improvement: ["Improvements", "ImprovementType"], Route: ["Routes", "RouteType"], Project: ["Projects", "ProjectType"], GreatPerson: ["GreatPersonIndividuals", "GreatPersonIndividualType"] };
+// These native expansion layouts share the database description and chapter helper.
+const expansionDescriptions: Record<string, [string, string]> = {
+  Governor: ["Governors", "GovernorType"],
+  GovernorPromotion: ["GovernorPromotions", "GovernorPromotionType"],
+  HistoricMoment: ["Moments", "MomentType"],
+};
 const pagesById = new Map<string, string>();
 for (const d of descriptors) if (d.PageId !== "INTRO") pagesById.set(str(d.PageId), `${d.SectionId}/${d.PageId}`);
 const entries: GameEntry[] = [];
@@ -112,6 +147,14 @@ for (const p of descriptors) {
     if (existing) existing.keys = [...new Set([...existing.keys, ...keys])]; else related.push({ label, keys });
   }
   const statLabels: Record<string, string> = { Cost: "productionCost", Maintenance: "maintenance", BaseMoves: "movement", Combat: "meleeStrength", RangedCombat: "rangedStrength", Bombard: "bombardStrength", Range: "range", AntiAirCombat: "antiAir", ReligiousStrength: "religiousStrength", Housing: "housing", Entertainment: "amenities", BaseSightRange: "sight", Charges: "charges", MovementCost: "movementCost", DefenseModifier: "defense", Appeal: "appeal", ActionCharges: "charges", Tier: "tier" };
+  const expansionDescription = expansionDescriptions[template];
+  if (expansionDescription) {
+    const [table, field] = expansionDescription;
+    const description = one(table, field, id)?.Description;
+    if (!description) throw new Error(`Missing native description for ${section}/${id}`);
+    // Preserve the expected key so the coverage audit can report missing text.
+    chapters.push({ title: "LOC_UI_PEDIA_DESCRIPTION", paragraphs: [str(description)] });
+  }
   if (entity) {
     if (template !== "Civilization") addChapter("description", str(entity.Description));
     for (const [field, label] of Object.entries(statLabels)) {
@@ -154,10 +197,6 @@ for (const p of descriptors) {
     for (const [table, primary] of Object.values(entitySpecs)) addRelation("unlocks", ...matching(table, prereq, id).map((r) => r[primary]));
     for (const boost of matching("Boosts", column, id)) addChapter(template === "Technology" ? "eureka" : "inspiration", str(boost.TriggerDescription));
     for (const quote of matching(`${type}Quotes`, column, id)) addChapter("quotation", str(quote.Quote));
-  }
-  if (template === "UnitPromotion") {
-    addRelation("requires", ...matching("UnitPromotionPrereqs", "UnitPromotion", id).map((r) => r.PrereqUnitPromotion));
-    addRelation("leadsTo", ...matching("UnitPromotionPrereqs", "PrereqUnitPromotion", id).map((r) => r.UnitPromotion));
   }
   if (template === "Civilization" || template === "Leader" || template === "CityState") {
     const type = template === "Leader" ? "Leader" : "Civilization";
@@ -247,27 +286,67 @@ for (const p of descriptors) {
   entries.push(entry);
 }
 if (new Set(entries.map((e) => e.key)).size !== entries.length) throw new Error("Duplicate section/page identity in snapshot");
-const nativeExpressions = captureNativeFacts(db, assets, entries, english);
+const nativeSources:Record<string,{path:string;sha256:string}>={};
+const nativePortraits: Record<string, NativePortrait> = {};
+const nativeExpressions = captureNativeFacts(db, assets, entries, english, ruleset, nativeSources,
+  ruleset === 'standard' ? undefined : nativePortraits);
+addPromotionLinks(db,entries,nativeExpressions);
+if (ruleset !== 'standard') {
+  writeFileSync(path.join(root, 'data/native-portraits.json'), JSON.stringify(nativePortraits));
+}
 const researchAudit=auditResearchFacts(db,entries);
 if(researchAudit.mismatches.length)throw new Error('Research facts do not match database relationships: '+JSON.stringify(researchAudit.mismatches));
 writeFileSync(path.join(root,'data/research-facts-audit.json'),JSON.stringify(researchAudit,null,2)+'\n');
 writeFileSync(path.join(root, 'data/native-fact-expressions.json'), JSON.stringify(nativeExpressions));
 const hash = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
-const translationRows = Number(loc.prepare("SELECT count(*) AS n FROM LocalizedText").get()?.n);
-const content: ContentData = { schemaVersion: 1, ruleset, locales, sections, groups, groupOrder, entries, snapshot: { importedAt: new Date().toISOString(), gameplayHash: hash(dbFile), localizationHash: hash(locFile), pageCount: entries.length, translationRows, sourceRuleset: "RULESET_STANDARD" } };
+const translationRows = ruleset === 'standard'
+  ? Number(loc.prepare("SELECT count(*) AS n FROM LocalizedText").get()?.n)
+  : [...translations.values()].reduce((count, locale) => count + Object.keys(locale).length, 0);
+const content: ContentData = { schemaVersion: 1, ruleset, locales, sections, groups, groupOrder, entries, snapshot: { importedAt: new Date().toISOString(), gameplayHash: hash(dbFile), localizationHash: hash(locFile), pageCount: entries.length, translationRows, sourceRuleset: sourceRulesets[ruleset]! } };
+if(provenance)writeFileSync(path.join(root,'data/capture-provenance.json'),JSON.stringify({status:'experimental-not-publishable',capture:provenance,nativeSources,limitations:['Native source overlay is ruleset-based; mode and third-party UI overrides are not supported.','Expansion prose, facts and artwork require in-game validation.']},null,2)+'\n');
 writeFileSync(path.join(root, "data/content.json"), JSON.stringify(content));
 const coverage: Record<string, { missingNames: string[]; emptyTranslations: number }> = {};
+const referencedKeys = new Set<string>();
+function collectTextKeys(value: unknown): void {
+  if (typeof value === 'string') {
+    const expression = nativeExpressions[value];
+    if (expression) collectTextKeys(expression.expressions);
+    else if (/^LOC_[A-Z0-9_]+$/iu.test(value)) referencedKeys.add(value);
+    for (const match of value.matchAll(/\{(LOC_\w+)(?=[:}]|\s*<<)/gu)) referencedKeys.add(match[1]!);
+  } else if (value && typeof value === 'object') {
+    Object.values(value).forEach(collectTextKeys);
+  }
+}
+if (output) {
+  collectTextKeys([sections, groups]);
+  for (const entry of entries) {
+    collectTextKeys([entry.name, entry.chapters, entry.quotes, entry.stats, entry.nativeSidebar, entry.textArguments]);
+  }
+  referencedKeys.add('LOC_UI_PEDIA_TITLE');
+}
+const requiredKeys = [...referencedKeys].sort();
+const missingReferencedKeys: Record<string, string[]> = {};
 for (const locale of locales) {
   const trans = translations.get(locale.id)!;
+  if (requiredKeys.length) missingReferencedKeys[locale.id] = requiredKeys.filter(key => !trans[key]?.Text?.trim());
   const t = makeLocalizer(trans, english);
   const collator = new Intl.Collator(locale.slug);
   const catalog = entries.map((e) => ({ ruleset, locale: locale.id, sectionId: e.section, pageId: e.id, name: plainCivText(t(e.name)).startsWith("LOC_") ? readableKey(e.id.replace(/^(LEADER|UNIT|BUILDING)_/u, "")) : plainCivText(t(e.name)), group: e.group, sort: e.sort })).sort((a, b) => a.sort - b.sort || collator.compare(a.name, b.name));
   coverage[locale.id] = { missingNames: entries.filter((e) => e.name.startsWith("LOC_") && !trans[e.name]?.Text).map((e) => e.key), emptyTranslations: Object.values(trans).filter((r) => !r.Text).length };
   writeFileSync(path.join(root, "public/data/catalogs", `${ruleset}-${locale.id}.json`), JSON.stringify(catalog));
 }
-writeFileSync(path.join(root, "data/import-report.json"), JSON.stringify({ snapshot: content.snapshot, locales: coverage, entriesWithoutContent: missingContent, limitations: ["Only the current Standard snapshot is available.", "The formatter currently selects the first grammatical form. Full language-specific Civ grammar is not emulated.", "Facts use static base values; player modifiers, hidden/randomized technology trees and expansion rules are not emulated."] }, null, 2));
+if (requiredKeys.length) {
+  writeFileSync(path.join(root, 'data/localization-coverage.json'), JSON.stringify({
+    referencedKeyCount: requiredKeys.length,
+    referencedKeys: requiredKeys,
+    missingReferencedKeys,
+    limitations: ['Counts direct keys, embedded keys in exported fields and native expression arguments. It cannot detect prose omitted before export or evaluate grammar and in-game parity.'],
+  }, null, 2) + '\n');
+}
+writeFileSync(path.join(root, "data/import-report.json"), JSON.stringify({ snapshot: content.snapshot, locales: coverage, entriesWithoutContent: missingContent, limitations: [ruleset==='standard'?"Only the current Standard snapshot is available.":"Experimental expansion candidate; localization, native prose and artwork require validation before publication.", "The formatter currently selects the first grammatical form. Full language-specific Civ grammar is not emulated.", "Facts use static base values; player modifiers and hidden/randomized technology trees are not emulated."] }, null, 2));
 writeFileSync(path.join(root, "public/data/languages.json"), JSON.stringify(locales));
 writeFileSync(path.join(root, "data/shell.json"), JSON.stringify({locales, groups: Object.fromEntries(locales.map(l=> {const t = makeLocalizer(translations.get(l.id)!, english); return [l.id, Object.fromEntries(Object.entries(groups).map(([k,v])=>[k,t(v)]))];})), sections: Object.fromEntries(locales.map(l => { const t = makeLocalizer(translations.get(l.id)!, english); return [l.id, sections.map(s => ({id:s.id, title:t(s.name), symbol:s.symbol, count:entries.filter(e=>e.section===s.id).length}))]; }))}));
 db.exec("COMMIT"); loc.exec("COMMIT"); db.close(); loc.close();
+if(output)writeFileSync(path.join(root,'candidate-status.json'),JSON.stringify({status:'extracted-unverified',ruleset,publishable:false,pageCount:entries.length,nativeFactPages:entries.filter(e=>e.nativeLayout).length,researchAuditMismatches:researchAudit.mismatches.length,missingNamesByLocale:Object.fromEntries(Object.entries(coverage).map(([locale,value])=>[locale,value.missingNames.length])),blockers:['Verify profile settings and applied native sources.', ruleset === 'standard' ? 'Review localization coverage and representative pages.' : 'Verify replayed localization, expansion prose and artwork in game.']},null,2)+'\n');
 console.log(`Imported ${entries.length} entries, ${sections.length} sections, ${locales.length} languages, and ${translationRows} translation rows.`);
 console.log(`Entries without prose, statistics, or relationships: ${missingContent.length}. See data/import-report.json.`);

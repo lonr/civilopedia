@@ -1,5 +1,8 @@
 import type {GameEntry} from './content-types.ts';
 
+export const entryGroupId=(group:string)=>`entry-group-${group}`;
+export const entryGroupHash=(group:string)=>`#${encodeURIComponent(entryGroupId(group))}`;
+
 /** Native page-group order is independent of the SortIndex of pages inside it. */
 export function orderedEntryGroups(entries:readonly GameEntry[],order:Record<string,number>={},groupName:(group:string)=>string=group=>group,locale='en'){
  const collator=new Intl.Collator(locale);

@@ -16,10 +16,7 @@
   border-radius: 0 0 var(--window-bottom-radius) var(--window-bottom-radius);
   border: 0;
   display: grid;
-  /* The extra toolbar height clears the visit strip's horizontal scrollbar.
-     The entry rail gives up its top insets, so its links stay in place while
-     the page grid starts lower. */
-  grid-template-rows: 30px 61px 38px auto minmax(0, 1fr);
+  grid-template-rows: 30px 61px 38px minmax(0, 1fr) 24px;
   /* Keep centering valid even before the legacy-browser scale fallback runs. */
   --native-scale: 1;
   transform: translate(-50%, -50%) scale(var(--native-scale));
@@ -46,7 +43,7 @@
 }
 .site-shell>.skip-link { position: absolute; top: 0; left: 10px; opacity: 0; pointer-events: none; }
 .site-shell>.skip-link:focus { opacity: 1; pointer-events: auto; }
-.site-header,.chapter-ledge,.workspace-toolbar,.page-grid,.site-footer,.storage-warning { margin: 0; }
+.site-header,.chapter-ledge,.workspace-toolbar,.page-grid,.site-footer { margin: 0; }
 .site-header { height: 30px; min-height: 0; align-items: center; }
 .brand {
   padding: 0;
@@ -73,6 +70,7 @@
 .window-settings>summary:focus-visible { outline: 2px solid #e5d7ac; border-radius: 50%; }
 .window-settings .header-controls { left: auto; right: 0; top: 36px; }
 .settings-edition { color: #e4d4b1; font-size: 12px; text-decoration: underline; }
+.storage-warning { background: #e8d29a; color: #302421; font-size: 12px; padding: 5px 8px; }
 .chapter-ledge { height: 61px; }
 .chapter-navigation {
   height: 68px;
@@ -81,11 +79,10 @@
   overflow: visible;
 }
 .chapter-tab { flex: 0 0 51px; margin: 0; }
-.chapter-tab.selected::after { top: -12px; }
 .workspace-toolbar {
   height: 38px;
   padding: 0;
-  grid-template-columns: 250px minmax(0,1fr);
+  grid-template-columns: minmax(0,1fr);
   align-items: center;
 }
 /* The toolbar grew by the entry index's removed top insets. Keep the search
@@ -102,22 +99,8 @@
   font-size: 16px;
   line-height: 22px;
 }
-.reading-tabs { height: 38px; padding: 0 4px; align-items: flex-start; }
-.history-button {
-  /* Scrolled record hit areas must never cover the adjacent controls. */
-  position: relative;
-  z-index: 1;
-  width: 15px;
-  height: 18px;
-  margin-top: 7px;
-  background-size: 15px 72px;
-}
-.history-button:hover:enabled { background-position: 0 -18px; }
-.history-button:active:enabled { background-position: 0 -36px; }
-.reading-crumbs { font-size: 12px; }
-.saved-entries>summary { font-size: 9px; max-width: 95px; padding: 3px 5px; }
 .page-grid {
-  grid-row: 5;
+  grid-row: 4;
   border-top: 0;
   border-radius: 0;
   border-bottom-left-radius: 53px;
@@ -131,8 +114,7 @@
   direction: rtl;
   scrollbar-gutter: stable;
 }
-.rail-disclosure { direction: ltr; }
-.rail-title { display: none; }
+.rail-title { display: flex; }
 .entry-rail-body { padding: 0 4px 12px 6px; }
 /* The rail's first record carries a 2px top margin; drop it with the body's
    top padding so removing both funds the taller toolbar without moving the
@@ -141,7 +123,7 @@
   .entry-rail-body>:first-child>:first-child { margin-top: 0; }
 }
 .entry-group { margin-bottom: 2px; }
-.entry-group>summary {
+.entry-group>h3 {
   min-height: 32px;
   padding: 6px 28px 6px 8px;
   border: 1px solid transparent;
@@ -150,7 +132,7 @@
   font: 400 12px/18px var(--sans);
   color: #b5afa2;
 }
-.entry-group>summary::before {
+.entry-group>h3::before {
   content: '';
   position: absolute;
   inset: -1px;
@@ -159,8 +141,7 @@
   border-image: var(--game-controls-optionframe) 13 16 fill stretch;
   pointer-events: none;
 }
-.entry-group>summary:hover { border-image-source: var(--game-controls-buttoncontrol-brown-hover); }
-.group-expand { right: 2px; }
+.entry-group>h3:hover { border-image-source: var(--game-controls-buttoncontrol-brown-hover); }
 .entry-row { font-size: 12px; min-height: 32px; padding: 6px 8px; }
 .article-scroll,.overview-page,.category-page { scrollbar-gutter: stable; }
 .article-scroll { overflow-anchor: none; }
@@ -231,13 +212,12 @@
   .chapter-navigation { padding: 4px 8px 0; overflow-x: auto; overflow-y: hidden; }
   .workspace-toolbar { height: 75px; display: flex; flex-direction: column; padding: 7px 4px; gap: 7px; align-items: stretch; }
   .pedia-search { width: 100%; margin: 0; }
-  .reading-tabs { flex: none; height: 27px; }
   .article-grid,.front-grid { display: block; height: auto; }
   .page-grid { overflow: visible; }
   .main-panel { height: auto; }
   .entry-rail { direction: ltr; }
   .rail-title { display: flex; }
-  .entry-rail-body { max-height: 240px; overflow: auto; }
+  .entry-rail-body { overflow: visible; }
   .article-scroll { height: auto; overflow: visible; }
   .article-and-aside { grid-template-columns: minmax(0,1fr); grid-template-rows: auto; }
   .facts-column { display: flex; max-width: 300px; }
@@ -294,39 +274,6 @@
 .native-fact-icons { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Native visit trail; hierarchy navigation belongs to the reading page. */
-.access-history {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  height: 38px;
-  padding-top: 3px;
-  gap: 6px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: #807967 var(--burgundy);
-}
-.access-history::-webkit-scrollbar { height: 6px; }
-.access-history::-webkit-scrollbar-track { border-radius: 3px; background: var(--burgundy); }
-.access-history::-webkit-scrollbar-thumb { border: 1px solid transparent; border-radius: 3px; background: #807967; background-clip: padding-box; }
-.history-visit { flex: 0 0 auto; max-width: 180px; display: block; height: 24px; line-height: 24px; padding: 1px 8px 0; position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #bfb6a1; }
-.history-visit::before { content: '•'; margin-right: 6px; color: #998650; }
-.history-visit[aria-current=page] { color: #fff0c4; font-weight: 700; }
-.history-visit:hover { background: #ffffff0c; color: #fff0c4; }
-/* Records size to their text, but reserve the width of their bold label.
-   A hidden bold copy shares the label's grid cell, so marking the current
-   visit never changes the strip layout. The compact layout repeats this
-   with its own metrics. */
-@media (min-width: 1024px) {
-  .history-visit { display: grid; grid-template-columns: auto minmax(0, 1fr); }
-  /* The bullet is decorative; keeping it at regular weight stops its column
-     from widening when the current visit turns bold. */
-  .history-visit::before { font-weight: 400; }
-  .history-label { grid-area: 1 / 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .history-visit::after { grid-area: 1 / 2; content: attr(data-label); font-weight: 700; height: 0; overflow: hidden; visibility: hidden; white-space: nowrap; }
-}
-/* Every reading page shares the same gutter and breadcrumb rhythm. Keep the
-   spacing here so page-specific headings cannot shift the navigation. */
 .article-scroll,.category-page,.overview-page { padding: 0 8px; }
 .page-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; margin: 0; padding: 8px 12px; font: 400 12px/1.5 var(--sans); color: var(--muted); overflow-wrap: anywhere; }
 .page-breadcrumb a:hover { text-decoration: underline; }
@@ -336,7 +283,6 @@
 .category-group,.article-chapter { margin-bottom: 12px; }
 .chapter-grid { gap: 8px; }
 @media (max-width: 760px) {
-  .reading-tabs { height: 34px; }
   .workspace-toolbar { height: 82px; }
   .article-scroll,.category-page,.overview-page { padding-inline: 4px; }
 }

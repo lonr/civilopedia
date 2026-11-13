@@ -1,8 +1,11 @@
 ---
 import Layout from '../components/Layout.astro';
-import {getContent} from '../lib/content';
+import {getContent,profiles,profileUrl} from '../lib/content';
+import {profileLabels} from '../lib/profiles';
+import {civ7Profiles,civ7Url} from '../lib/civ7';
+import {ui} from '../lib/ui-text';
 const {locales} = getContent();
 ---
 <Layout title="Civilopedia VI">
-  <main class="edition-page"><h1>Civilopedia VI</h1><p>An independent multilingual reference for Civilization VI. Choose a language to explore civilizations, units, technologies, and more.</p><ul>{locales.map(locale => <li><a href={`/${locale.slug}/standard/`} lang={locale.slug}>{locale.name}</a></li>)}</ul><p>Standard rules are available. Rise and Fall and Gathering Storm are awaiting verified content snapshots.</p><p><a href="/about/">About this project and feedback</a></p></main>
+  <main class="edition-page"><h1>Civilopedia VI</h1><p>An independent multilingual reference for Civilization VI. Choose a language to explore civilizations, units, technologies, and more.</p><ul>{locales.map(locale => <li><a href={profileUrl(locale,'standard')} lang={locale.slug}>{locale.name}</a>{profiles.length>1&&<ul>{profiles.slice(1).map(({ruleset})=><li><a href={profileUrl(locale,ruleset)} lang={locale.slug}>{ui(locale.id,profileLabels[ruleset])}</a></li>)}</ul>}</li>)}</ul>{civ7Profiles.length>0&&<p><a href={civ7Url('en-US','antiquity')}>Civilopedia VII preview</a></p>}<p><a href="/about/">About this project and feedback</a></p></main>
 </Layout>

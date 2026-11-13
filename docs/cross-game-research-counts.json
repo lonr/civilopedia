@@ -1,0 +1,278 @@
+{
+  "VI": {
+    "database_query_pages": 1776,
+    "query_errors": [],
+    "sections": {
+      "BUILDINGS": 83,
+      "CITYSTATES": 49,
+      "CIVICS": 62,
+      "CIVILIZATIONS": 129,
+      "CONCEPTS": 132,
+      "DISTRICTS": 36,
+      "FEATURES": 60,
+      "GOVERNMENTS": 154,
+      "GOVERNORS": 57,
+      "GREATPEOPLE": 213,
+      "IMPROVEMENTS": 62,
+      "MOMENTS": 151,
+      "RELIGIONS": 72,
+      "RESOURCES": 55,
+      "TECHNOLOGIES": 78,
+      "UNITPROMOTIONS": 146,
+      "UNITS": 145,
+      "WONDERS": 92
+    },
+    "previous_pages": 1121,
+    "added": 699,
+    "removed": 44,
+    "removed_ids": [
+      [
+        "CITYSTATES",
+        "CIVILIZATION_AMSTERDAM"
+      ],
+      [
+        "CITYSTATES",
+        "CIVILIZATION_CARTHAGE"
+      ],
+      [
+        "CITYSTATES",
+        "CIVILIZATION_SEOUL"
+      ],
+      [
+        "CITYSTATES",
+        "CIVILIZATION_STOCKHOLM"
+      ],
+      [
+        "CITYSTATES",
+        "CIVILIZATION_TORONTO"
+      ],
+      [
+        "CIVILIZATIONS",
+        "INTRO"
+      ],
+      [
+        "CONCEPTS",
+        "COMBAT_11"
+      ],
+      [
+        "CONCEPTS",
+        "DIPLO_10"
+      ],
+      [
+        "CONCEPTS",
+        "TRADE_6"
+      ],
+      [
+        "GOVERNMENTS",
+        "POLICY_ARSENAL_OF_DEMOCRACY"
+      ],
+      [
+        "GOVERNMENTS",
+        "POLICY_MERITOCRACY"
+      ],
+      [
+        "GOVERNMENTS",
+        "POLICY_PATRIOTIC_WAR"
+      ],
+      [
+        "GOVERNMENTS",
+        "POLICY_POLICE_STATE"
+      ],
+      [
+        "GOVERNMENTS",
+        "POLICY_SACK"
+      ],
+      [
+        "GREATPEOPLE",
+        "GREAT_PERSON_INDIVIDUAL_GENGHIS_KHAN"
+      ],
+      [
+        "RELIGIONS",
+        "BELIEF_BURIAL_GROUNDS"
+      ],
+      [
+        "RELIGIONS",
+        "BELIEF_CHURCH_PROPERTY"
+      ],
+      [
+        "RELIGIONS",
+        "BELIEF_GODDESS_OF_THE_HARVEST"
+      ],
+      [
+        "RELIGIONS",
+        "BELIEF_ORAL_TRADITION"
+      ],
+      [
+        "WONDERS",
+        "PROJECT_LAUNCH_MARS_HABITATION"
+      ],
+      [
+        "WONDERS",
+        "PROJECT_LAUNCH_MARS_HYDROPONICS"
+      ],
+      [
+        "WONDERS",
+        "PROJECT_LAUNCH_MARS_REACTOR"
+      ],
+      [
+        "LEADERS",
+        "INTRO"
+      ],
+      [
+        "LEADERS",
+        "LEADER_BARBAROSSA"
+      ],
+      [
+        "LEADERS",
+        "LEADER_CATHERINE_DE_MEDICI"
+      ],
+      [
+        "LEADERS",
+        "LEADER_CLEOPATRA"
+      ],
+      [
+        "LEADERS",
+        "LEADER_GANDHI"
+      ],
+      [
+        "LEADERS",
+        "LEADER_GILGAMESH"
+      ],
+      [
+        "LEADERS",
+        "LEADER_GORGO"
+      ],
+      [
+        "LEADERS",
+        "LEADER_HARDRADA"
+      ],
+      [
+        "LEADERS",
+        "LEADER_HOJO"
+      ],
+      [
+        "LEADERS",
+        "LEADER_JULIUS_CAESAR"
+      ],
+      [
+        "LEADERS",
+        "LEADER_MONTEZUMA"
+      ],
+      [
+        "LEADERS",
+        "LEADER_MVEMBA"
+      ],
+      [
+        "LEADERS",
+        "LEADER_PEDRO"
+      ],
+      [
+        "LEADERS",
+        "LEADER_PERICLES"
+      ],
+      [
+        "LEADERS",
+        "LEADER_PETER_GREAT"
+      ],
+      [
+        "LEADERS",
+        "LEADER_PHILIP_II"
+      ],
+      [
+        "LEADERS",
+        "LEADER_QIN"
+      ],
+      [
+        "LEADERS",
+        "LEADER_SALADIN"
+      ],
+      [
+        "LEADERS",
+        "LEADER_TOMYRIS"
+      ],
+      [
+        "LEADERS",
+        "LEADER_TRAJAN"
+      ],
+      [
+        "LEADERS",
+        "LEADER_T_ROOSEVELT"
+      ],
+      [
+        "LEADERS",
+        "LEADER_VICTORIA"
+      ]
+    ],
+    "added_by_section": {
+      "BUILDINGS": 33,
+      "CITYSTATES": 29,
+      "CIVICS": 10,
+      "CIVILIZATIONS": 110,
+      "CONCEPTS": 15,
+      "DISTRICTS": 15,
+      "FEATURES": 28,
+      "GOVERNMENTS": 45,
+      "GOVERNORS": 57,
+      "GREATPEOPLE": 36,
+      "IMPROVEMENTS": 34,
+      "MOMENTS": 151,
+      "RELIGIONS": 3,
+      "RESOURCES": 5,
+      "TECHNOLOGIES": 9,
+      "UNITPROMOTIONS": 27,
+      "UNITS": 46,
+      "WONDERS": 46
+    },
+    "old_by_section": {
+      "BUILDINGS": 50,
+      "CITYSTATES": 25,
+      "CIVICS": 52,
+      "CIVILIZATIONS": 20,
+      "CONCEPTS": 120,
+      "DISTRICTS": 21,
+      "FEATURES": 32,
+      "GOVERNMENTS": 114,
+      "GREATPEOPLE": 178,
+      "IMPROVEMENTS": 28,
+      "LEADERS": 22,
+      "RELIGIONS": 73,
+      "RESOURCES": 50,
+      "TECHNOLOGIES": 69,
+      "UNITPROMOTIONS": 119,
+      "UNITS": 99,
+      "WONDERS": 49
+    },
+    "orphan_section_query_rows": {
+      "LEADERS": 78
+    },
+    "net_increment": 655
+  },
+  "VII": {
+    "database_query_pages": 591,
+    "query_errors": [],
+    "sections": {
+      "AGES": 26,
+      "BUILDINGS": 46,
+      "CIVILIZATIONS": 39,
+      "CONCEPTS": 132,
+      "CULTURE": 84,
+      "GOVERNMENT": 4,
+      "IMPROVEMENTS": 21,
+      "LEADERS": 32,
+      "MAP": 58,
+      "RELIGION": 18,
+      "TECHNOLOGIES": 16,
+      "UNITS": 92,
+      "WONDERS": 23
+    },
+    "note": "Antiquity cache; before runtime SSO exclusions and any further UI deduplication; not all-age full DLC count",
+    "orphan_section_query_rows": {}
+  },
+  "observedOn": "2026-11-06",
+  "method": "Read-only SQLite. Explicit CivilopediaPages plus all CivilopediaPageQueries; apply section/page/group exclusions and require section membership; deduplicate section/page pairs. VII binds AGE_ANTIQUITY; runtime SSO and UI duplicate handling not applied. VI comparison uses committed data/content.json.",
+  "steamBuildIds": {
+    "V": "4390913",
+    "VI": "15296837",
+    "VII": "25516395"
+  }
+}

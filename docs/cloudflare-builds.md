@@ -96,6 +96,37 @@ On 2026-11-01, the branch Preview runtime returned the exact body `Not found` fo
 
 Cloudflare HTTP checks occur after a preview or production deployment; output verification is the pre-deployment gate. Keep the previous successful Worker version available for rollback. If a deployment fails smoke checks, investigate and roll back explicitly; the build scripts do not silently publish a replacement or trigger a rollback.
 
+## Publishing the three-preset release
+
+Confirm that the target account has the Workers Paid Static Assets limit. The
+three-preset output exceeds the Free limit. The normalized inputs live in
+`data/profiles/`. A Git-based build must receive that directory before
+`prepare:data` runs. For the prepared local candidate, use the checked output
+in the release workspace. Run these checks from that workspace before approval
+to publish.
+
+```sh
+(cd dist && shasum -a 256 --check --status ../dist.sha256)
+pnpm exec wrangler deployments status --config wrangler.jsonc --json
+pnpm exec wrangler deploy --config wrangler.jsonc --dry-run
+```
+
+Record the version currently serving production and resolve it with
+`wrangler versions view <previous-version-id> --config wrangler.jsonc`.
+After approval, deploy the already verified output with
+`pnpm run deploy:assets` and run the HTTP smoke check from the release workspace.
+That check reads the three installed profiles to verify the expected catalogs and
+sitemaps.
+
+```sh
+node tools/smoke-worker.ts https://civilopedia.app --site https://civilopedia.app
+```
+
+If that check fails after deployment, restore the recorded version with
+`pnpm exec wrangler rollback <previous-version-id> --config wrangler.jsonc`.
+Confirm the restored version serves 100% of traffic and run the HTTP smoke check
+with the restored release's profile inputs. [Cloudflare rollback procedure](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
+
 ## Limits and operational decisions
 
 Start with the Free asset budget. Upgrading does not change the SSG design: update `ASSET_FILE_LIMIT` only after changing the account plan. A new ruleset or language increases the route count and can require an upgrade before traffic does. Static asset serving and CI build allowances are separate.

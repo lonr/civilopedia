@@ -11,6 +11,7 @@ for(const [command,args] of [
  ['pnpm',['test']],
  ['pnpm',['run','typecheck']],
  ['python3',['-m','unittest','discover','-s','tests/assets','-v']],
+ ['pnpm',['run','test:snapshots']],
  ['pnpm',['exec','astro','build']],
  ['pnpm',['run','verify:build']],
 ] as const){

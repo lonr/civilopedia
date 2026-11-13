@@ -14,7 +14,7 @@ async function downloaded(request){
 }
 let writes=Promise.resolve();
 const kind=url=>url.pathname.startsWith('/_astro/')||url.pathname.startsWith('/images/')?'assets':url.pathname.startsWith('/data/')?'data':'pages';
-const allowed=url=>url.origin===self.location.origin&&!url.search&&(url.pathname==='/'||url.pathname===FALLBACK||/^\/[\w-]+\/standard\//.test(url.pathname)||/^\/data\/catalogs\/standard-[\w-]+\.json$/.test(url.pathname)||url.pathname.startsWith('/_astro/')||url.pathname.startsWith('/images/'));
+const allowed=url=>url.origin===self.location.origin&&!url.search&&(url.pathname==='/'||url.pathname===FALLBACK||/^\/[\w-]+\/(?:standard|rise-and-fall|gathering-storm)\//.test(url.pathname)||/^\/data\/catalogs\/(?:standard|rise-and-fall|gathering-storm)-[\w-]+\.json$/.test(url.pathname)||url.pathname.startsWith('/_astro/')||url.pathname.startsWith('/images/'));
 function save(request,response){
  if(!response.ok||response.redirected)return Promise.resolve();
  const copy=response.clone();
@@ -23,7 +23,7 @@ function save(request,response){
   await cache.put(request,copy);
   const group=kind(new URL(request.url||request,self.location.origin));
   const keys=(await cache.keys()).filter(key=>kind(new URL(key.url))===group&&!['/',FALLBACK].includes(new URL(key.url).pathname));
-  const limit={pages:80,assets:220,data:12}[group];
+  const limit={pages:80,assets:220,data:36}[group];
   for(const key of keys.slice(0,Math.max(0,keys.length-limit)))await cache.delete(key);
  });
  return writes;
@@ -72,8 +72,8 @@ self.addEventListener('fetch',event=>{
    event.waitUntil(save(request,response).catch(()=>{}));
    return response;
   }catch{
-   if(cached)return cached;
    const saved=await downloaded(request);if(saved)return saved;
+   if(cached)return cached;
    // Old hashed resources remain available to tabs from an earlier release.
    if(kind(url)==='assets'){
     for(const name of await caches.keys()){

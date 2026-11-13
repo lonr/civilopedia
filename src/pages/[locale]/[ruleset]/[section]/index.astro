@@ -1,22 +1,80 @@
 ---
 import PageBreadcrumb from "../../../../components/PageBreadcrumb.astro";
-import {orderedEntryGroups} from "../../../../lib/entry-groups";
+import {entryGroupHash,entryGroupId,orderedEntryGroups} from "../../../../lib/entry-groups";
 import GameIcon from "../../../../components/GameIcon.astro";
 import EntryRail from "../../../../components/EntryRail.astro";
 import PageShell from "../../../../components/PageShell.astro";
-import {getContent,getLocale,entryName,entryUrl,sortedEntries} from "../../../../lib/content";
+import {getContent,getLocale,profiles,entryName,entryUrl,sortedEntries} from "../../../../lib/content";
+import {profileLabels} from "../../../../lib/profiles";
+import {promotionClasses} from "../../../../lib/promotion-classes";
 import {ui} from "../../../../lib/ui-text";
 export function getStaticPaths(){
-  const data=getContent();
-  return data.locales.flatMap(locale=>data.sections.map(section=>({params:{locale:locale.slug,ruleset:'standard',section:section.id}})));
+  return profiles.flatMap(({ruleset,content})=>content.locales.flatMap(locale=>content.sections.map(section=>({params:{locale:locale.slug,ruleset,section:section.id}}))));
 }
-  const { locale: slug, ruleset, section } = Astro.params; const locale = await getLocale(slug!); const data = getContent(); const category = data.sections.find((s) => s.id === section); if (!locale || !category || ruleset !== "standard") return Astro.rewrite("/404");
+  const { locale: slug, ruleset, section } = Astro.params; const locale = await getLocale(slug!,ruleset); if (!locale) return Astro.rewrite("/404"); const data = getContent(locale.ruleset); const category = data.sections.find((s) => s.id === section); if (!category) return Astro.rewrite("/404");
   const entries = sortedEntries(locale, section!); const t = locale.t; const groups = orderedEntryGroups(entries,data.groupOrder,group=>locale.t(data.groups[group]??group),locale.slug);
+  const classes=category.id==="UNITPROMOTIONS"?promotionClasses(locale.ruleset):undefined;
+  const collator=new Intl.Collator(locale.slug);
 
 ---
-<PageShell title={t(category.name)} locale={locale} section={section!}><div class="article-grid"><EntryRail locale={locale} section={section!} title={t(category.name)}/><div class="category-page"><PageBreadcrumb locale={locale} section={section}/><div class="category-title"><GameIcon class="large-symbol" section={section} size={48}/><div><p class="eyebrow">{ui(locale.id, "category")} {String(data.sections.indexOf(category) + 1).padStart(2, "0")}</p><h1>{t(category.name)}</h1><p>{entries.length} {ui(locale.id, "entries")} · {ui(locale.id, "standard")}</p></div></div>{[...groups].map(([group, rows]) => <section class="category-group">{group && <h2>{t(data.groups[group] ?? group)}</h2>}<div class="entry-card-grid">{rows.map((entry) => <a class="entry-card" href={entryUrl(locale, entry)}>{section === "RELIGIONS" && entry.layout === "Belief" ? <span class="belief-badge" aria-hidden="true"><GameIcon entry={entry.key} size={40} color="#fff2ce"/></span> : <GameIcon entry={entry.key} section={section} size={32}/>}<span>{entryName(locale, entry)}</span><small aria-hidden="true">↗</small></a>)}</div></section>)}<div class="native-page-footer" aria-hidden="true"></div></div></div></PageShell>
+<PageShell title={t(category.name)} locale={locale} section={category.id}>
+  <div class="article-grid">
+    <EntryRail locale={locale} section={category.id} title={t(category.name)}/>
+    <div class="category-page">
+      <PageBreadcrumb locale={locale} section={category.id}/>
+      <div class="category-title">
+        <GameIcon class="large-symbol" section={category.id} size={48}/>
+        <div>
+          <p class="eyebrow">{ui(locale.id, "category")} {String(data.sections.indexOf(category) + 1).padStart(2, "0")}</p>
+          <h1>{t(category.name)}</h1>
+          <p>{entries.length} {ui(locale.id, "entries")} · {ui(locale.id, profileLabels[locale.ruleset])}</p>
+        </div>
+      </div>
+      {classes && <nav class="promotion-classes" aria-label={ui(locale.id, "promotionClasses")}>
+        <ul>{groups.map(([group])=>group&&<li><a href={entryGroupHash(group)}>{t(data.groups[group]??group)}</a></li>)}</ul>
+      </nav>}
+      {groups.map(([group, rows]) => {
+        const units=[...(classes?.unitsByGroup.get(group)??[])].sort((a,b)=>collator.compare(entryName(locale,a),entryName(locale,b)));
+        return <section class="category-group">
+        {group && <h2 id={entryGroupId(group)} tabindex="-1">{t(data.groups[group] ?? group)}</h2>}
+        {units.length>0 && <div class="promotion-units">
+          <h3>{ui(locale.id,"unitsInPromotionClass")}</h3>
+          <ul>{units.map(unit=><li><a href={entryUrl(locale,unit)}>{entryName(locale,unit)}</a></li>)}</ul>
+        </div>}
+        <div class="entry-card-grid">
+          {rows.map(entry => <a class="entry-card" href={entryUrl(locale, entry)}>
+            {category.id==="RELIGIONS" && entry.layout==="Belief"
+              ? <span class="belief-badge" aria-hidden="true"><GameIcon entry={entry.key} size={40} color="#fff2ce"/></span>
+              : <GameIcon entry={entry.key} section={category.id} size={32}/>}
+            <span>{entryName(locale, entry)}</span><small aria-hidden="true">↗</small>
+          </a>)}
+        </div>
+      </section>;
+      })}
+      <div class="native-page-footer" aria-hidden="true"></div>
+    </div>
+  </div>
+</PageShell>
 
 <style>
+  .category-group h2[id] { scroll-margin-block-start: .75rem; }
+  .promotion-classes ul, .promotion-units ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem .75rem;
+    margin: 0 0 1rem;
+    padding: 0;
+    list-style: none;
+  }
+  .promotion-units h3 { margin: 0; font-size: 1rem; }
+  .promotion-classes a, .promotion-units a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2rem;
+    text-decoration: underline;
+    text-underline-offset: .14em;
+  }
+
   /* Keep the native portrait backdrop, subdued so small outline glyphs stand out. */
   .belief-badge {
     position: relative;

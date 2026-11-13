@@ -1,9 +1,12 @@
-import {downloadPack,packAssets,savedPacks,type OfflineManifest} from '../lib/offline-packs';
+import {downloadPack,OfflineAssetChanged,packAssets,savedPacks,type OfflineManifest} from '../lib/offline-packs';
+
+import {offlineManifestPath} from '../lib/offline-paths';
 
 export function initializeOfflineDownloads(){
  const panel=document.querySelector<HTMLElement>('[data-offline-downloads]');
  const context=document.querySelector<HTMLElement>('[data-workspace]')?.dataset.workspace;
  if(!panel||!context||!('caches' in window))return;
+ const {ruleset,rulesetLabel}=JSON.parse(context) as {ruleset:string;rulesetLabel:string};
  const language=panel.querySelector<HTMLSelectElement>('[data-offline-language]')!;
  const start=panel.querySelector<HTMLButtonElement>('[data-offline-start]')!;
  const cancel=panel.querySelector<HTMLButtonElement>('[data-offline-cancel]')!;
@@ -34,11 +37,11 @@ export function initializeOfflineDownloads(){
   manifest=undefined;start.disabled=true;
   estimate.textContent='Calculating download size…';
   try{
-   const response=await fetch(`/data/offline/${encodeURIComponent(locale)}.json`);
+   const response=await fetch(offlineManifestPath(ruleset,locale));
    if(!response.ok)throw Error('Manifest unavailable');
    const next=await response.json() as OfflineManifest;
    if(currentLoad!==loadId)return;
-   if(next.locale!==locale)throw Error('Unexpected download language');
+   if(next.locale!==locale||(next.ruleset??'standard')!==ruleset)throw Error('Unexpected download language');
    manifest=next;
    const assets=packAssets(manifest);
    estimate.textContent=`About ${size(assets.reduce((sum,asset)=>sum+asset.bytes,0))} · ${assets.length} files, including artwork. Transfer may be smaller.`;
@@ -55,7 +58,7 @@ export function initializeOfflineDownloads(){
  window.addEventListener('pagehide',()=>controller?.abort());
  start.addEventListener('click',()=>{void (async()=>{
   if(!manifest||controller)return;
-  const title=language.selectedOptions[0]!.textContent!;
+  const title=`${language.selectedOptions[0]!.textContent} · ${rulesetLabel}`;
   controller=new AbortController();
   language.disabled=true;start.disabled=true;cancel.hidden=false;progress.hidden=false;progress.value=0;
   status.textContent='Downloading… Keep this page open.';
@@ -65,10 +68,12 @@ export function initializeOfflineDownloads(){
     progress.max=total;progress.value=done;status.textContent=`Saving ${done} of ${total} files. Keep this page open.`;
    }});
    // Preserve the previous download until its replacement is complete.
-   for(const previous of await savedPacks())if(previous.pack.locale===result.pack.locale&&previous.name!==result.name)await caches.delete(previous.name);
+   const complete=(await savedPacks()).filter(({pack})=>pack.id===result.pack.id&&pack.complete);
+   for(const previous of complete.slice(0,-1))await caches.delete(previous.name);
    status.textContent='Download complete. Available offline.';
   }catch(error){
-   status.textContent=controller.signal.aborted?'Download cancelled.':error instanceof DOMException&&error.name==='QuotaExceededError'?'Not enough storage. Remove a download and try again.':'Download failed. Check your connection and try again.';
+   if(error instanceof OfflineAssetChanged)status.textContent='The site changed during the download. Reload and try again.';
+   else status.textContent=controller.signal.aborted?'Download cancelled.':error instanceof DOMException&&error.name==='QuotaExceededError'?'Not enough storage. Remove a download and try again.':'Download failed. Check your connection and try again.';
   }finally{
    controller=undefined;language.disabled=false;start.disabled=false;cancel.hidden=true;progress.hidden=true;
    await render();

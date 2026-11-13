@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Window} from 'happy-dom';
-import type {ContentData} from '../src/lib/content-types.ts';
+import {loadProfiles} from '../src/lib/profiles.ts';
 // Usage: node tools/smoke-worker.ts [origin] [--site https://canonical.example] [--check-headers] [--noindex] [--worker-preview]
 // Without --site, require the build's optional SEO URLs to be disabled.
 const args=process.argv.slice(2);
@@ -24,7 +24,9 @@ if(site){
  assert.equal(site.pathname,'/','Expected site must be an origin without a path');
  assert.equal(site.search+site.hash+site.username+site.password,'','Expected site must not include query, fragment, or credentials');
 }
-const data:ContentData=JSON.parse(readFileSync('data/content.json','utf8'));
+const profiles=loadProfiles();
+const data=profiles[0]!.content;
+const expanded=profiles.length>1;
 const window=new Window();
 async function request(input:string|URL,init:RequestInit={}){
  return fetch(input,{...init,redirect:'manual',signal:AbortSignal.timeout(15_000)});
@@ -57,7 +59,11 @@ for(const [path,status,needle] of [
  ['/fr-FR/standard/UNITS/UNIT_WARRIOR/',200,'Guerrier'],
  ['/pl-PL/standard/IMPROVEMENTS/IMPROVEMENT_LUMBER_MILL/',200,'Tartak'],
  ['/bad/standard/',404,'could not be found'],
- ['/en-US/gathering-storm/',404,'could not be found'],
+ ...(expanded?[
+  ['/en-US/rise-and-fall/',200,'Rise and Fall'],
+  ['/en-US/gathering-storm/UNITS/UNIT_MAYAN_HULCHE/',200,'Unit_Hulche256-'],
+  ['/en-US/standard/LEADERS/LEADER_JULIUS_CAESAR/',200,'data-legacy-article'],
+ ] as const:[['/en-US/gathering-storm/',404,'could not be found']] as const),
  ['/en-US/standard/UNITS/NO_SUCH_ENTRY/',404,'could not be found'],
  ...data.locales.map(locale=>[`/data/runtime/${locale.id}.json`,404,'could not be found'] as const),
  ['/data/translations/zh_Hans_CN.json',404,'could not be found'],
@@ -115,8 +121,11 @@ assert.ok([...builtAssets].some(path=>path.endsWith('.js')),'Missing generated J
 assert.ok([...builtAssets].some(path=>path.endsWith('.css')),'Missing generated CSS');
 console.log('All 12 locale routes, 17 section article samples, and referenced JS/CSS assets verified.');
 
-const artwork:{icons:Record<string,Record<string,{src:string}>>;chrome:Record<string,string>}=JSON.parse(readFileSync('data/ui-art.json','utf8'));
-const imageUrls=new Set([...Object.values(artwork.icons).flatMap(variants=>Object.values(variants).map(sprite=>sprite.src)),...Object.values(artwork.chrome)]);
+const imageUrls=new Set(profiles.flatMap(({directory,content})=>{
+ const artwork=JSON.parse(readFileSync(`${directory}/ui-art.json`,'utf8')) as {icons:Record<string,Record<string,{src:string}>>;chrome:Record<string,string>};
+ return [...Object.values(artwork.icons).flatMap(variants=>Object.values(variants).map(sprite=>sprite.src)),...Object.values(artwork.chrome),
+  ...content.entries.flatMap(entry=>entry.portrait?[entry.portrait]:[])];
+}));
 for(const path of imageUrls){
  assert.match(path,/^\/images\/game\/.+-[0-9a-f]{12}\.webp$/u,'Long-lived artwork must use content-hashed filenames');
  const response=await request(origin+path);assert.equal(response.status,200,path);
@@ -133,13 +142,16 @@ for(const path of ['/en-US/standard/CONCEPTS/GOVT_1/','/en-US/standard/UNITS/UNI
 console.log(`Game-style layout markup and ${imageUrls.size} published WebP atlases/chrome verified.`);
 
 const nativePage=await (await request(origin+'/en-US/standard/UNITS/UNIT_WARRIOR/')).text();
-for(const marker of ['data-search-input','data-search-results','data-history-back','data-history-forward','data-access-history','data-entry-group','article-scroll','native-page-footer','<svg'])assert.ok(nativePage.includes(marker),`Missing native control: ${marker}`);
-for(const locale of data.locales){
- const response=await request(`${origin}/data/catalogs/standard-${locale.id}.json`);
- assert.equal(response.status,200);assert.equal((await response.json() as unknown[]).length,data.entries.length);
+for(const marker of ['data-search-input','data-search-results','data-language-switch','data-ruleset-switch','article-scroll','native-page-footer','<svg'])assert.ok(nativePage.includes(marker),`Missing native control: ${marker}`);
+for(const {ruleset,content} of profiles)for(const locale of content.locales){
+ const response=await request(`${origin}/data/catalogs/${ruleset}-${locale.id}.json`);
+ assert.equal(response.status,200);
+ const catalog=await response.json() as {ruleset:string;locale:string}[];
+ assert.equal(catalog.length,content.entries.length);
+ assert.ok(catalog.every(row=>row.ruleset===ruleset&&row.locale===locale.id));
  if(checkHeaders)assert.equal(response.headers.get('cache-control'),'public, max-age=0, must-revalidate','Unversioned search catalogs must revalidate');
 }
-console.log('Native control markup, all 12 search catalogs, and fluid portrait SVG verified.');
+console.log(`Native control markup, all ${profiles.length*data.locales.length} search catalogs, and fluid portrait SVG verified.`);
 
 const robots=await request(origin+'/robots.txt');
 assert.equal(robots.status,200,'robots.txt status');
@@ -166,7 +178,11 @@ async function sitemap(path:string,root:string,expected:string[]){
 }
 await sitemap('/sitemap.xml','sitemapindex',site?data.locales.map(locale=>new URL(`/${locale.slug}.xml`,site).href):[]);
 for(const locale of data.locales){
- const paths=['/','/about/',`/${locale.slug}/standard/`,...data.sections.map(section=>`/${locale.slug}/standard/${section.id}/`),...data.entries.map(entry=>`/${locale.slug}/standard/${encodeURIComponent(entry.section)}/${encodeURIComponent(entry.id)}/`)];
+ const paths=['/','/about/',...profiles.flatMap(({ruleset,content})=>{
+  const base=`/${locale.slug}/${ruleset}/`;
+  return [base,...content.sections.map(section=>base+encodeURIComponent(section.id)+'/'),
+   ...content.entries.map(entry=>base+encodeURIComponent(entry.section)+'/'+encodeURIComponent(entry.id)+'/')];
+ })];
  await sitemap(`/${locale.slug}.xml`,'urlset',site?paths.map(path=>new URL(path,site).href):[]);
  await sitemap(`/sitemaps/${locale.slug}.xml`,'urlset',site?paths.map(path=>new URL(path,site).href):[]);
 }

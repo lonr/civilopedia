@@ -37,9 +37,18 @@ Locale = {Lookup=lookup, HasTextKey=function(key) return input.english[key] ~= n
   Compare=function(a,b) a=english(a); b=english(b); return a == b and 0 or (a < b and -1 or 1) end}
 PageLayouts = {}
 local noop = function() end
-for _, name in ipairs({'SetPageHeader','SetPageSubHeader','AddPortrait','AddTallPortrait','AddQuote','AddHeader','AddHeaderBody','AddParagraph','AddChapter','AddLeftColumnChapter'}) do _G[name] = noop end
+for _, name in ipairs({'SetPageHeader','SetPageSubHeader','AddPortrait','AddTallPortrait','AddTallImageNoScale','AddQuote','AddHeader','AddHeaderBody','AddParagraph','AddChapter','AddLeftColumnChapter'}) do _G[name] = noop end
 function GetPageChapters() return {} end
 local current
+local portraits = {}
+local function recordPortrait(kind, name)
+  if name and input.capturePortraits then
+    portraits[current.key] = {kind=kind, name=name}
+  end
+end
+function AddPortrait(name) recordPortrait('icon', name) end
+function AddTallPortrait(name) recordPortrait('tall-icon', name) end
+function AddTallImageNoScale(name) recordPortrait('texture', name) end
 local function chapterKey(section, page, chapter, tag)
   local tail = '_CHAPTER_' .. chapter .. '_' .. tag
   local keys = {'LOC_PEDIA_'..section..'_PAGE_'..page..tail, 'LOC_PEDIA_'..section..'_PAGE'..tail, 'LOC_PEDIA_PAGE_'..page..tail, 'LOC_PEDIA_PAGE'..tail}
@@ -99,7 +108,7 @@ local loaded={}
 function include(name, optional)
   if optional or loaded[name] then return end
   loaded[name]=true
-  local file=assert(io.open(input.ui .. '/' .. name .. '.lua','r'))
+  local file=assert(io.open((input.sourceFiles and input.sourceFiles[name]) or (input.ui .. '/' .. name .. '.lua'),'r'))
   local source=file:read('*a');file:close()
   source=source:gsub('(%s*):%s*table','%1'):gsub('(%s*):%s*number','%1'):gsub('(%s*):%s*string','%1'):gsub('(%s*):%s*boolean','%1')
   assert(load(source,'@'..name))()
@@ -148,4 +157,4 @@ local function json(v)
   for k,x in pairs(v) do values[#values+1]=json(k)..':'..json(x) end
   return '{'..table.concat(values,',')..'}'
 end
-io.write(json({pages=results,expressions=expressions}))
+io.write(json({pages=results,expressions=expressions,portraits=portraits}))

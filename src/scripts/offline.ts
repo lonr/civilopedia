@@ -20,9 +20,9 @@ if(import.meta.env.PROD&&'serviceWorker' in navigator){
   enableDownloads();
   function warm(){
    const context=document.querySelector<HTMLElement>('[data-workspace]')?.dataset.workspace;
-   const locale=context?JSON.parse(context).locale:undefined;
+   const {locale,ruleset}=context?JSON.parse(context):{};
    const urls=[location.pathname,'/',...performance.getEntriesByType('resource').map(resource=>resource.name)];
-   if(locale)urls.push(`/${locale.slug}/standard/`,`/data/catalogs/standard-${locale.id}.json`);
+   if(locale)urls.push(`/${locale.slug}/${ruleset}/`,`/data/catalogs/${ruleset}-${locale.id}.json`);
    navigator.serviceWorker.controller?.postMessage({type:'WARM',urls:[...new Set(urls)]});
   }
   if(document.readyState==='complete')warm();else window.addEventListener('load',warm,{once:true});

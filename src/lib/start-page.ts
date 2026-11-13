@@ -1,5 +1,3 @@
-export const languageStorageKey = 'civilopedia.language';
-
 /** Use the current edition language first, then the browser's preferred languages. */
 export function startLocale(supported: readonly string[], saved: string | null, preferred: readonly string[]): string {
  if (saved && supported.includes(saved)) return saved;

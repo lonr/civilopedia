@@ -1,4 +1,4 @@
-import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
+import {existsSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -15,11 +15,20 @@ function lua(value:unknown):string {
  return '{'+Object.entries(value as object).map(([k,v])=>'['+lua(k)+']='+lua(v)).join(',')+'}';
 }
 export interface NativeExpression {source:string;args:Array<string|number|{Name:string;Value:string|number}>}
-export function captureNativeFacts(db:DatabaseSync,assets:string,entries:GameEntry[],english:Record<string,TranslationRow>) {
+export interface NativePortrait {kind:"icon"|"tall-icon"|"texture";name:string}
+export function captureNativeFacts(db:DatabaseSync,assets:string,entries:GameEntry[],english:Record<string,TranslationRow>,ruleset='standard',sourceAudit?:Record<string,{path:string;sha256:string}>,portraits?:Record<string,NativePortrait>) {
  const ui=path.join(assets,'Base/Assets/UI');
+ const roots=[...(ruleset==='gathering-storm'?[path.join(assets,'DLC/Expansion2/UI')]:[]),...(ruleset!=='standard'?[path.join(assets,'DLC/Expansion1/UI')]:[]),ui];
+ const resolveSource=(name:string)=>{
+  const found=roots.map(root=>path.join(root,name+'.lua')).find(existsSync);
+  if(!found)throw new Error('Missing native layout source: '+name);
+  return found;
+ };
  const families=[...new Set(entries.map(e=>e.layout))].filter(f=>!['Simple','FrontPage'].includes(f));
  const sources=[...families.map(f=>'Civilopedia/CivilopediaPage_'+f),'TechAndCivicUnlockables','GameEffectsText'];
- const names=new Set(sources.flatMap(f=>[...readFileSync(path.join(ui,f+'.lua'),'utf8').matchAll(/GameInfo\.([A-Za-z_0-9]+)/gu)].map(m=>m[1])));
+ const sourceFiles=Object.fromEntries(sources.map(name=>[name,resolveSource(name)]));
+ if(sourceAudit)for(const [name,file] of Object.entries(sourceFiles))sourceAudit[name]={path:path.relative(assets,file),sha256:createHash('sha256').update(readFileSync(file)).digest('hex')};
+ const names=new Set(sources.flatMap(f=>[...readFileSync(sourceFiles[f]!,'utf8').matchAll(/GameInfo\.([A-Za-z_0-9]+)/gu)].map(m=>m[1])));
  for(const name of ['GlobalParameters','TechnologyPrereqs','CivicPrereqs','CivilopediaPageChapterHeaders','CivilopediaPageChapterParagraphs'])names.add(name);
  const tables:Record<string,unknown>={};
  for(const name of names){
@@ -33,10 +42,11 @@ export function captureNativeFacts(db:DatabaseSync,assets:string,entries:GameEnt
  const dir=mkdtempSync(path.join(tmpdir(),'civ-native-facts-'));
  try{
   const input=path.join(dir,'input.lua');
-  writeFileSync(input,'return '+lua({tables,pages,families,ui,english:Object.fromEntries(Object.entries(english).map(([k,v])=>[k,v.Text]))}));
+  writeFileSync(input,'return '+lua({tables,pages,families,ui,sourceFiles,capturePortraits:!!portraits,english:Object.fromEntries(Object.entries(english).map(([k,v])=>[k,v.Text]))}));
   const result=spawnSync('lua',['tools/capture-native-facts.lua',input],{encoding:'utf8',maxBuffer:64*1024*1024});
   if(result.status!==0)throw new Error('Native facts capture failed:\n'+result.stderr);
-  const capture=JSON.parse(result.stdout) as {pages:Record<string,NativeFactBox[]|object>;expressions:NativeExpression[]};
+  const capture=JSON.parse(result.stdout) as {pages:Record<string,NativeFactBox[]|object>;expressions:NativeExpression[];portraits:Record<string,NativePortrait>};
+  if(portraits)Object.assign(portraits,capture.portraits);
   const expressions:Record<string,{text:string;expressions:NativeExpression[]}>={};
   function text(value:string):string{
    if(!value.includes('@@NATIVE_'))return value;

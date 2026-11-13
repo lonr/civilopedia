@@ -17,11 +17,11 @@ export interface NameSearchResult {
 }
 
 /** Compatibility normalization, whitespace cleanup, and locale-aware case folding.
- * Accents and punctuation remain meaningful. No stemming, fuzzy matching, aliases,
+ * Straight and typographic apostrophes are equivalent. Accents remain meaningful. No stemming, fuzzy matching, aliases,
  * pinyin expansion, description search, or game-ID search is performed.
  */
 export function normalizeName(text: string, locale: string): string {
-  const cleaned = text.normalize("NFKC").trim().replace(/\s+/gu, " ");
+  const cleaned = text.normalize("NFKC").replaceAll("’", "'").trim().replace(/\s+/gu, " ");
   const language = browserLocale(locale);
   return language
     ? cleaned.toLocaleLowerCase(language)

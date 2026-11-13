@@ -1,8 +1,8 @@
 # Civilopedia VI
 
-A multilingual Civilization VI reference built with Astro and TypeScript. Every localized route is generated as static HTML and deployed with Cloudflare Workers Static Assets. The browser uses TypeScript for name search, navigation history, collapsible entry groups, language selection, reading preferences, and appearance.
+A multilingual Civilization VI reference built with Astro and TypeScript. Every localized route is generated as static HTML and deployed with Cloudflare Workers Static Assets. The browser uses TypeScript for name search, language selection, reading preferences, and appearance.
 
-The bundled Standard snapshot contains **1,121 entries in 17 sections and 12 languages**. The importer, formatter, artwork, and URLs were migrated from the earlier Next.js project. Legacy tab-storage data remains readable for history titles; the current interface shows the fifty most recent visits in a session history strip. No game installation or runtime database is required to browse the site.
+The bundled Standard snapshot contains **1,121 entries in 17 sections and 12 languages**. The importer, formatter, artwork, and URLs were migrated from the earlier Next.js project. No game installation or runtime database is required to browse the site.
 
 ## Development
 
@@ -64,7 +64,7 @@ node tools/smoke-worker.ts https://your-public-origin.example --site https://you
 
 Replace the example origin with the real public address. `SITE_URL` is a **build-time** setting: it enables canonical URLs, language alternates, `/sitemap.xml`, and one sitemap per language. Legacy `/sitemaps/<locale>.xml` URLs serve the same valid XML directly. Without it, canonicals/alternates are omitted and no sitemap files are emitted, so sitemap requests return 404. `pnpm deploy` rebuilds before publishing, so set `SITE_URL` on that command too if using it instead of the separate build/deploy commands above. A change of hostname requires rebuilding with the new origin. Deployment commands explicitly select `wrangler.jsonc` so ignored configuration left by the former SSR adapter cannot redirect deployment to its removed server bundle.
 
-The root URL opens the current language's overview, remembering the last language used in this browser and otherwise using browser preferences (English fallback). Article routes are `/<BCP-47 locale>/standard/<section>/<entry>/`.
+The root URL opens the current language's overview, remembering the last language used in this browser and otherwise using browser preferences (English fallback). Article routes are `/<BCP-47 locale>/<ruleset>/<section>/<entry>/`.
 
 After deployment, run the smoke test against the public origin and record the deployed version. Roll back with `pnpm exec wrangler rollback <previous-version-id> --config wrangler.jsonc` if necessary. Rebuild and redeploy for a data refresh.
 
@@ -86,9 +86,23 @@ Keep the snapshot, original translations, catalogs, selected artwork, and audit 
 
 ## HTML caching
 
-Game images use content-hashed filenames and `public/_headers` gives `/images/game/*` a one-year immutable browser cache lifetime. Astro emits content-hashed CSS and JavaScript under `/_astro/`, which receives the same one-year immutable policy. Updating an image must generate a new filename through the artwork pipeline; never replace its contents at the same URL. Unversioned HTML and data files retain the platform's default revalidation policy. Cloudflare serves matching files directly from Static Assets, so article requests do not invoke a Worker or consume Worker CPU. Themes, reading preferences, and navigation history stay in browser storage and do not personalize the shared HTML.
+Game images use content-hashed filenames and `public/_headers` gives `/images/game/*` a one-year immutable browser cache lifetime. Astro emits content-hashed CSS and JavaScript under `/_astro/`, which receives the same one-year immutable policy. Updating an image must generate a new filename through the artwork pipeline; never replace its contents at the same URL. Unversioned HTML and data files retain the platform's default revalidation policy. Cloudflare serves matching files directly from Static Assets, so article requests do not invoke a Worker or consume Worker CPU. Themes and reading preferences stay in browser storage and do not personalize the shared HTML.
 
 Astro preview does not apply Cloudflare `_headers`. To verify browser caching locally, run `pnpm exec wrangler dev --config wrangler.jsonc --port 8789` and, once ready, `node tools/smoke-worker.ts http://localhost:8789 --check-headers` (add `--site <canonical origin>` for an SEO-enabled build). Public-origin smoke checks always verify headers, including revalidation for HTML and search catalogs.
+
+## Building the three Civilization VI presets
+
+With the reviewed normalized bundles available, install them in this order:
+
+```sh
+python3 tools/install-civ6-profiles.py /path/to/clean-standard /path/to/rise-and-fall /path/to/gathering-storm
+ASSET_FILE_LIMIT=100000 SITE_NOINDEX=1 pnpm build
+ASSET_FILE_LIMIT=100000 SITE_NOINDEX=1 pnpm verify:build
+```
+
+Each input contains normalized content, translations, fact expressions, capture provenance, and a localization audit under `data/`. Expansion bundles also supply `data/ui-art.json` and the artwork it references under `public/images/game/`. The installer creates a checksummed, git-ignored `data/profiles/` directory. Copy that directory to another checkout to reproduce the expanded build. The build reads it directly and works without the game, raw captures, or preview directories. A checkout without `data/profiles/` builds the bundled 1,121-entry Standard snapshot.
+
+The expanded Standard catalog has 1,115 entries. The six retired Standard article URLs show a coverage notice and link to the corresponding Gathering Storm articles. See the [expansion plan](docs/expansion-execution-plan.md) for the remaining release checks.
 
 ## Refreshing the game snapshot
 
@@ -108,7 +122,7 @@ The importer opens SQLite read-only and writes normalized content, localized nav
 
 ## Coverage
 
-Rise and Fall and Gathering Storm remain unavailable until separate verified snapshots are imported. Standard reflects the installed content snapshot and can include optional content. Name search is connected to the native-style search field and lazily loads the selected language’s catalog. It matches names only, with exact, prefix, and substring ranking.
+The checked-in fallback snapshot includes some optional Standard content. An expanded build uses separate clean Standard, Rise and Fall, and Gathering Storm presets. Name search lazily loads the catalog for the active ruleset and language. It matches names only, with exact, prefix, and substring ranking.
 
 Some UI labels use English; article prose and names follow the selected game language. Missing Caesar localization is filled from the installed DLC XML without overriding existing cache translations. All 985 detailed pages use facts captured from the native layout scripts, including their conditional rows, separators, costs, yields, unlocks, placement rules, and icon links. See [the facts audit](docs/native-layout-audit.md) for scope and results. Full game grammar remains follow-up work. Local UI BLP extraction is implemented; the interface uses native texture frames, button-state crops, and atlas sprites for 978 entries, all 17 chapter icons, and inline glyphs. See [BLP extraction](docs/blp-extraction.md) for the Python-only tools and output locations. Statistics are base database values, not values adjusted to a live match.
 
@@ -116,7 +130,7 @@ Game text and artwork belong to Firaxis Games, 2K, Take-Two Interactive, and the
 
 ## In-game visual design
 
-The interface follows the installed `CivilopediaScreen.xml` arrangement: chapter icons across the top, a grouped entry rail, parchment article content, and a portrait/statistics column. The default appearance is parchment. Native window and panel textures use sliced borders; chapter buttons use 51px sprite states and a separate selection arrow. Search, the 250px entry list, and the independently scrolling article follow the game layout. The dark option remains in the settings menu; the history strip shows up to fifty visits beside the back/forward controls. Narrow screens use a scrolling chapter strip and an initially collapsed entry list. Below 900px, descriptions and unique abilities appear before portraits and facts, followed by the remaining prose. This uses shared source identifiers rather than translated headings, including city-state traits with no heading. Hidden chapter labels retain hover and keyboard-focus tooltips. Reading options include an optional Comfortable typography switch for increased prose line spacing; it defaults off and is saved in the browser.
+The interface follows the installed `CivilopediaScreen.xml` arrangement: chapter icons across the top, an always-expanded grouped entry rail, parchment article content, and a portrait/statistics column. The default appearance is parchment. Native window and panel textures use sliced borders; chapter buttons show normal, hover, and pressed states without a current-chapter selection marker. Search, the 250px entry list, and the article reading surface follow the game layout. The dark option remains in the settings menu. There is no in-app visit-history strip; browser back and forward remain available. Narrow screens use a horizontally scrollable chapter strip and keep the entry list in normal document flow. The app does not restore chapter-strip, sidebar, or article scroll positions. Below 900px, descriptions and unique abilities appear before portraits and facts, followed by the remaining prose. This uses shared source identifiers rather than translated headings, including city-state traits with no heading. Hidden chapter labels retain hover and keyboard-focus tooltips. Reading options include an optional Comfortable typography switch for increased prose line spacing; it defaults off and is saved in the browser.
 
 `data/ui-art.json` maps icon identifiers to bounds-checked sprite regions. Selected, content-addressed WebP atlases and chrome live in `public/images/game/`; source PNGs and the full extraction tree stay outside the deployment. `GameIcon.astro` renders CSS sprites and fluid SVG atlas views without a client runtime. Typography prefers locally installed Myriad Pro for body text and Minion Pro for headings, followed by generic UI/system fonts and platform fallbacks. East Asian text includes language-appropriate local fallbacks. No font files are downloaded or bundled. Missing entry-specific icons use explicit chapter symbols in navigation.
 
@@ -147,7 +161,7 @@ Production builds register `/sw.js`. After a page finishes loading and saving,
 recent articles and the current language's name-search catalog can be used offline.
 Search still lists unsaved entries; opening one shows an offline explanation until
 connectivity returns. The launch page and offline fallback are retained, alongside
-up to 80 recent pages, 220 assets, and 12 catalogs. Browser storage can be evicted;
+up to 80 recent pages, 220 assets, and 36 catalogs. Browser storage can be evicted;
 this is a convenience cache rather than a guaranteed offline download.
 
 HTML and catalogs refresh from the network when available. Fingerprinted assets
@@ -160,15 +174,16 @@ then enable offline mode and reload. Check artwork, search, an unsaved result, a
 closing/reopening the installed app. Deploy a changed build and confirm the update
 prompt reloads only when selected.
 
-Settings offers one complete offline download per language. Choose any supported
-language to save every entry across all sections, with artwork and search. Size
-estimates use uncompressed built-file sizes and include shared artwork, scripts,
-styles, the launch page, and search. Each download has its own
-cache, outside the automatic recent-page limits. Keep the page open while saving;
-progress, cancellation, and removal are available in settings. Incomplete downloads
-are never served offline and remain removable if the page was closed abruptly.
-A replacement is completed before the earlier copy is removed. Downloads from an
-earlier release remain readable offline and are labeled in settings when connected.
-Each language download stores shared assets once. Removing a download leaves the
-automatic recent-page cache intact, so recently read entries may still be accessible
-offline.
+Settings offers a separate download for each ruleset and language. Switch to the
+ruleset you want, then choose a language to save its articles, artwork, and search.
+The size estimate uses built-file sizes. Each download stores its own copy of
+shared artwork, scripts, and styles. Keep the page open while saving. Settings
+shows progress and lets you cancel or remove a download.
+
+While offline, the saved pack takes priority over recently visited pages and
+catalogs at the same URLs. Downloads from an earlier release remain readable
+and appear as earlier releases in settings once connected. A replacement keeps
+the earlier copy until all files are saved. The download checks the HTML and
+search catalog against its manifest and stops if the served files change during
+the transfer. Removing a pack leaves recently visited entries available in the
+automatic cache.

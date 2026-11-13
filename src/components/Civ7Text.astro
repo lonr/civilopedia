@@ -1,0 +1,12 @@
+---
+const { text } = Astro.props as { text: string };
+const glyphs: Record<string, string> = {
+  YIELD_PRODUCTION: '⚒', YIELD_GOLD: '●', YIELD_FOOD: '◈', YIELD_SCIENCE: '⚗',
+  YIELD_CULTURE: '♪', YIELD_HAPPINESS: '☼', YIELD_INFLUENCE: '✦', YIELD_CITIES: '▦',
+};
+const parts = text.split(/(\[(?:\/?(?:b|i|u|tip|color|link|blist|list|li)(?::[^\]]*)?|icon:[^\]]+|n|newline|br)\])/gi);
+---
+{parts.map(part => /^\[(?:n|newline|br)\]$/i.test(part) ? <br /> :
+  /^\[li\]$/i.test(part) ? <><br /><span aria-hidden="true">• </span></> :
+  /^\[icon:/i.test(part) ? <span class="inline-icon" title={part.slice(6, -1).replaceAll('_', ' ')}>{glyphs[part.slice(6, -1).toUpperCase()] ?? '◆'}</span> :
+  /^\[\/?(?:b|i|u|tip|color|link|blist|list|li)(?::[^\]]*)?\]$/i.test(part) ? null : part)}

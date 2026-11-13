@@ -1,9 +1,11 @@
 ---
 import {entryIcon,iconSprite} from '../lib/ui-art';
+import type {Ruleset} from '../lib/profiles';
+const ruleset=Astro.params.ruleset as Ruleset|undefined;
 interface Props {icon?:string;entry?:string;section?:string;size?:number;large?:boolean;fluid?:boolean;class?:string;label?:string;color?:string;}
 const {entry,section,size=32,large=false,fluid=false,class:className,label,color}=Astro.props;
-const icon=Astro.props.icon??(entry?entryIcon(entry):undefined)??(section?`ICON_CIVILOPEDIA_${section}`:undefined);
-const sprite=iconSprite(icon,large);
+const icon=Astro.props.icon??(entry?entryIcon(entry,ruleset):undefined)??(section?`ICON_CIVILOPEDIA_${section}`:undefined);
+const sprite=iconSprite(icon,large,ruleset);
 const scale=sprite?size/sprite.cell:1;
 const style=sprite&&color?`width:${size}px;height:${size}px;background-color:${color};mask-image:url(${sprite.src});mask-size:${sprite.width*scale}px ${sprite.height*scale}px;mask-position:${-sprite.x*scale}px ${-sprite.y*scale}px;mask-repeat:no-repeat`:sprite?`width:${size}px;height:${size}px;background-image:url(${sprite.src});background-size:${sprite.width*scale}px ${sprite.height*scale}px;background-position:${-sprite.x*scale}px ${-sprite.y*scale}px`: `width:${size}px;height:${size}px`;
 ---

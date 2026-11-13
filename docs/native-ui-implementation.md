@@ -4,8 +4,8 @@ This implementation uses the installed game's artwork and measurements, with ind
 
 ## Composition
 
-- `PageShell.astro`: native window-title frame, centered title, icon-only chapter ledge, search and history toolbar, a session visit-history strip and settings menu.
-- `EntryRail.astro`: 250px list with brown grid-button states and option-frame group headers. Native `details` elements provide keyboard-accessible expand/collapse behavior.
+- `PageShell.astro`: native window-title frame, centered title, icon-only chapter ledge, search toolbar and settings menu.
+- `EntryRail.astro`: 250px list with brown grid-button rows and static option-frame group headings.
 - Article route: independent scroll surface, native title and topic headers, translucent page/statistics frames, 256px atlas portrait inside the map frame, compass and divider footer.
 - Chapter and overview routes: the same list/reading-canvas hierarchy.
 - `global.css`: source-pixel border slices, sprite offsets, parchment tiling, burgundy backing, native typography and responsive layout.
@@ -16,7 +16,7 @@ This implementation uses the installed game's artwork and measurements, with ind
 
 Native grid definitions sometimes split a texture into exactly equal halves. CSS border-image needs a nonzero center sample to stretch an edge, so the web implementation reserves one source pixel on either side of the center while retaining the native displayed corner dimensions. This avoids missing panel edges and headings.
 
-Chapter buttons use 51px sprite steps; normal is row zero, hover row one, and pressed/selected row two. Selected chapters add `LaunchBar_HookSelectArrow`. Entry buttons use the corresponding 24px crops. These interaction mappings are implementation choices based on the native artwork; XML specifies the sheet increment, rather than naming every state row.
+Chapter buttons use 51px sprite steps; normal is row zero, hover row one, and pressed row two. The chapter links have no active selection state. Entry buttons use the corresponding 24px crops. These interaction mappings are implementation choices based on the native artwork; XML specifies the sheet increment, rather than naming every state row.
 
 Font stacks prefer locally installed Myriad Pro for body text and Minion Pro for headings. Generic UI/system families come next, followed by platform and language-appropriate fallbacks. East Asian pages retain sans-serif headings. No font files are downloaded or bundled, and there are no `@font-face` rules.
 
@@ -24,18 +24,16 @@ Font stacks prefer locally installed Myriad Pro for body text and Minion Pro for
 
 - Search lazily loads the current locale's existing catalog and uses the tested name-search index. Exact, prefix, then substring matches retain their established ranking. Results include chapter icons and names.
 - Arrow keys select results; Enter opens the selection; Escape or outside focus dismisses the list. A pending fetch cannot reopen a dismissed list. Failed loads have a retry action. `/` focuses search outside editable controls.
-- Chapter navigation supports left/right arrows and Home/End to move keyboard focus, with Enter following the link.
-- Native back/forward buttons maintain an encyclopedia-only session trail of up to fifty visits. Links and language switches use the same rule: remove any older occurrence of the destination and append it to the end, preserving all other records. Selecting a history entry moves the cursor without reordering records; subsequent links or language switches still append at the end. Each record keeps its original language, label, and link. Records carry ids for browser back/forward selection, and a bfcache restore re-reads the shared trail before writing so a restored page cannot erase newer records.
-- Group expansion and list scroll positions persist in session storage. The desktop sidebar stores them per locale/chapter, while the compact contents sheet stores them per visited page so each history entry remembers its own panel. The group containing the current entry opens by default until that page records a choice.
-- Legacy persistent reading-tab identities and storage remain readable for recovering titles. The current interface presents session visits in the access-history strip; it does not expose a saved-entry menu.
-- The access-history strip restores its horizontal position and scrolls only when the current visit lies outside the viewport, so opening a recorded visit does not move the strip. Every record also reserves the width of its bold label, so marking the current visit never resizes the strip on desktop or the compact layout.
-- Narrow screens collapse the entry index initially and use document scrolling instead of desktop independent panes. Desktop tooltips are replaced by accessible names and native link titles on the scrolling mobile chapter strip.
+- Chapter links use ordinary anchor navigation. The current chapter is not marked, and the app does not change or restore the strip's horizontal position.
+- Group headings and their entries are always visible. The app does not save group state, move the contents rail into an overlay, reveal the current entry by changing rail scroll position, or restore rail scroll positions.
+- The toolbar has no in-app visit-history bar or navigation arrows. Browser history is left to the browser, and the app does not write visit trails or article positions to `history.state`.
+- Narrow screens keep the entry index in normal document flow and use document scrolling instead of desktop independent panes. Desktop tooltips are replaced by accessible names and native link titles on the horizontally scrollable mobile chapter strip.
 
 ## Verification and limits
 
-Node tests exercise the actual control initialization with Happy DOM: search ranking, keyboard opening, dismissal during loading, error recovery, group restoration, mobile collapse, and history ordering. Pixel tests compare every exported state crop with the decoded original sheet. Happy DOM does not verify layout or rendering.
+Node tests exercise the actual search initialization with Happy DOM: search ranking, keyboard opening, dismissal during loading, and error recovery. Pixel tests compare every exported state crop with the decoded original sheet. Happy DOM does not verify layout or rendering.
 
-The implementation follows native geometry but is not a pixel-perfect claim. It adapts window size to the viewport, exposes website settings and visit history, preserves the optional dark appearance, and uses the current normalized article layouts. Browser inspection subsequently succeeded; desktop interactions and a 390×844 mobile viewport were checked. See the dated verification entries below for scope. Earlier entries record intermediate implementation states.
+The implementation follows native geometry but is not a pixel-perfect claim. It adapts window size to the viewport, exposes website settings, preserves the optional dark appearance, and uses the current normalized article layouts. Browser inspection subsequently succeeded; desktop interactions and a 390×844 mobile viewport were checked. See the dated verification entries below for scope. Earlier entries record intermediate implementation states.
 
 ## Chapter ledge correction (2026-10-29)
 
@@ -57,13 +55,13 @@ The current implementation follows the user's tested CSS: unitless cap/border/fi
 
 Browser access and native game screenshots were available for this pass. Live comparison with the supplied screenshot replaced the earlier unverified-layout limitation.
 
-- `native-window.css` preserves the native 1024×765 desktop canvas and scales it uniformly to the available viewport. Mobile layouts below 761px remain document-based. The title, chapter bar, and search/history row occupy separate grid rows; the window texture sits behind the content instead of adding a 55px layout border and blue footer.
+- `native-window.css` preserves the native 1024×765 desktop canvas and scales it uniformly to the available viewport. Mobile layouts below 761px remain document-based. The title, chapter bar, and search row occupy separate grid rows; the window texture sits behind the content instead of adding a 55px layout border and blue footer.
 - FrontPage entries render the 738×295 chapter map and localized Civilopedia title, instead of the ordinary article banner. The common game title key is now included in compact dictionaries.
 - The sidebar's tiled 16px banner was removed. Group headers combine the native brown backing and option-frame overlay; the left index and right reading area have independent scrollbars.
 - Native page-group SortIndex values are preserved in the snapshot/importer. The list, category groups, and adjacent-entry navigation use this order. Unvisited groups start collapsed; the current entry's group opens automatically. Versioned session keys avoid treating previously auto-expanded groups as intentional saved choices.
-- The footer compass/divider receive a dark tint matching the game. The minimum article frame height follows the native 660px frame plus its 18px top offset. New page loads reset the article scroll position while BFCache returns retain it.
+- The footer compass/divider receive a dark tint matching the game. The minimum article frame height follows the native 660px frame plus its 18px top offset. New browser history entries start the article at the top. Desktop article offsets are saved in history.state for reload and browser Back/Forward; BFCache returns retain their live position. Compact layouts leave document scrolling to the browser.
 
-The live browser verified group expansion/collapse, keyboard name-search selection and navigation to Warrior, the portrait/statistics article layout, and a 390×844 mobile viewport (collapsed index, no horizontal page overflow). The temporary viewport override was reset. Final screenshot: `artifacts/previews/native-intro.jpg` (local, excluded from deployment).
+The live browser verified group expansion/collapse, keyboard name-search selection and navigation to Warrior, the portrait/statistics article layout, and a 390×844 mobile viewport (collapsed index, no horizontal page overflow). This describes the earlier implementation; the group controls and history strip have since been removed. The temporary viewport override was reset. Final screenshot: `artifacts/previews/native-intro.jpg` (local, excluded from deployment).
 
 ## Window optical centering and blue-gutter coverage
 
@@ -251,3 +249,7 @@ and white class icons across all 24 imported City-States.
 ## Desktop visit-strip scrollbar clearance (2026-11-01)
 
 The desktop search/history row is now 38px tall. The history strip keeps its 3px top inset and 24px records, so the extra 4px moves the horizontal scrollbar clear of the labels. The entry index gives up its former 2px top inset and its first record's 2px top margin, so its first row stays in place while the page grid starts 4px lower. The search artwork keeps its previous vertical position instead of recentering in the taller row.
+
+## Navigation state removal (2026-11-03)
+
+The current interface no longer renders the in-app visit-history bar or its back/forward controls. Chapter links have no active-selection marker and do not programmatically move or restore the strip. Entry groups are static headings with all rows visible; sidebar group and scroll state are not persisted, and article scroll positions are not written to or restored from browser history. Compact layouts keep the contents list in the document flow. This section supersedes older behavior notes below where they describe those removed controls.

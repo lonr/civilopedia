@@ -1,8 +1,9 @@
 export const packPrefix='civilopedia-download-';
 export const packMarker='/__offline_pack__';
-export interface OfflineAsset {url:string;bytes:number;}
-export interface OfflineManifest {version:string;locale:string;assets:OfflineAsset[];}
-export interface OfflinePack {id:string;locale:string;title:string;version:string;bytes:number;files:number;complete:boolean;}
+export interface OfflineAsset {url:string;bytes:number;sha256?:string;}
+export interface OfflineManifest {version:string;locale:string;ruleset?:string;assets:OfflineAsset[];}
+export class OfflineAssetChanged extends Error {}
+export interface OfflinePack {id:string;locale:string;ruleset?:string;title:string;version:string;bytes:number;files:number;complete:boolean;}
 
 export function packAssets(manifest:OfflineManifest):OfflineAsset[]{
  return [...new Map(manifest.assets.map(asset=>[asset.url,asset])).values()];
@@ -14,7 +15,7 @@ export async function downloadPack(manifest:OfflineManifest,title:string,options
  const name=packPrefix+crypto.randomUUID();
  const cache=await storage.open(name);
  try{
-  const pack:OfflinePack={id:manifest.locale,locale:manifest.locale,title,version:manifest.version,bytes:assets.reduce((sum,asset)=>sum+asset.bytes,0),files:assets.length,complete:false};
+  const pack:OfflinePack={id:manifest.ruleset&&manifest.ruleset!=='standard'?`${manifest.ruleset}/${manifest.locale}`:manifest.locale,locale:manifest.locale,ruleset:manifest.ruleset,title,version:manifest.version,bytes:assets.reduce((sum,asset)=>sum+asset.bytes,0),files:assets.length,complete:false};
   const marker=()=>new Response(JSON.stringify(pack),{headers:{'Content-Type':'application/json'}});
   await cache.put(packMarker,marker());
   let done=0;
@@ -22,6 +23,12 @@ export async function downloadPack(manifest:OfflineManifest,title:string,options
    options.signal.throwIfAborted();
    const response=await request(asset.url,{signal:options.signal,headers:{'X-Civilopedia-Download':'1'},cache:'no-cache'});
    if(!response.ok||response.redirected)throw new Error(`Download failed: ${asset.url}`);
+   if(asset.sha256){
+    const hash=await crypto.subtle.digest('SHA-256',await response.clone().arrayBuffer());
+    const actual=Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
+    if(actual!==asset.sha256)throw new OfflineAssetChanged(`Downloaded file changed: ${asset.url}`);
+   }
+   options.signal.throwIfAborted();
    await cache.put(asset.url,response);
    options.progress(++done,assets.length);
   }

@@ -35,3 +35,9 @@ pnpm-debug.log*
 artifacts/
 __pycache__/
 *.pyc
+
+# Installed Civilization VI profile bundles
+/data/profiles/
+
+# Installed Civilization VII preview bundle
+/data/civ7-preview/
