@@ -33,10 +33,51 @@ async function checkChapterOrder(tab: import('playwright-core').Page, game: stri
     assert.equal(await tab.locator('.chapter-nav a:visible').count(), expected.length);
     assert.equal(await tab.locator('.chapter-nav a').evaluateAll(elements => elements.every(link => {
       const bounds = link.getBoundingClientRect();
-      return !!link.getAttribute('aria-label') && link.getAttribute('title') === link.getAttribute('aria-label') && bounds.width >= 44 && bounds.height >= 44;
+      const tooltip = document.getElementById(link.getAttribute('interestfor') ?? '');
+      return !!link.getAttribute('aria-label') && !link.hasAttribute('title') && tooltip?.textContent === link.getAttribute('aria-label') && bounds.width >= 44 && bounds.height >= 44;
     })), true);
+    for (const index of [0, expected.length - 1]) {
+      await tab.locator('.chapter-nav a').nth(index).hover();
+      const edgeTooltip = tab.locator('.chapter-tooltip:popover-open');
+      await edgeTooltip.waitFor({ state: 'visible', timeout: 500 });
+      await tab.evaluate(() => new Promise(requestAnimationFrame));
+      const bounds = await edgeTooltip.boundingBox();
+      assert.ok(bounds && bounds.x >= 11 && bounds.x + bounds.width <= width - 11, 'Tooltips remain inside the viewport at both ends of wrapped navigation');
+      await tab.keyboard.press('Escape');
+      await tab.mouse.move(0, 0);
+    }
   }
   await tab.setViewportSize(viewport);
+  const linksForTooltip = tab.locator('.chapter-nav a');
+  const tooltip = tab.locator('.chapter-tooltip:popover-open');
+  await linksForTooltip.nth(0).hover();
+  await tooltip.waitFor({ state: 'visible', timeout: 500 });
+  assert.equal(await tooltip.innerText(), await linksForTooltip.nth(0).getAttribute('aria-label'));
+  const firstTooltip = await tooltip.boundingBox();
+  const firstLink = await linksForTooltip.nth(0).boundingBox();
+  assert.ok(firstTooltip && firstLink && Math.abs(firstTooltip.x + firstTooltip.width / 2 - firstLink.x - firstLink.width / 2) < 1 && Math.abs(firstTooltip.y - firstLink.y - firstLink.height - 8) < 1, 'Tooltip is centered below its own chapter');
+  await linksForTooltip.nth(0).hover({ position: { x: 10, y: 10 } });
+  assert.deepEqual(await tooltip.boundingBox(), firstTooltip, 'Moving within an icon does not move its tooltip');
+  await linksForTooltip.nth(1).hover();
+  await tab.waitForFunction(() => document.querySelector('.chapter-tooltip:popover-open')?.textContent === document.querySelectorAll('.chapter-nav a')[1].getAttribute('aria-label'), undefined, { timeout: 500 });
+  const secondTooltip = await tooltip.boundingBox();
+  const secondLink = await linksForTooltip.nth(1).boundingBox();
+  assert.ok(secondTooltip && secondLink && Math.abs(secondTooltip.x + secondTooltip.width / 2 - secondLink.x - secondLink.width / 2) < 1 && Math.abs(secondTooltip.y - secondLink.y - secondLink.height - 8) < 1, 'Each chapter has its own tooltip position');
+  await tooltip.hover();
+  await tab.waitForTimeout(250);
+  assert.equal(await tooltip.isVisible(), true, 'Tooltip stays open when its content is hovered');
+  await tab.keyboard.press('Escape');
+  assert.equal(await tooltip.count(), 0, 'Escape dismisses the tooltip');
+  await tab.mouse.move(0, 0);
+  await linksForTooltip.nth(0).focus();
+  await tab.keyboard.press('Tab');
+  await tab.waitForFunction(() => document.querySelector('.chapter-tooltip:popover-open')?.textContent === document.querySelectorAll('.chapter-nav a')[1].getAttribute('aria-label'), undefined, { timeout: 500 });
+  assert.equal(await tooltip.innerText(), await linksForTooltip.nth(1).getAttribute('aria-label'));
+  await tab.keyboard.press('Escape');
+  assert.equal(await tooltip.count(), 0, 'Escape dismisses without moving keyboard focus');
+  assert.equal(await linksForTooltip.nth(1).evaluate(element => element === document.activeElement), true);
+  await linksForTooltip.nth(1).blur();
+  checks.push(`Civilization ${game}: immediate tooltips stay below their own chapters, remain stationary as the pointer moves, support hover and keyboard focus, and dismiss with Escape`);
   await tab.screenshot({ path: `${paths.reports}/chapters-civ${game}.png` });
   checks.push(`Civilization ${game}: every chapter stays icon-only from 390px to 7680px with named 44px targets`);
 }

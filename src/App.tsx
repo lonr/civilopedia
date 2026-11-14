@@ -1,4 +1,4 @@
-import { createSignal, createMemo, createDeferred, isPending, until, onSettled, For, Show } from 'solid-js';
+import { createSignal, createMemo, createDeferred, createUniqueId, isPending, until, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
 import { href, parseRoute, profileFor, initialPage, contentBase, articlePath, packId, plain, type Route, type Page, type Catalog, type Article, type Game, type Pack, type Image } from './app/model';
 import RichText, { GameImage, RichTextBlocks } from './app/RichText';
@@ -23,7 +23,33 @@ function ChapterIcon(props: { section: string; image?: Image }) {
 }
 
 function ChapterLink(props: { url: string; section: string; icon?: Image; label: string; current: boolean }) {
-  return <a href={props.url} aria-label={props.label} title={props.label} aria-current={props.current ? 'page' : undefined}><ChapterIcon section={props.section} image={props.icon} /></a>;
+  const tooltipId = createUniqueId();
+  let link!: HTMLAnchorElement;
+  function positionTooltip(event: ToggleEvent & { currentTarget: HTMLDivElement }) {
+    if (event.newState !== 'open') return;
+    const tooltip = event.currentTarget;
+    dismissChapterTooltips(tooltip);
+    const anchor = link.getBoundingClientRect();
+    const center = anchor.left + anchor.width / 2;
+    tooltip.style.left = `${center}px`;
+    tooltip.style.top = `${anchor.bottom + 8}px`;
+    // Measure after the popover opens, then keep long labels inside the viewport.
+    requestAnimationFrame(() => {
+      if (!tooltip.matches(':is(:popover-open, .\\:popover-open)')) return;
+      const bounds = tooltip.getBoundingClientRect();
+      tooltip.style.left = `${Math.max(12 + bounds.width / 2, Math.min(center, innerWidth - 12 - bounds.width / 2))}px`;
+      if (anchor.bottom + 8 + bounds.height > innerHeight - 12) {
+        tooltip.style.top = `${Math.max(12, anchor.top - 8 - bounds.height)}px`;
+      }
+    });
+  }
+  return <><a ref={link} href={props.url} aria-label={props.label} {...{ interestfor: tooltipId }} aria-current={props.current ? 'page' : undefined}><ChapterIcon section={props.section} image={props.icon} /></a><div id={tooltipId} class="chapter-tooltip" popover="hint" role="tooltip" onBeforeToggle={positionTooltip}>{props.label}</div></>;
+}
+
+function dismissChapterTooltips(except?: HTMLElement) {
+  document.querySelectorAll<HTMLElement>('.chapter-tooltip').forEach(tooltip => {
+    if (tooltip !== except && tooltip.matches(':is(:popover-open, .\\:popover-open)')) tooltip.hidePopover();
+  });
 }
 
 const requests = new Map<string, Promise<any>>();
@@ -108,6 +134,7 @@ export default function App() {
     links[next].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   }
   async function navigate(url: URL, mode: 'push' | 'pop' | 'replace' = 'push', scroll = 0) {
+    dismissChapterTooltips();
     const next = parseRoute(url.pathname), request = ++ticket;
     setBusy(true); setError('');
     try {
@@ -184,6 +211,12 @@ export default function App() {
   }
   onSettled(() => {
     setHydrated(true); setOnline(navigator.onLine);
+    void (async () => {
+      if (!('popover' in HTMLElement.prototype)) await import('@oddbird/popover-polyfill');
+      if (!('interestForElement' in HTMLButtonElement.prototype)) await import('interestfor');
+    })();
+    const dismissTooltips = () => dismissChapterTooltips();
+    addEventListener('scroll', dismissTooltips, true); addEventListener('resize', dismissTooltips);
     const connection = () => setOnline(navigator.onLine);
     addEventListener('online', connection); addEventListener('offline', connection);
     const click = (event: MouseEvent) => {
@@ -217,7 +250,7 @@ export default function App() {
       }).catch(failure => setError('Offline setup failed: ' + String(failure)));
       void installedPacks().then(setSaved).catch(failure => setError('Offline storage is unavailable: ' + String(failure)));
     }
-    return () => { document.removeEventListener('click', click); removeEventListener('popstate', pop); removeEventListener('online', connection); removeEventListener('offline', connection); controller?.abort(); history.scrollRestoration = 'auto'; };
+    return () => { document.removeEventListener('click', click); removeEventListener('popstate', pop); removeEventListener('online', connection); removeEventListener('offline', connection); removeEventListener('scroll', dismissTooltips, true); removeEventListener('resize', dismissTooltips); controller?.abort(); history.scrollRestoration = 'auto'; };
   });
   const EntryList = (props: { group: string }) => <ul><For each={results().groups.get(props.group) ?? []}>{item => <li><a href={itemLink(item.path)} aria-current={item.path === (route() ? articlePath(route()!) : '') ? 'page' : undefined}><span>{item.name}</span><small>{plain(item.section)}</small></a></li>}</For></ul>;
   return <div class="app" data-game={route()?.game} data-hydrated={hydrated() ? 'true' : 'false'}>

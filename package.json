@@ -28,15 +28,17 @@
     "verify:targets": "node tools/verify-targets.ts"
   },
   "dependencies": {
-    "solid-js": "2.0.0-rc.21",
-    "@solidjs/web": "2.0.0-rc.21"
+    "@oddbird/popover-polyfill": "^0.7.3",
+    "@solidjs/web": "2.0.0-rc.21",
+    "interestfor": "^1.0.14",
+    "solid-js": "2.0.0-rc.21"
   },
   "devDependencies": {
     "@solidjs/vite-plugin": "3.0.0-next.57",
     "@types/node": "^26.6.5",
+    "playwright-core": "1.65.0",
     "typescript": "6.0.3",
     "vite": "8.3.8",
-    "playwright-core": "1.65.0",
     "wrangler": "^4.152.0"
   },
   "packageManager": "pnpm@12.15.0",
