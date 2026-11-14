@@ -201,3 +201,19 @@ article .text-list .text-list { font: inherit; margin: .25em 0; }
 }
 
 .header-actions .language-select { flex-shrink: 0; max-inline-size: 40%; }
+
+/* Search and the independently scrolling results share one rail frame. */
+.rail { padding: 12px 7px; }
+.rail-search { display: block; flex: 0 0 auto; padding: 0 5px 12px; border-block-end: 1px solid var(--line); }
+.rail-search .search-field input { padding-inline: 12px 42px; font-size: 1.125rem; border-radius: 10px; }
+.rail-search .search-symbol { inset-inline-end: 17px; inline-size: 18px; block-size: 18px; border-width: 3px; }
+.rail-search .search-symbol::after { inset-block-start: 13px; inset-inline-start: 11px; inline-size: 9px; block-size: 3px; }
+.rail-search p { margin: 7px 3px 0; color: var(--muted); font: .8rem/1.4 system-ui, sans-serif; }
+.search-status:empty { display: none; }
+.rail .article-list { flex: 1; min-block-size: 0; margin: 0; padding: 8px 0 0; }
+.article-list a:focus-visible { outline-offset: -2px; background: #22465a; color: #ffe6aa; }
+.article-list.searching small { display: block; font: .8rem/1.4 system-ui, sans-serif; }
+.header-actions { flex: 0 0 auto; margin-inline-start: auto; }
+.header-actions .language-select { max-inline-size: 100%; }
+@media (max-width: 850px) { .rail { max-block-size: none; } .rail .article-list { max-block-size: 240px; } }
+@media (forced-colors: active) { .article-list a:focus-visible { background: Highlight; color: HighlightText; } }

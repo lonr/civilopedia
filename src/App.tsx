@@ -1,9 +1,10 @@
-import { createSignal, onSettled, For, Show } from 'solid-js';
+import { createSignal, createMemo, createDeferred, isPending, until, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
 import { href, parseRoute, profileFor, initialPage, contentBase, articlePath, packId, plain, type Route, type Page, type Catalog, type Article, type Game, type Pack, type Image } from './app/model';
 import RichText, { GameImage, RichTextBlocks } from './app/RichText';
 import Rail from './app/Rail';
 import EntryGroup from './app/EntryGroup';
+import { indexCatalog, searchCatalog, yieldToInput } from './app/search';
 import { installedPacks, installPack, removePack, type InstalledPack } from './offline/packs';
 import './app/style.css';
 import combatAtlas from '../public/images/game/FontIcons-6b01f6218eef.webp';
@@ -39,6 +40,7 @@ const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
 export default function App() {
   const [page, setPage] = createSignal(import.meta.env.SSR ? getRequestEvent()!.locals.page as Page : initialPage());
   const [query, setQuery] = createSignal(''), [chapter, setChapter] = createSignal(page().route?.section ?? '');
+  const [searchQuery, setSearchQuery] = createSignal('');
   const [error, setError] = createSignal(''), [busy, setBusy] = createSignal(false), [hydrated, setHydrated] = createSignal(false);
   const [saved, setSaved] = createSignal<InstalledPack[]>([]), [download, setDownload] = createSignal(false), [progress, setProgress] = createSignal(0), [estimate, setEstimate] = createSignal<Pack | null>(null);
   const [shellReady, setShellReady] = createSignal(false), [online, setOnline] = createSignal(true);
@@ -47,16 +49,19 @@ export default function App() {
   const route = () => page().route;
   const ui = (key: keyof typeof english) => (route()?.locale.startsWith('zh-') ? chinese : english)[key];
   const profile = () => route() ? profileFor(library(), route()!) : undefined;
-  const items = () => page().catalog?.sections.flatMap(section => section.items.map(item => ({ ...item, section: section.name, sectionId: section.id }))) ?? [];
+  const catalog = createMemo(() => page().catalog);
+  const index = createMemo(() => indexCatalog(catalog()));
+  const items = () => index().items;
   const current = () => items().find(item => item.path === (route() ? articlePath(route()!) : ''));
-  const results = () => {
-    const term = query().normalize('NFKC').trim().toLocaleLowerCase(route()?.locale);
-    const normalized = (name: string) => name.normalize('NFKC').toLocaleLowerCase(route()?.locale);
-    const rank = (name: string) => normalized(name) === term ? 3 : normalized(name).startsWith(term) ? 2 : 1;
-    return items().filter(item => (!chapter() || item.sectionId === chapter()) && (!term || normalized(item.name).includes(term)))
-      .sort((a, b) => term ? rank(b.name) - rank(a.name) : 0);
-  };
-  const groups = () => [...new Set(results().map(item => item.group || item.section))];
+  const results = createDeferred(() => {
+    const source = index(), term = searchQuery(), section = chapter();
+    const compute = () => searchCatalog(source, term, section);
+    // Initial SSR/hydration and clearing are synchronous. Subsequent searches
+    // yield a browser task; createDeferred keeps previous results visible and
+    // prevents an obsolete async answer from replacing a newer query.
+    return import.meta.env.SSR || !term.trim() ? compute() : yieldToInput().then(compute);
+  });
+  const groups = createMemo(() => [...results().groups.keys()]);
   // Catalog order comes from each game's extracted Civilopedia chapters.
   const primarySections = () => page().catalog?.sections ?? [];
   const title = () => page().status === 404 ? ui('unavailable') : page().article?.title ?? (route()?.section ? page().catalog?.sections.find(section => section.id === route()!.section)?.name : profile()?.name) ?? 'Knowledge shapes civilization.';
@@ -72,6 +77,31 @@ export default function App() {
     return href({ ...next, section, id });
   }
   const itemLink = (path: string) => { const [section, id] = path.split('/'); return href({ ...route()!, section, id }); };
+  async function searchKey(event: KeyboardEvent) {
+    // IME confirmation and native editing/modifier shortcuts belong to the input.
+    if (event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const input = document.getElementById('search') as HTMLInputElement | null;
+    if (!input?.value.trim() || !['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)) return;
+    const target = event.target;
+    if (target !== input && !(target instanceof HTMLAnchorElement)) return;
+    if (event.key === 'Escape') { event.preventDefault(); input.focus({ preventScroll: true }); return; }
+    // Result links retain their native Enter behavior and browser link actions.
+    if (event.key === 'Enter' && target !== input) return;
+    event.preventDefault();
+    const value = input.value;
+    await until(results);
+    // Do not move focus or open an old result after further typing/navigation.
+    if (!input.isConnected || input.value !== value || document.activeElement !== target) return;
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('#article-results a')].filter(link => link.checkVisibility());
+    if (!links.length) return;
+    if (event.key === 'Enter') { links[0].click(); return; }
+    const position = links.indexOf(target as HTMLAnchorElement);
+    if (event.key === 'ArrowUp' && position === 0) { input.focus({ preventScroll: true }); return; }
+    const next = position < 0 ? (event.key === 'ArrowDown' ? 0 : links.length - 1)
+      : Math.min(links.length - 1, position + (event.key === 'ArrowDown' ? 1 : -1));
+    links[next].focus({ preventScroll: true });
+    links[next].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  }
   async function navigate(url: URL, mode: 'push' | 'pop' | 'replace' = 'push', scroll = 0) {
     const next = parseRoute(url.pathname), request = ++ticket;
     setBusy(true); setError('');
@@ -89,8 +119,8 @@ export default function App() {
       }
       if (request !== ticket) return;
       const same = next && route() && packId(next) === packId(route()!);
-      if (!same) { setQuery(''); setChapter(next?.section ?? ''); setEstimate(null); }
-      else if (!query()) setChapter(next?.section ?? '');
+      if (!same) { setQuery(''); setSearchQuery(''); setChapter(next?.section ?? ''); setEstimate(null); }
+      else setChapter(next?.section ?? '');
       if (mode === 'push') { history.replaceState({ scroll: scrollY }, ''); history.pushState({ scroll: 0 }, '', url.pathname); }
       if (mode === 'replace') history.replaceState({ scroll: 0 }, '', url.pathname);
       setPage({ route: next, library: library(), catalog, article, status: 200 });
@@ -162,17 +192,22 @@ export default function App() {
     }
     return () => { document.removeEventListener('click', click); removeEventListener('popstate', pop); removeEventListener('online', connection); removeEventListener('offline', connection); controller?.abort(); history.scrollRestoration = 'auto'; };
   });
-  const EntryList = (props: { group: string }) => <ul><For each={results().filter(item => (item.group || item.section) === props.group)}>{item => <li><a href={itemLink(item.path)} aria-current={item.path === (route() ? articlePath(route()!) : '') ? 'page' : undefined}><span>{item.name}</span><small>{plain(item.section)}</small></a></li>}</For></ul>;
+  const EntryList = (props: { group: string }) => <ul><For each={results().groups.get(props.group) ?? []}>{item => <li><a href={itemLink(item.path)} aria-current={item.path === (route() ? articlePath(route()!) : '') ? 'page' : undefined}><span>{item.name}</span><small>{plain(item.section)}</small></a></li>}</For></ul>;
   return <div class="app" data-game={route()?.game} data-hydrated={hydrated() ? 'true' : 'false'}>
     <a class="skip" href="#article-title">Skip to article</a>
     <header class="masthead"><div class="brand-group"><a class="brand-seal" href="/" aria-label="Civilopedia home"><img class="seal" src="/icons/icon-512.png" width="144" height="144" alt="" /></a><div class="brand-copy"><a class="brand" href="/">Civilopedia</a><Show when={route()} fallback={<small class="brand-subtitle">The Civilization Encyclopedia</small>}><div class="header-selectors">
       <label class="sr-only" for="game">{ui('game')}</label><select class="header-select" id="game" name="game" value={route()!.game} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href(defaultRoute(select.value as Game)), location.href)); select.value = route()!.game; }}><For each={library().games}>{game => <option value={game.id}>{game.name}</option>}</For></select>
       <label class="sr-only" for="edition">{ui('edition')}</label><select class="header-select" id="edition" name="edition" value={route()!.profile} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(variantLink(select.value), location.href)); select.value = route()!.profile; }}><For each={library().games.find(game => game.id === route()!.game)?.profiles}>{edition => <option value={edition.id}>{edition.name}</option>}</For></select>
-    </div></Show></div></div><Show when={route()}><div class="header-actions"><label class="sr-only" for="search">{ui('search')}</label><div class="search-field"><input id="search" type="search" placeholder="Search the Civilopedia…" value={query()} onInput={event => setQuery(event.currentTarget.value)} /><span class="search-symbol" aria-hidden="true" /></div><Show when={profile()}><label class="sr-only" for="language">{ui('language')}</label><select class="header-select language-select" id="language" name="language" value={route()!.locale} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href({ ...route()!, locale: select.value }), location.href)); select.value = route()!.locale; }}><For each={profile()!.locales}>{locale => <option value={locale.id} lang={locale.id}>{locale.name}</option>}</For></select></Show><a class="settings-link" href="#preferences" aria-label="Settings and offline library"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></a></div></Show></header>
+    </div></Show></div></div><Show when={route()}><div class="header-actions"><Show when={profile()}><label class="sr-only" for="language">{ui('language')}</label><select class="header-select language-select" id="language" name="language" value={route()!.locale} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href({ ...route()!, locale: select.value }), location.href)); select.value = route()!.locale; }}><For each={profile()!.locales}>{locale => <option value={locale.id} lang={locale.id}>{locale.name}</option>}</For></select></Show><a class="settings-link" href="#preferences" aria-label="Settings and offline library"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></a></div></Show></header>
     <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label="Chapters"><For each={primarySections()}>{section => <ChapterLink url={href({ ...route()!, section: section.id, id: '' })} section={section.id} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
     <div class={route() && page().catalog ? 'workspace' : 'landing'}>
       <Show when={route() && page().catalog}><Rail>
-        <nav class="article-list" aria-label="Articles"><For each={groups()}>{group => <Show when={groups().length > 1} fallback={<EntryList group={group} />}><EntryGroup label={group} reveal={query() !== '' || group === (current()?.group || current()?.section)}><EntryList group={group} /></EntryGroup></Show>}</For><Show when={!results().length}><p class="empty">{page().catalog!.full ? ui('empty') : 'Open a chapter to browse all entries.'}</p></Show></nav>
+        <search class="rail-search" aria-label={ui('search')}>
+          <label class="sr-only" for="search">{ui('search')}</label>
+          <div class="search-field"><input id="search" name="q" type="search" placeholder={route()!.locale.startsWith('zh-') ? '搜索所有章节…' : 'Search all chapters…'} aria-controls="article-results" value={query()} spellcheck={false} autocapitalize="none" onKeyDown={searchKey} onInput={event => { setQuery(event.currentTarget.value); if (!event.isComposing) setSearchQuery(event.currentTarget.value); }} onCompositionEnd={event => { setQuery(event.currentTarget.value); setSearchQuery(event.currentTarget.value); }} /><span class="search-symbol" aria-hidden="true" /></div>
+          <p class="search-status" role="status">{results().term ? (route()!.locale.startsWith('zh-') ? `${results().items.length} 个匹配词条` : `${results().items.length} matching articles`) : ''}</p>
+        </search>
+        <nav id="article-results" class={results().term ? "article-list searching" : "article-list"} aria-label="Articles" aria-busy={isPending(results) ? 'true' : 'false'} onKeyDown={searchKey}><For each={groups()}>{group => <Show when={groups().length > 1} fallback={<EntryList group={group} />}><EntryGroup label={group} reveal={!!results().term || group === (current()?.group || current()?.section)}><EntryList group={group} /></EntryGroup></Show>}</For><Show when={!results().items.length}><p class="empty">{page().catalog!.full ? ui('empty') : 'Open a chapter to browse all entries.'}</p></Show></nav>
       </Rail></Show>
       <main aria-busy={busy() ? 'true' : 'false'}>
         <Show when={error()}><p role="alert" class="error">{error()} <button onClick={() => void navigate(new URL(location.href), 'replace')}>Retry</button></p></Show>
