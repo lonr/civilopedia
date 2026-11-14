@@ -29,7 +29,7 @@ export type Civ7Page = {
   unitFacts: UnitFacts | null; panels: string[]; sidebar: SidebarBox[];
 };
 type Civ7Content = {
-  sections: { id: string; name: string }[];
+  sections: { id: string; name: string; icon: string }[];
   groups: { section: string; id: string; name: string }[];
   pages: Civ7Page[];
 };

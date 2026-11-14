@@ -22,7 +22,7 @@ await Promise.all(Array.from({ length: 4 }, async () => {
 }));
 const notFound = await handleRequest(new Request('http://localhost/not-a-page/', { headers: { accept: 'text/html' } }));
 assert.equal(notFound.status, 404); writeFileSync(`${paths.client}/404.html`, await notFound.text());
-const assets = readdirSync(`${paths.client}/assets`).filter(file => /\.(?:js|css)$/.test(file)).map(file => '/assets/' + file);
+const assets = readdirSync(`${paths.client}/assets`).filter(file => /\.(?:js|css|webp)$/.test(file)).map(file => '/assets/' + file);
 const shell = ['/offline/', '/library.json', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', ...assets];
 writeFileSync(`${paths.client}/sw.js`, readFileSync('src/offline/service-worker.js', 'utf8').replace('__RELEASE__', library.version).replace('/*__SHELL_ASSETS__*/ []', JSON.stringify(shell)));
 if (library.site && !library.noindex) {

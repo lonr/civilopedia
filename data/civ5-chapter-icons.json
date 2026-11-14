@@ -1,0 +1,187 @@
+{
+  "source": "Assets/DLC/Expansion2/UI/Civilopedia/CivilopediaScreen.xml",
+  "sourceSha256": "4ebb721263713c82601266aeb37c6a0317f1f715e003eaaae7722d5bd1604e05",
+  "image": {
+    "path": "/images/game/civ5-chapters-308bbd465075.webp",
+    "bytes": 35480,
+    "sha256": "308bbd4650750bf9b74c4ef81dd7abb0d7ea34efe7627d85aebb906b42b1d800"
+  },
+  "sections": {
+    "home": {
+      "cell": 50,
+      "x": 0,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsHome.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "f720c70d41aa145a9b5fb3b562c43440000fd3fbdf2bba3d0fcfc124402a8b7d",
+      "indexSha256": "43b196d9632dd1dffaa67f22abdee7ecfcba4c8b240406264609ad752d412f1f"
+    },
+    "concepts": {
+      "cell": 50,
+      "x": 50,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsGameplay.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "d532e931c1fd2884dab2c33299c8c0f326cd90866125bafd3e6872c6447bf84a",
+      "indexSha256": "d14503dff161ee53e6563025b6cee922da2b5a0e67f9bd1fd994b102e4b34a56"
+    },
+    "technologies": {
+      "cell": 50,
+      "x": 100,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsTechnology.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "aa9efb73227fbf08c13ee3e06dac0aea282cfac51b11b090ef4ebfa7a17dd571",
+      "indexSha256": "e72476fcfc8e5432ce50d5d021c22c312d53e3724accf9ab5bb328599f919cbb"
+    },
+    "units": {
+      "cell": 50,
+      "x": 150,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsUnit.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "1f2d84d61f16171329801c6feaef6c9bbdd85eaa44511d25b779b86eff91203c",
+      "indexSha256": "c9614ae095f52b9abe5e8d615088fc0ea1703768f28a2abe5e059eb45486be62"
+    },
+    "promotions": {
+      "cell": 50,
+      "x": 200,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsPromotions.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "fcd9318f8eaf197360bfd5ed0b25dc22d181a76c6f9166e44aee7e9c4df72c36",
+      "indexSha256": "4ec1ba4d31e8f6b09bf6dc42f8aeb962cc13c5c6eed565f118e6c8963c00a2d1"
+    },
+    "buildings": {
+      "cell": 50,
+      "x": 250,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsBuildings.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "028e8939fe35b0e0d7bf661282bb205bc55b11e7c786aac0c6875a3bfe6f0b45",
+      "indexSha256": "d72df658d23350859d0d7931dccbec9b839f372767e16fe346a9221a77a64a43"
+    },
+    "wonders": {
+      "cell": 50,
+      "x": 300,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsWonders.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "07ff2fc524ee643490846250269383b8c8d784cb0608ffedb06cbe907a561818",
+      "indexSha256": "36f40006ef383be997a126860cf6521747ff7c4f7c61540bdd7e120340e26395"
+    },
+    "policies": {
+      "cell": 50,
+      "x": 350,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsSocialPolicy.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "4ec362457bdaa405046c94dc033c55604a58d5b126c04f94c553fccfd67b2edc",
+      "indexSha256": "7f6887245ad9bc35d44fa5a6f93c51c9a234fd832bff06b13f88531977e9c5ba"
+    },
+    "people": {
+      "cell": 50,
+      "x": 400,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsGreatPersons.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "433ba9f7b3085a40919e9411a07e3c336e2753b72527947fca0faf17e5e0e6a1",
+      "indexSha256": "f1ae182bb7cb26dbdb36e88c26712b0a58171e339b795ab5facc6070b506fb56"
+    },
+    "civilizations": {
+      "cell": 50,
+      "x": 450,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsCivsCityStates.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "2e3e0b006c8557b3c3cee57b13d4b382e63cf3f47e7f34614971219712738e6e",
+      "indexSha256": "1c5ccb8cc8d21b8159af2d9093d7b253ccdb2e30a12a1d6331eb2b59cef9516b"
+    },
+    "city-states": {
+      "cell": 50,
+      "x": 500,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsCities.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "f6db66670db36f6d37297b8831217cdfea8efb46dc843230cc6dd5fa3dfd13d5",
+      "indexSha256": "6c2272c34e3524d0aa3ceaeb9a9a398377d69ac4107a53ef2ff9d159ebbf2b66"
+    },
+    "terrain": {
+      "cell": 50,
+      "x": 550,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsTerrian.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "50a09bec6ce7ea11d9733709b1bf6216aaeab501accb0bf44d3ec20447c45694",
+      "indexSha256": "1f1c29ca41d959eb1c6eb0c20d11bea679747f15dac936de1a781378b219052f"
+    },
+    "resources": {
+      "cell": 50,
+      "x": 600,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsResourcesImprovements.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "d91da3483eec11f1e9f675bfe867f703d540e53dd8966269e0a9d8d2967b10e2",
+      "indexSha256": "b7486895796faf7e4d0a3ba42e1571ccd4b1398e924d5e88217c6c7ba3c674b9"
+    },
+    "improvements": {
+      "cell": 50,
+      "x": 650,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsImprovements.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "21e7ac630f682d61e3c1413f2db2f085f50f37ba37de4d4b43c8d36355a56933",
+      "indexSha256": "b2ed51ba2ad4aa74c057f29223f9f4fbe0dd2bf8e71bd236c4c88673e1d82c8c"
+    },
+    "beliefs": {
+      "cell": 50,
+      "x": 700,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsReligion.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "4344135ad431aaac658e6e8d0a37d25e6967ff59ace3da5892ec01c1b701ac31",
+      "indexSha256": "3353b69bb3c385567cde826b90277a48989361472c3963b76f568c5a7905a8d4"
+    },
+    "world-congress": {
+      "cell": 50,
+      "x": 750,
+      "y": 0,
+      "width": 800,
+      "height": 50,
+      "texture": "CivilopediaTopButtonsWorldCongress.dds",
+      "archive": "Resource/DX9/Expansion2UITextures.fpk",
+      "ddsSha256": "e461e9fb157354ab32b4690e654ac99ecb30934db24b8a06ae84c028d34af25b",
+      "indexSha256": "89230b9649c52f3ba70f72d3ffa7c22eb8552b9e597591f47d9e3a212ea01284"
+    }
+  }
+}

@@ -49,7 +49,7 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
       const localize = makeLocalizer(rows.entries, english.entries, locale.slug);
       const lookup = (source: string) => expressions[source] ? nativeFactText(expressions[source], rows.entries, english.entries, locale.slug) : localize(source);
       const text = (key: string) => key.startsWith('LOC_') || key.includes('{LOC_') ? lookup(key) : ui(locale.id, key);
-      const sections = content.sections.map(section => ({ id: slug(section.id), name: text(section.name), count: 0, items: [] as Catalog['sections'][number]['items'] }));
+      const sections = content.sections.map(section => ({ id: slug(section.id), name: text(section.name), icon: sprite('ICON_CIVILOPEDIA_' + section.id), count: 0, items: [] as Catalog['sections'][number]['items'] }));
       const map = new Map<string, Article>();
       for (const entry of content.entries) {
         const path = slug(entry.section) + '/' + slug(entry.id);
@@ -96,11 +96,22 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
     validateCiv7Bundle('data/civ7-preview'); process.env.CIV7_PREVIEW = '1';
     const { civ7Profiles, civ7Localizer, civ7Path } = await import('../src/lib/civ7.ts');
     const { civ7ArticleView, civ7BrowseView } = await import('../src/lib/civ7-view.ts');
+    const chapterArtworkFile = 'data/civ7-chapter-icons.json';
+    const chapterArtwork = read(chapterArtworkFile);
+    const chapterFile = join('public', chapterArtwork.image.path.replace(/^\//, ''));
+    const chapterBytes = readFileSync(chapterFile);
+    if (chapterBytes.length !== chapterArtwork.image.bytes || createHash('sha256').update(chapterBytes).digest('hex') !== chapterArtwork.image.sha256) throw new Error('Invalid VII chapter sprite checksum');
+    const chapterIcon = (section: { id: string; icon: string }): Image => {
+      const mapping = chapterArtwork.sections[slug(section.id)];
+      if (!mapping || mapping.icon !== section.icon) throw new Error(`Missing native VII chapter icon: ${section.id}`);
+      const { cell, x, y, width, height } = mapping;
+      return { ...image(chapterFile, '7'), cell, x, y, width, height };
+    };
     for (const profile of civ7Profiles) {
       const catalogs: Catalog[] = [], articles: Map<string, Article>[] = [];
       for (const locale of profile.locales) {
         const t = civ7Localizer(profile, locale);
-        const sections = civ7BrowseView(profile, t, locale.slug).map(section => ({ id: slug(section.id), name: section.name, count: section.groups.reduce((n, group) => n + group.items.length, 0), items: section.groups.flatMap(group => group.items.map(item => ({ path: item.path, name: plain(item.name), identity: item.path, group: group.name, variants: {} }))) }));
+        const sections = civ7BrowseView(profile, t, locale.slug).map(section => ({ id: slug(section.id), name: section.name, icon: chapterIcon(profile.sections.find(native => native.id === section.id)!), count: section.groups.reduce((n, group) => n + group.items.length, 0), items: section.groups.flatMap(group => group.items.map(item => ({ path: item.path, name: plain(item.name), identity: item.path, group: group.name, variants: {} }))) }));
         const map = new Map<string, Article>();
         for (const entry of profile.pages) {
           const view = civ7ArticleView(profile, entry, t, locale.slug), path = civ7Path(entry);
@@ -112,7 +123,7 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
         }
         catalogs.push({ game: '7', profile: profile.age, locale: locale.slug, full: true, sections }); articles.push(map);
       }
-      datasets.push({ game: '7', profile: { id: profile.age, name: nice(profile.age), articles: profile.pages.length, locales: profile.locales.map(locale => ({ id: locale.slug, name: locale.name })), status: 'verified' }, catalogs, articles, sources: ['data/civ7-preview/manifest.json'] });
+      datasets.push({ game: '7', profile: { id: profile.age, name: nice(profile.age), articles: profile.pages.length, locales: profile.locales.map(locale => ({ id: locale.slug, name: locale.name })), status: 'verified' }, catalogs, articles, sources: ['data/civ7-preview/manifest.json', chapterArtworkFile] });
     }
   }
   for (const id of target === 'all' || target === '5' ? ['base', 'gods-and-kings', 'brave-new-world'] : []) {
@@ -127,6 +138,15 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
     const inventory = read(join(directory, 'inventory.json'));
     const artworkFile = 'data/civ5/artwork-report.json';
     const artwork = existsSync(artworkFile) ? read(artworkFile) : {};
+    const chapterArtworkFile = 'data/civ5-chapter-icons.json';
+    const chapterArtwork = read(chapterArtworkFile);
+    const chapterFile = join('public', chapterArtwork.image.path.replace(/^\//, ''));
+    const chapterBytes = readFileSync(chapterFile);
+    if (chapterBytes.length !== chapterArtwork.image.bytes || createHash('sha256').update(chapterBytes).digest('hex') !== chapterArtwork.image.sha256) throw new Error('Invalid V chapter sprite checksum');
+    const chapterIcon = (section: string): Image => {
+      const { cell, x, y, width, height } = chapterArtwork.sections[section];
+      return { ...image(chapterFile, '5'), cell, x, y, width, height };
+    };
     const checkedArtwork = new Map<string, { bytes: number; sha256: string }>();
     const portraitFor = (key: string): Image | undefined => {
       const portrait = artwork[id + '/' + key];
@@ -148,7 +168,7 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
     const catalogs: Catalog[] = [], articles: Map<string, Article>[] = [];
     for (const localeId of localeIds) {
       const locale = localeId.replaceAll('_', '-'), translations = read(join(directory, 'locales', localeId + '.json'));
-      const sections: Catalog['sections'] = Object.keys(inventory.sections).map(section => ({ id: section, name: nice(section), count: 0, items: [] }));
+      const sections: Catalog['sections'] = Object.keys(inventory.sections).map(section => ({ id: section, name: nice(section), icon: chapterIcon(section), count: 0, items: [] }));
       const map = new Map<string, Article>();
       for (const entry of inventory.pages) {
         const { t, missing, fallback } = civ5Localizer(translations, english, locale, entry.nativeExpressions ?? {});
@@ -175,7 +195,7 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
       for (const section of sections) section.items.sort((a, b) => a.name.localeCompare(b.name, locale));
       catalogs.push({ game: '5', profile: id, locale, full: true, sections }); articles.push(map);
     }
-    datasets.push({ game: '5', profile: { id, name: id === 'base' ? 'Base' : id === 'gods-and-kings' ? 'Gods & Kings' : 'Brave New World', articles: inventory.pageCount, locales: localeIds.map(id => ({ id: id.replaceAll('_', '-'), name: localeName(id.replaceAll('_', '-')) })), status: 'pilot' }, catalogs, articles, sources: [join(directory, 'manifest.json'), ...(existsSync(artworkFile) ? [artworkFile] : [])] });
+    datasets.push({ game: '5', profile: { id, name: id === 'base' ? 'Base' : id === 'gods-and-kings' ? 'Gods & Kings' : 'Brave New World', articles: inventory.pageCount, locales: localeIds.map(id => ({ id: id.replaceAll('_', '-'), name: localeName(id.replaceAll('_', '-')) })), status: 'pilot' }, catalogs, articles, sources: [join(directory, 'manifest.json'), chapterArtworkFile, ...(existsSync(artworkFile) ? [artworkFile] : [])] });
   }
   if (target !== 'all' && !datasets.some(dataset => dataset.game === target)) throw new Error(`No normalized inputs installed for Civilization ${target}`);
   // Availability links refer to distinct resolved variants; no content deduplication.

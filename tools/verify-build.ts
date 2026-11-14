@@ -64,6 +64,10 @@ for (const pack of packs) {
   const catalog: Catalog = JSON.parse(readFileSync(resolve(root, `content/${library.version}/${pack.id}/catalog.json`), 'utf8'));
   const inventory = library.games.find(row => row.id === game)!.profiles.find(row => row.id === profile)!;
   assert.equal(catalog.sections.reduce((n, section) => n + section.items.length, 0), inventory.articles);
+  for (const section of catalog.sections) {
+    assert.ok(section.icon, `Missing native chapter icon: ${pack.id}/${section.id}`);
+    if (section.icon) assert.ok(pack.assets.some(asset => asset.url === section.icon!.src), `Chapter artwork missing from offline pack: ${pack.id}/${section.id}`);
+  }
   for (const section of catalog.sections) for (const item of section.items) {
     const [chapter, id] = item.path.split('/'); assert.ok(expected.has(href({ game: catalog.game, profile, locale, section: chapter, id })));
     for (const [variant, path] of Object.entries(item.variants)) { const [section, id] = path.split('/'); assert.ok(expected.has(href({ game: catalog.game, profile: variant, locale, section, id }))); }

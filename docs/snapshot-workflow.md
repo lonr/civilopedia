@@ -278,6 +278,15 @@ python3 tools/assets/extract_civ7_portraits.py \
 ```
 
 
+VII's 13 chapter icons are extracted separately from the boot-shell `UI.blp` package. The exporter reads each section's `Icon` from the shipped `civilopedia.xml`, decodes its 64px BC7 CIVBIG texture with the portrait decoder, and writes a lossless WebP sprite plus source, package, parser and image checksums. Builds validate the sprite checksum and match each captured section's icon reference; the sprite is included in each Age/language offline pack.
+
+```sh
+python3 tools/assets/extract_civ7_chapters.py \
+  --assets "$assets" --blp-studio /absolute/path/to/blp-studio
+```
+
+The checked-in outputs are `data/civ7-chapter-icons.json` and `public/images/game/civ7-chapters-*.webp`. Only the decoded sprite is published.
+
 ## Civilization VII site preview
 
 Install the checksummed candidate and matching portrait report under `data/civ7-preview`. The candidate needs the sidebar data emitted by the current exporter. Preview builds consume the installed bundle directly. The build machine can use a copy of this bundle without the game installation.

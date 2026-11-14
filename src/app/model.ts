@@ -11,7 +11,7 @@ export type Article = {
 export type Item = { path: string; identity: string; name: string; group: string; variants: Record<string, string> };
 export type Catalog = {
   game: Game; profile: string; locale: string; full: boolean;
-  sections: { id: string; name: string; count: number; items: Item[] }[];
+  sections: { id: string; name: string; icon?: Image; count: number; items: Item[] }[];
 };
 export type Profile = { id: string; name: string; articles: number; locales: { id: string; name: string }[]; status: 'verified' | 'pilot' };
 export type Library = { version: string; site: string | null; noindex: boolean; games: { id: Game; name: string; profiles: Profile[] }[] };

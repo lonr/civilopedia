@@ -10,6 +10,36 @@ const launch = () => chromium.launchPersistentContext(directory, { executablePat
 let context = await launch();
 const errors: string[] = [], checks: string[] = [];
 function observe(tab: import('playwright-core').Page) { tab.on('pageerror', error => { errors.push(error.message); console.error(error.message); }); tab.on('console', message => { if (/hydration|mismatch/i.test(message.text()) || message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text()); }); tab.setDefaultTimeout(15000); }
+async function checkChapterOrder(tab: import('playwright-core').Page, game: string) {
+  const expected = await tab.evaluate(() => JSON.parse(document.getElementById('page-data')!.textContent!).catalog.sections.map((section: { id: string }) => section.id));
+  const links = await tab.locator('.chapter-nav a').evaluateAll(elements => elements.map(element => new URL((element as HTMLAnchorElement).href).pathname.split('/').filter(Boolean).slice(4).join('/')));
+  assert.deepEqual(links, expected, `Top navigation must include every Civilization ${game} chapter in catalog order`);
+  {
+    const icons = await tab.locator('.chapter-nav a').evaluateAll(elements => elements.map(element => ({
+      src: element.querySelector('svg image')?.getAttribute('href'),
+      box: element.querySelector('svg')?.getAttribute('viewBox'),
+      native: element.querySelector('svg')?.classList.contains('chapter-native-icon'),
+    })));
+    const sections = await tab.evaluate(() => JSON.parse(document.getElementById('page-data')!.textContent!).catalog.sections);
+    assert.deepEqual(icons, sections.map((section: Catalog['sections'][number]) => ({ src: section.icon!.src, box: `${section.icon!.x} ${section.icon!.y} ${section.icon!.cell} ${section.icon!.cell}`, native: true })));
+    assert.ok(icons.every(icon => icon.src?.startsWith(`/media/${game}/`)));
+    assert.equal(new Set(icons.map(icon => `${icon.src}:${icon.box}`)).size, expected.length, 'Each native chapter has its own icon');
+  }
+  const viewport = tab.viewportSize()!;
+  for (const width of [390, 1110, 1440, 7680]) {
+    await tab.setViewportSize({ width, height: viewport.height });
+    assert.equal(await tab.locator('.chapter-nav a').evaluateAll(elements => elements.every(link => !link.textContent?.trim() && !!link.querySelector('svg'))), true, 'Chapters must show only icons at every width');
+    assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(await tab.locator('.chapter-nav a:visible').count(), expected.length);
+    assert.equal(await tab.locator('.chapter-nav a').evaluateAll(elements => elements.every(link => {
+      const bounds = link.getBoundingClientRect();
+      return !!link.getAttribute('aria-label') && link.getAttribute('title') === link.getAttribute('aria-label') && bounds.width >= 44 && bounds.height >= 44;
+    })), true);
+  }
+  await tab.setViewportSize(viewport);
+  await tab.screenshot({ path: `${paths.reports}/chapters-civ${game}.png` });
+  checks.push(`Civilization ${game}: every chapter stays icon-only from 390px to 7680px with named 44px targets`);
+}
 const game = paths.target === 'all' ? '7' : paths.target;
 const profiles = { '5': ['brave-new-world', 'base'], '6': ['gathering-storm', 'standard'], '7': ['antiquity', 'exploration'] }[game];
 const warrior = `/civilization/${game}/${profiles[0]}/en-US/units/unit-warrior/`;
@@ -29,7 +59,9 @@ try {
   assert.equal(await tab.locator('.game-card').count(), paths.target === 'all' ? 3 : 1);
   await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
   assert.equal(await tab.locator('h1').innerText(), 'Warrior');
-  assert.equal(await tab.locator('#chapter').inputValue(), 'units');
+  await checkChapterOrder(tab, game);
+  assert.equal(await tab.locator('#chapter').count(), 0);
+  assert.ok((await tab.locator('.chapter-nav a[aria-current]').getAttribute('href'))!.endsWith('/units/'));
   await tab.locator('.brand').evaluate(element => element.setAttribute('data-persistent', 'yes'));
   await tab.locator('#search').fill('no-matching-name-98374'); await tab.locator('.empty').waitFor();
   await tab.locator('#search').fill('Settler'); await tab.locator('.article-list a[href$="/units/unit-settler/"]').click();
@@ -41,10 +73,16 @@ try {
   checks.push('Target game libraries; hydrated persistent shell, search, history and language switching');
   if (paths.target === 'all' || game === '6') {
     await tab.goto(origin + '/civilization/6/gathering-storm/en-US/units/unit-settler/'); await tab.locator('[data-hydrated="true"]').waitFor();
+    await checkChapterOrder(tab, '6');
     await tab.locator('.facts').getByText('Production Cost', { exact: true }).waitFor();
     assert.ok((await tab.locator('.facts').innerText()).includes('Movement'));
     await tab.locator('.editions a').filter({ hasText: /^Standard$/ }).click(); await tab.waitForURL(/6\/standard\/en-US\/units\/unit-settler\/$/);
-    await tab.locator('#chapter').selectOption('units');
+    await tab.goto(origin + '/civilization/6/standard/en-US/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    await tab.waitForURL(/6\/standard\/en-US\/$/);
+    assert.ok(await tab.locator('.chapter-grid > section').count() > 9);
+    await tab.locator('.chapter-nav').getByRole('link', { name: 'Units', exact: true }).click();
+    await tab.waitForURL(/6\/standard\/en-US\/units\/$/);
     assert.ok((await tab.locator('.article-list small').allTextContents()).every(value => value === 'Units'));
     checks.push('VI native ordered facts and ruleset variants; chapter filtering');
     await tab.goto(origin + '/civilization/6/standard/en-US/technologies/tech-pottery/'); await tab.locator('[data-hydrated="true"]').waitFor();
@@ -54,6 +92,7 @@ try {
   }
   if (paths.target === 'all' || game === '5') {
     await tab.goto(origin + '/civilization/5/brave-new-world/en-US/units/unit-caravan/'); await tab.locator('[data-hydrated="true"]').waitFor();
+    await checkChapterOrder(tab, '5');
     assert.ok((await tab.locator('.facts').innerText()).includes('75'));
     await tab.locator('.notice').first().waitFor();
     assert.ok((await tab.request.get(new URL((await tab.locator('.facts svg.portrait image').getAttribute('href'))!, origin).href)).ok());
@@ -170,7 +209,7 @@ try {
     checks.push('V native resource/improvement panels and relationship navigation survive offline restart');
   }
 
-  await tab.locator('.facts img, .facts svg image, .portrait img').evaluateAll(async elements => {
+  await tab.locator('.facts img, .facts svg image, .portrait img, .chapter-icon image, .seal').evaluateAll(async elements => {
     for (const element of elements) {
       const image = new Image(); image.src = element.getAttribute('src') ?? element.getAttribute('href')!;
       await image.decode();
@@ -195,6 +234,7 @@ try {
   await tab.locator('#article-title').evaluate((element: HTMLElement) => element.blur());
   await tab.evaluate(() => { history.replaceState(history.state, '', location.pathname); window.scrollTo(0, 0); });
   await tab.screenshot({ path: `${paths.reports}/desktop.png`, fullPage: true });
+  await tab.setViewportSize({ width: 1110, height: 1000 }); assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await tab.setViewportSize({ width: 390, height: 844 }); assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.equal(await tab.locator('.masthead').count(), 1);
   await tab.evaluate(() => window.scrollTo(0, 0));

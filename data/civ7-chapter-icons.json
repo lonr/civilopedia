@@ -1,0 +1,274 @@
+{
+  "source": "Base/modules/base-standard/data/civilopedia.xml",
+  "sourceSha256": "45a8f8bbf3ef9eeed266294e363f6c7c05d37b628b82021b21df00dc8769aff9",
+  "package": "DLC/boot-shell/Platforms/Mac/BLPs/UI.blp",
+  "packageSha256": "76507edd9a00a2a9b8cedaa7bedbd63fbe10ba8d0cf05e60728ebed02474960c",
+  "parserRevision": "396f1a08d628bf649f7082d228e278978519772e",
+  "image": {
+    "path": "/images/game/civ7-chapters-eba1d67c430f.webp",
+    "bytes": 20500,
+    "sha256": "eba1d67c430fff250a9c4bdd1f2b226a073699f96c22463450263d80d35b12e1"
+  },
+  "sections": {
+    "concepts": {
+      "cell": 64,
+      "x": 0,
+      "y": 0,
+      "width": 832,
+      "height": 64,
+      "icon": "pedia_gameconcepts",
+      "metadata": {
+        "name": "TEXTURE_pedia_gameconcepts",
+        "width": 64,
+        "height": 64,
+        "depth": 1,
+        "arraySize": 1,
+        "mipCount": 5,
+        "format": 98,
+        "swizzle": 0
+      },
+      "source": "DLC/boot-shell/Platforms/Mac/BLPs/SHARED_DATA/TEXTURE_pedia_gameconcepts",
+      "sourceSha256": "ae69171a49cd48d431485d0ac4fd89cd0eb481848a5761c205ff83061606ba68"
+    },
+    "leaders": {
+      "cell": 64,
+      "x": 64,
+      "y": 0,
+      "width": 832,
+      "height": 64,
+      "icon": "pedia_leaders",
+      "metadata": {
+        "name": "TEXTURE_pedia_leaders",
+        "width": 64,
+        "height": 64,
+        "depth": 1,
+        "arraySize": 1,
+        "mipCount": 5,
+        "format": 98,
+        "swizzle": 0
+      },
+      "source": "DLC/boot-shell/Platforms/Mac/BLPs/SHARED_DATA/TEXTURE_pedia_leaders",
+      "sourceSha256": "c6d92cb679f6dff80ef60028ee1631805c16f69706fedcf2274a6c482de82837"
+    },
+    "ages": {
+      "cell": 64,
+      "x": 128,
+      "y": 0,
+      "width": 832,
+      "height": 64,
+      "icon": "pedia_ages",
+      "metadata": {
+        "name": "TEXTURE_pedia_ages",
+        "width": 64,
+        "height": 64,
+        "depth": 1,
+        "arraySize": 1,
+        "mipCount": 5,
+        "format": 98,
+        "swizzle": 0
+      },
+      "source": "DLC/boot-shell/Platforms/Mac/BLPs/SHARED_DATA/TEXTURE_pedia_ages",
+      "sourceSha256": "d23a3198e2b878e3501d2a20b80a414ad487797be5449a23611d7b7cd9bff0d5"
+    },
+    "civilizations": {
+      "cell": 64,
+      "x": 192,
+      "y": 0,
+      "width": 832,
+      "height": 64,
+      "icon": "pedia_civilizations",
+      "metadata": {
+        "name": "TEXTURE_pedia_civilizations",
+        "width": 64,
+        "height": 64,
+        "depth": 1,
+        "arraySize": 1,
+        "mipCount": 5,
+        "format": 98,
+        "swizzle": 0
+      },
+      "source": "DLC/boot-shell/Platforms/Mac/BLPs/SHARED_DATA/TEXTURE_pedia_civilizations",
+      "sourceSha256": "4daeddc40efc8d6ef39e6e66da209de84a3c6f7c2a44f0a16822f1cdd1d2ea23"
+    },
+    "government": {
+      "cell": 64,
+      "x": 256,
+      "y": 0,
+      "width": 832,
+      "height": 64,
+      "icon": "pedia_governments",
+      "metadata": {
+        "name": "TEXTURE_pedia_governments",
+        "width": 64,
+        "height": 64,
+        "depth": 1,
+        "arraySize": 1,
+        "mipCount": 5,
+        "format": 98,
+        "swizzle": 0
+      },
+      "source": "DLC/boot-shell/Platforms/Mac/BLPs/SHARED_DATA/TEXTURE_pedia_governments",
+      "sourceSha256": "4c8a0db5f13453cd525c58239da703fdffb01ada9709607bf498628ec0b130d9"
+    },
+    "culture": {
+      "cell": 64,
+      "x": 320,
+      "y": 0,
+      "width": 832,
+      "height": 64,
+      "icon": "pedia_culture",
+      "metadata": {
+        "name": "TEXTURE_pedia_culture",
+        "width": 64,
+        "height": 64,
+        "depth": 1,
+        "arraySize": 1,
+        "mipCount": 5,
+        "format": 98,
+        "swizzle": 0
+      },
+      "source": "DLC/boot-shell/Platforms/Mac/BLPs/SHARED_DATA/TEXTURE_pedia_culture",
+      "sourceSha256": "f5888701e682753e16f99274c5c680998679a32b59be8671c370f691c419df77"
+    },
+    "technologies": {
+      "cell": 64,
+      "x": 384,
+      "y": 0,
+      "width": 832,
+      "height": 64,
+      "icon": "pedia_technologies",
+      "metadata": {
+        "name": "TEXTURE_pedia_technologies",
+        "width": 64,
+        "height": 64,
+        "depth": 1,
+        "arraySize": 1,
+        "mipCount": 5,
+        "format": 98,
+        "swizzle": 0
+      },
+      "source": "DLC/boot-shell/Platforms/Mac/BLPs/SHARED_DATA/TEXTURE_pedia_technologies",
+      "sourceSha256": "b377a69f1e4e39fbb853550322c0f07ebcda9de55b6e1d593bcb65f6f9fa4b39"
+    },
+    "map": {
+      "cell": 64,
+      "x": 448,
+      "y": 0,
+      "width": 832,
+      "height": 64,
+      "icon": "pedia_terrain",
+      "metadata": {
+        "name": "TEXTURE_pedia_terrain",
+        "width": 64,
+        "height": 64,
+        "depth": 1,
+        "arraySize": 1,
+        "mipCount": 5,
+        "format": 98,
+        "swizzle": 0
+      },
+      "source": "DLC/boot-shell/Platforms/Mac/BLPs/SHARED_DATA/TEXTURE_pedia_terrain",
+      "sourceSha256": "afc465aa70e92f2a72ee91a04a2f7889ea396f08cb2983db4bc82242459bbef8"
+    },
+    "buildings": {
+      "cell": 64,
+      "x": 512,
+      "y": 0,
+      "width": 832,
+      "height": 64,
+      "icon": "pedia_buildings",
+      "metadata": {
+        "name": "TEXTURE_pedia_buildings",
+        "width": 64,
+        "height": 64,
+        "depth": 1,
+        "arraySize": 1,
+        "mipCount": 5,
+        "format": 98,
+        "swizzle": 0
+      },
+      "source": "DLC/boot-shell/Platforms/Mac/BLPs/SHARED_DATA/TEXTURE_pedia_buildings",
+      "sourceSha256": "1a2664ea0ad5c94ef3e678ffaba8cb0927c8404164b840f581eb938346dd65be"
+    },
+    "improvements": {
+      "cell": 64,
+      "x": 576,
+      "y": 0,
+      "width": 832,
+      "height": 64,
+      "icon": "pedia_improvements",
+      "metadata": {
+        "name": "TEXTURE_pedia_improvements",
+        "width": 64,
+        "height": 64,
+        "depth": 1,
+        "arraySize": 1,
+        "mipCount": 5,
+        "format": 98,
+        "swizzle": 0
+      },
+      "source": "DLC/boot-shell/Platforms/Mac/BLPs/SHARED_DATA/TEXTURE_pedia_improvements",
+      "sourceSha256": "6bf1488a5bc5a28df67ec2cf966cf9c3e3c561811d52105c0d5bf235c775f832"
+    },
+    "wonders": {
+      "cell": 64,
+      "x": 640,
+      "y": 0,
+      "width": 832,
+      "height": 64,
+      "icon": "pedia_wonders",
+      "metadata": {
+        "name": "TEXTURE_pedia_wonders",
+        "width": 64,
+        "height": 64,
+        "depth": 1,
+        "arraySize": 1,
+        "mipCount": 5,
+        "format": 98,
+        "swizzle": 0
+      },
+      "source": "DLC/boot-shell/Platforms/Mac/BLPs/SHARED_DATA/TEXTURE_pedia_wonders",
+      "sourceSha256": "fe894ec803b1be579b8b7696a30099ae96739f9055913b518f409b60650e9951"
+    },
+    "religion": {
+      "cell": 64,
+      "x": 704,
+      "y": 0,
+      "width": 832,
+      "height": 64,
+      "icon": "pedia_religions",
+      "metadata": {
+        "name": "TEXTURE_pedia_religions",
+        "width": 64,
+        "height": 64,
+        "depth": 1,
+        "arraySize": 1,
+        "mipCount": 5,
+        "format": 98,
+        "swizzle": 0
+      },
+      "source": "DLC/boot-shell/Platforms/Mac/BLPs/SHARED_DATA/TEXTURE_pedia_religions",
+      "sourceSha256": "f7597fe7255d0c1339d5770b7cbcf5df2778154437f7668f93c27a58ca52fb2f"
+    },
+    "units": {
+      "cell": 64,
+      "x": 768,
+      "y": 0,
+      "width": 832,
+      "height": 64,
+      "icon": "pedia_units",
+      "metadata": {
+        "name": "TEXTURE_pedia_units",
+        "width": 64,
+        "height": 64,
+        "depth": 1,
+        "arraySize": 1,
+        "mipCount": 5,
+        "format": 98,
+        "swizzle": 0
+      },
+      "source": "DLC/boot-shell/Platforms/Mac/BLPs/SHARED_DATA/TEXTURE_pedia_units",
+      "sourceSha256": "f2696adac8b11c3110ceb591f58dcf0eaa8441f8d27103199fa0040cca96d054"
+    }
+  }
+}

@@ -37,6 +37,7 @@ for (const dataset of datasets) {
     const prefix = `/content/${version}/${route.game}/${route.profile}/${route.locale}`;
     const assets: Asset[] = [json(prefix + '/catalog.json', catalog)];
     const images = new Set<string>();
+    for (const section of catalog.sections) if (section.icon) images.add(section.icon.src);
     routes.push(href(route));
     for (const section of catalog.sections) {
       routes.push(href({ ...route, section: section.id }));

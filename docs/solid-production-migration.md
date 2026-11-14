@@ -12,6 +12,8 @@ Remove Astro pages, components, scripts, styles, configuration and dependencies.
 
 Preserve every captured article variant. VII keeps Antiquity, Exploration and Modern separately. VI keeps clean Standard, Rise and Fall and Gathering Storm with applicable packs. V keeps Base, Gods & Kings and Brave New World; its known text/composition/artwork gaps remain explicit and V stays noindex until data review is complete.
 
+The user confirmed the Mac language scope: V supports English, French, Italian, German and Spanish (five locales); VI and VII each support twelve. V's five-locale inventory is complete in scope, not a seven-language extraction deficit. Remaining V localization work concerns missing keys, nested references, numbered prose and English fallback within the supported five. Do not expand V to twelve locales as an acceptance requirement.
+
 New URLs are `/civilization/<5|6|7>/<profile>/<locale>/<chapter>/<article>/`. Entity identity is separate from route placement so a profile switch can find a moved article without merging variants.
 
 ## Implementation
