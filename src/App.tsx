@@ -2,6 +2,8 @@ import { createSignal, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
 import { href, parseRoute, profileFor, initialPage, contentBase, articlePath, packId, plain, type Route, type Page, type Catalog, type Article, type Game, type Pack, type Image } from './app/model';
 import RichText, { GameImage } from './app/RichText';
+import Rail from './app/Rail';
+import EntryGroup from './app/EntryGroup';
 import { installedPacks, installPack, removePack, type InstalledPack } from './offline/packs';
 import './app/style.css';
 import combatAtlas from '../public/images/game/FontIcons-6b01f6218eef.webp';
@@ -36,7 +38,7 @@ const chinese: typeof english = { search: '搜索词条', chapter: '章节', lan
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
 export default function App() {
   const [page, setPage] = createSignal(import.meta.env.SSR ? getRequestEvent()!.locals.page as Page : initialPage());
-  const [query, setQuery] = createSignal(''), [chapter, setChapter] = createSignal(page().route?.section ?? ''), [limit, setLimit] = createSignal(60);
+  const [query, setQuery] = createSignal(''), [chapter, setChapter] = createSignal(page().route?.section ?? '');
   const [error, setError] = createSignal(''), [busy, setBusy] = createSignal(false), [hydrated, setHydrated] = createSignal(false);
   const [saved, setSaved] = createSignal<InstalledPack[]>([]), [download, setDownload] = createSignal(false), [progress, setProgress] = createSignal(0), [estimate, setEstimate] = createSignal<Pack | null>(null);
   const [shellReady, setShellReady] = createSignal(false), [online, setOnline] = createSignal(true);
@@ -54,7 +56,6 @@ export default function App() {
     return items().filter(item => (!chapter() || item.sectionId === chapter()) && (!term || normalized(item.name).includes(term)))
       .sort((a, b) => term ? rank(b.name) - rank(a.name) : 0);
   };
-  const activeSection = () => page().catalog?.sections.find(section => section.id === (chapter() || route()?.section));
   const groups = () => [...new Set(results().map(item => item.group || item.section))];
   // Catalog order comes from each game's extracted Civilopedia chapters.
   const primarySections = () => page().catalog?.sections ?? [];
@@ -88,7 +89,7 @@ export default function App() {
       }
       if (request !== ticket) return;
       const same = next && route() && packId(next) === packId(route()!);
-      if (!same) { setQuery(''); setChapter(next?.section ?? ''); setLimit(60); setEstimate(null); }
+      if (!same) { setQuery(''); setChapter(next?.section ?? ''); setEstimate(null); }
       else if (!query()) setChapter(next?.section ?? '');
       if (mode === 'push') { history.replaceState({ scroll: scrollY }, ''); history.pushState({ scroll: 0 }, '', url.pathname); }
       if (mode === 'replace') history.replaceState({ scroll: 0 }, '', url.pathname);
@@ -162,14 +163,15 @@ export default function App() {
     }
     return () => { document.removeEventListener('click', click); removeEventListener('popstate', pop); removeEventListener('online', connection); removeEventListener('offline', connection); controller?.abort(); history.scrollRestoration = 'auto'; };
   });
+  const EntryList = (props: { group: string }) => <ul><For each={results().filter(item => (item.group || item.section) === props.group)}>{item => <li><a href={itemLink(item.path)} aria-current={item.path === (route() ? articlePath(route()!) : '') ? 'page' : undefined}><span>{item.name}</span><small>{plain(item.section)}</small></a></li>}</For></ul>;
   return <div class="app" data-game={route()?.game} data-hydrated={hydrated() ? 'true' : 'false'}>
     <a class="skip" href="#article-title">Skip to article</a>
-    <header class="masthead"><a class="brand" href="/"><img class="seal" src="/icons/icon-512.png" width="144" height="144" alt="" /><span>Civilopedia<small>{route() ? `Civilization ${{ '5': 'V', '6': 'VI', '7': 'VII' }[route()!.game]} Encyclopedia` : 'The Civilization Encyclopedia'}</small></span></a><Show when={route()}><div class="header-actions"><label class="sr-only" for="search">{ui('search')}</label><div class="search-field"><input id="search" type="search" placeholder="Search the Civilopedia…" value={query()} onInput={event => { setQuery(event.currentTarget.value); setLimit(60); }} /><span class="search-symbol" aria-hidden="true" /></div><a class="settings-link" href="#preferences" aria-label="Settings and offline library"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></a></div></Show></header>
+    <header class="masthead"><a class="brand" href="/"><img class="seal" src="/icons/icon-512.png" width="144" height="144" alt="" /><span>Civilopedia<small>{route() ? `Civilization ${{ '5': 'V', '6': 'VI', '7': 'VII' }[route()!.game]} Encyclopedia` : 'The Civilization Encyclopedia'}</small></span></a><Show when={route()}><div class="header-actions"><label class="sr-only" for="search">{ui('search')}</label><div class="search-field"><input id="search" type="search" placeholder="Search the Civilopedia…" value={query()} onInput={event => setQuery(event.currentTarget.value)} /><span class="search-symbol" aria-hidden="true" /></div><a class="settings-link" href="#preferences" aria-label="Settings and offline library"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></a></div></Show></header>
     <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label="Chapters"><For each={primarySections()}>{section => <ChapterLink url={href({ ...route()!, section: section.id, id: '' })} section={section.id} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
     <div class={route() && page().catalog ? 'workspace' : 'landing'}>
-      <Show when={route() && page().catalog}><aside class="rail"><div class="rail-heading"><h2>{activeSection()?.name ?? ui('browse')}</h2></div>
-        <nav class="article-list" aria-label="Articles"><For each={groups()}>{group => <details class="entry-group" open={query() !== '' || group === (current()?.group || current()?.section)}><summary><ChapterIcon section={chapter() || route()!.section} image={activeSection()?.icon} />{group} ({results().filter(item => (item.group || item.section) === group).length})</summary><ul><For each={results().filter(item => (item.group || item.section) === group).slice(0, limit())}>{item => <li><a href={itemLink(item.path)} aria-current={item.path === (route() ? articlePath(route()!) : '') ? 'page' : undefined}><span>{item.name}</span><small>{plain(item.section)}</small></a></li>}</For></ul></details>}</For><Show when={!results().length}><p class="empty">{page().catalog!.full ? ui('empty') : 'Open a chapter to browse all entries.'}</p></Show><Show when={results().length > limit()}><button class="more" onClick={() => setLimit(value => value + 100)}>Show more · {results().length}</button></Show></nav>
-      </aside></Show>
+      <Show when={route() && page().catalog}><Rail>
+        <nav class="article-list" aria-label="Articles"><For each={groups()}>{group => <Show when={groups().length > 1} fallback={<EntryList group={group} />}><EntryGroup label={group} reveal={query() !== '' || group === (current()?.group || current()?.section)}><EntryList group={group} /></EntryGroup></Show>}</For><Show when={!results().length}><p class="empty">{page().catalog!.full ? ui('empty') : 'Open a chapter to browse all entries.'}</p></Show></nav>
+      </Rail></Show>
       <main aria-busy={busy() ? 'true' : 'false'}>
         <Show when={error()}><p role="alert" class="error">{error()} <button onClick={() => void navigate(new URL(location.href), 'replace')}>Retry</button></p></Show>
         <Show when={route()}><nav class="breadcrumb" aria-label="Breadcrumb"><a href={href({ ...route()!, id: '' })}>{page().article?.section ?? profile()?.name}</a><Show when={page().article}><span aria-hidden="true">›</span><span>{plain(title())}</span></Show></nav></Show>
