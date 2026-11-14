@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { targetPaths } from '../tools/build-target.ts';
+import { developmentPaths, targetPaths } from '../tools/build-target.ts';
 test('targets isolate inputs, compiled artifacts and verification evidence', () => {
   assert.equal(targetPaths('all').client, 'dist/client');
   const targets = ['all', '5', '6', '7'].map(targetPaths);
@@ -9,4 +9,16 @@ test('targets isolate inputs, compiled artifacts and verification evidence', () 
 });
 test('invalid scope fails rather than silently building or deploying everything', () => {
   for (const value of ['', 'vi', '5,6', '../5', 'ALL']) assert.throws(() => targetPaths(value), /BUILD_GAME/);
+});
+
+test('development data survives production preparation for every target', () => {
+  for (const target of ['all', '5', '6', '7']) {
+    const dev = developmentPaths(target), build = targetPaths(target);
+    assert.notEqual(dev.generated, build.generated);
+    assert.notEqual(dev.public, build.public);
+    assert.ok(!dev.public.startsWith(build.public + '/'));
+    assert.equal(dev.target, build.target);
+    assert.equal(dev.client, build.client);
+  }
+  assert.equal(developmentPaths('6').public, 'generated/dev/civ6/public');
 });

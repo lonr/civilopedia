@@ -14,7 +14,7 @@ pnpm dev:logs
 pnpm dev:stop
 ```
 
-`pnpm dev` prepares normalized inputs and starts Vite in the background at <http://127.0.0.1:4420>. `pnpm preview` serves the built static artifact in the foreground on the same port; stop the dev server first.
+`pnpm dev` prepares normalized inputs and starts Vite in the background at <http://127.0.0.1:4420>. `pnpm preview` serves the built static artifact in the foreground at <http://127.0.0.1:4421> (override with `PORT`). Keep preview on a separate origin so production service workers cannot control development pages. Dev prepares isolated inputs under `generated/dev/`, so builds can run alongside it. Offline installation is enabled only in built previews and production.
 
 ```sh
 pnpm test

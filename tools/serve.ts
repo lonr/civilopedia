@@ -14,4 +14,4 @@ const server = createServer(async (request, response) => {
     response.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' }); response.end(request.method === 'HEAD' ? undefined : bytes);
   } catch { response.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }).end(await readFile(resolve(root, '404.html')).catch(() => 'Not found')); }
 });
-server.listen(Number(process.env.PORT ?? 4420), '127.0.0.1', () => console.log(`Civilopedia Solid: http://127.0.0.1:${process.env.PORT ?? 4420}`));
+server.listen(Number(process.env.PORT ?? 4421), '127.0.0.1', () => console.log(`Civilopedia Solid: http://127.0.0.1:${process.env.PORT ?? 4421}`));

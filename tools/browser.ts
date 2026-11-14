@@ -4,7 +4,7 @@ import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { paths } from './build-target.ts';
 import { href, type Catalog, type Library } from '../src/app/model.ts';
-const origin = process.env.PROTOTYPE_ORIGIN ?? 'http://127.0.0.1:4420';
+const origin = process.env.PROTOTYPE_ORIGIN ?? 'http://127.0.0.1:4421';
 const directory = resolve(paths.reports, 'browser-profile'); rmSync(directory, { recursive: true, force: true }); mkdirSync(directory, { recursive: true });
 const launch = () => chromium.launchPersistentContext(directory, { executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, viewport: { width: 1440, height: 1000 } });
 let context = await launch();

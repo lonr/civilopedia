@@ -7,4 +7,9 @@ export function targetPaths(value = process.env.BUILD_GAME ?? 'all') {
   const suffix = target === 'all' ? '' : `/civ${target}`;
   return { target, generated: `generated${suffix}`, public: `generated${suffix}/public`, client: `dist${suffix}/client`, server: `dist${suffix}/server`, reports: `artifacts/solid${suffix}` };
 }
-export const paths = targetPaths();
+export function developmentPaths(value = process.env.BUILD_GAME ?? 'all') {
+  const paths = targetPaths(value);
+  const generated = `generated/dev${paths.target === 'all' ? '' : `/civ${paths.target}`}`;
+  return { ...paths, generated, public: `${generated}/public` };
+}
+export const paths = process.env.CIVILOPEDIA_DEV === '1' ? developmentPaths() : targetPaths();

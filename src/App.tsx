@@ -183,7 +183,17 @@ export default function App() {
       const starting = packId(route()!);
       void json<Catalog>(contentBase(library(), route()!) + '/catalog.json').then(catalog => { if (route() && packId(route()!) === starting) setPage({ ...page(), catalog }); }).catch(failure => setError(String(failure)));
     }
-    if ('serviceWorker' in navigator && 'caches' in window) {
+    if (import.meta.env.DEV && 'serviceWorker' in navigator) {
+      // Retire a worker left by previews that previously shared the dev origin.
+      void navigator.serviceWorker.getRegistration('/').then(async registration => {
+        if (registration?.scope !== location.origin + '/') return;
+        const worker = registration.active ?? registration.waiting ?? registration.installing;
+        if (worker?.scriptURL !== location.origin + '/sw.js') return;
+        await registration.unregister();
+        if (navigator.serviceWorker.controller) location.reload();
+      }).catch(failure => setError('Development worker cleanup failed: ' + String(failure)));
+    }
+    if (import.meta.env.PROD && 'serviceWorker' in navigator && 'caches' in window) {
       void navigator.serviceWorker.getRegistration('/').then(async registration => {
         if (registration?.active) setShellReady(true);
         if (navigator.onLine) { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; setShellReady(true); }
