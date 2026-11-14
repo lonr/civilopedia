@@ -44,13 +44,13 @@ body {
 .brand-copy { min-inline-size: 0; }
 .brand-subtitle { display: block; font-size: 29px; color: #ffe4a3; }
 .header-selectors { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-block-start: 4px; }
-.header-selectors select { display: inline-flex; align-items: center; width: auto; min-inline-size: 0; max-inline-size: 100%; min-block-size: 44px; margin: 0; padding: 6px 10px; border-color: var(--line); background: #0a2031; color: #ffe4a3; font: 20px/1.2 'Times New Roman', serif; text-box: trim-both cap alphabetic; cursor: pointer; }
-.header-selectors select:disabled { opacity: .6; cursor: wait; }
+.header-select { display: inline-flex; align-items: center; width: auto; min-inline-size: 0; max-inline-size: 100%; min-block-size: 44px; margin: 0; padding: 6px 10px; border-color: var(--line); background: #0a2031; color: #ffe4a3; font: 20px/1.2 'Times New Roman', serif; text-box: trim-both cap alphabetic; cursor: pointer; }
+.header-select:disabled { opacity: .6; cursor: wait; }
 @supports (appearance: base-select) {
-  .header-selectors select, .header-selectors select::picker(select) { appearance: base-select; }
-  .header-selectors select::picker(select) { background: #0a2031; color: #ffe4a3; border: 1px solid var(--line); border-radius: 3px; font: 20px 'Times New Roman', serif; box-shadow: 0 8px 24px #0006; }
-  .header-selectors option { padding: 8px 12px; }
-  .header-selectors option:hover { background: #25445a; }
+  .header-select, .header-select::picker(select) { appearance: base-select; }
+  .header-select::picker(select) { background: #0a2031; color: #ffe4a3; border: 1px solid var(--line); border-radius: 3px; font: 20px 'Times New Roman', serif; box-shadow: 0 8px 24px #0006; }
+  .header-select option { padding: 8px 12px; }
+  .header-select option:hover { background: #25445a; }
 }
 .seal { display: block; inline-size: 152px; block-size: 138px; object-fit: contain; border: 0; border-radius: 0; padding: 0; filter: drop-shadow(0 0 22px #e6a63e3d); }
 .header-actions { display: flex; align-items: center; gap: 18px; flex: 0 1 595px; min-inline-size: 0; }
@@ -152,7 +152,7 @@ article .text-list .text-list { font: inherit; margin: .25em 0; }
   .brand-group { gap: 9px; }
   .brand-subtitle { font-size: 17px; }
   .header-selectors { gap: 4px 6px; }
-  .header-selectors select { min-block-size: 32px; padding: 4px 6px; font-size: 16px; }
+  .header-select { min-block-size: 32px; padding: 4px 6px; font-size: 16px; }
 }
 
 /* Keep every chapter available as an icon with a usable pointer target. */
@@ -199,3 +199,5 @@ article .text-list .text-list { font: inherit; margin: .25em 0; }
 @media (forced-colors: active) {
   .chapter-nav { border-image: none; }
 }
+
+.header-actions .language-select { flex-shrink: 0; max-inline-size: 40%; }
