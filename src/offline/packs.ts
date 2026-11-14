@@ -1,4 +1,4 @@
-import type { Pack } from '../app/model.ts';
+import { profileFor, type Library, type Route, type Pack } from '../app/model.ts';
 export type InstalledPack = { id: string; title: string; version: string; bytes: number; files: number; cache: string };
 const registryName = 'civilopedia-editions-v1';
 const key = (id: string) => '/__edition__/' + id;
@@ -12,7 +12,60 @@ export async function removePack(id: string, storage: CacheStorage = caches) {
   const pack: InstalledPack = await response.json();
   await registry.delete(key(id)); await storage.delete(pack.cache);
 }
-export async function installPack(pack: Pack, options: { signal: AbortSignal; progress: (done: number, total: number) => void; storage?: CacheStorage; request?: typeof fetch }) {
+type InstallOptions = { signal: AbortSignal; progress: (done: number, total: number) => void; storage?: CacheStorage; request?: typeof fetch };
+export const viiAges = ['antiquity', 'exploration', 'modern'] as const;
+export function downloadRoutes(library: Library, route: Route): Route[] {
+  const routes = route.game === '7' ? viiAges.map(profile => ({ ...route, profile })) : [route];
+  if (routes.some(target => !profileFor(library, target))) throw new Error('The complete download is unavailable in this language.');
+  return routes;
+}
+export async function installPack(pack: Pack, options: InstallOptions) {
+  return (await installPacks([pack], options))[0];
+}
+// Stage every missing Age before publishing any registry entries. A cancelled
+// download or failed checksum cannot replace previously installed Ages.
+export async function installPacks(packs: Pack[], options: InstallOptions) {
+  if (!packs.length || new Set(packs.map(pack => pack.id)).size !== packs.length) throw new Error('Invalid download manifests');
+  const storage = options.storage ?? caches;
+  const registry = await storage.open(registryName);
+  const previous = new Map((await installedPacks(storage)).map(pack => [pack.id, pack]));
+  const staged: InstalledPack[] = [], records: InstalledPack[] = [], published: InstalledPack[] = [];
+  const total = packs.reduce((sum, pack) => sum + pack.bytes, 0);
+  let done = 0;
+  try {
+    for (const pack of packs) {
+      options.signal.throwIfAborted();
+      const existing = previous.get(pack.id);
+      const record = existing?.version === pack.version ? existing : await stagePack(pack, {
+        ...options, storage, progress: bytes => options.progress(done + bytes, total),
+      });
+      if (record !== existing) staged.push(record);
+      records.push(record);
+      done += pack.bytes; options.progress(done, total);
+    }
+    options.signal.throwIfAborted();
+    for (const record of staged) {
+      // Include the attempted write in rollback, even if Cache.put rejects.
+      published.push(record);
+      await registry.put(key(record.id), Response.json(record));
+    }
+  } catch (error) {
+    for (const record of published.reverse()) {
+      const old = previous.get(record.id);
+      if (old) await registry.put(key(old.id), Response.json(old));
+      else await registry.delete(key(record.id));
+    }
+    await Promise.all(staged.map(record => storage.delete(record.cache)));
+    throw error;
+  }
+  // Cleanup must not turn a successful commit into a failed download.
+  await Promise.allSettled(staged.flatMap(record => {
+    const old = previous.get(record.id);
+    return old ? [storage.delete(old.cache)] : [];
+  }));
+  return records;
+}
+async function stagePack(pack: Pack, options: InstallOptions) {
   const storage = options.storage ?? caches, request = options.request ?? fetch;
   if (!pack.id || !pack.version || !Array.isArray(pack.assets) || !pack.assets.length) throw new Error('Invalid edition manifest');
   const seen = new Set<string>();
@@ -47,11 +100,7 @@ export async function installPack(pack: Pack, options: { signal: AbortSignal; pr
     const failure = results.find(result => result.status === 'rejected');
     if (failure?.status === 'rejected') throw failure.reason;
     options.signal.throwIfAborted();
-    const registry = await storage.open(registryName), old = await registry.match(key(pack.id));
-    const previous: InstalledPack | null = old ? await old.json() : null;
     const record: InstalledPack = { id: pack.id, title: pack.title, version: pack.version, bytes: pack.bytes, files: pack.assets.length, cache: name };
-    await registry.put(key(pack.id), Response.json(record));
-    if (previous) await storage.delete(previous.cache);
     return record;
   } catch (error) { await storage.delete(name); throw error; }
   finally { options.signal.removeEventListener('abort', abort); }

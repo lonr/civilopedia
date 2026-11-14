@@ -57,6 +57,14 @@ try {
   await tab.goto(origin); await tab.locator('[data-hydrated="true"]').waitFor();
   assert.equal(await tab.evaluate(() => JSON.parse(document.getElementById('page-data')!.textContent!).library.version), library.version, 'Preview must serve the selected candidate');
   assert.equal(await tab.locator('.game-card').count(), paths.target === 'all' ? 3 : 1);
+  assert.equal(await tab.locator('.downloads').isVisible(), false);
+  await tab.getByRole('button', { name: 'Settings', exact: true }).click();
+  assert.equal(await tab.getByRole('dialog', { name: 'Settings', exact: true }).isVisible(), true);
+  assert.equal(await tab.getByText('Open an encyclopedia edition to download it for offline reading.').isVisible(), true);
+  await tab.getByRole('button', { name: 'Close', exact: true }).click();
+  assert.equal(await tab.locator('.downloads').isVisible(), false);
+  assert.equal(await tab.getByRole('button', { name: 'Settings', exact: true }).evaluate(element => element === document.activeElement), true);
+  checks.push('Settings contains offline downloads, opens from home, and restores focus when closed');
   await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
   assert.equal(await tab.locator('h1').innerText(), 'Warrior');
   assert.equal(await tab.locator('.header-selectors select').count(), 2);
@@ -351,17 +359,32 @@ try {
   assert.equal((await plain.goto(origin + '/not-a-page/'))!.status(), 404); await plain.close();
   checks.push('Article HTML works before JavaScript; unknown URLs return 404');
   async function install(path: string) {
-    const installedCount = await tab.locator('.downloads li').count();
     await tab.goto(origin + path); await tab.locator('[data-hydrated="true"]').waitFor();
     await tab.waitForFunction(async () => !!(await navigator.serviceWorker.ready).active);
-    const size = tab.getByRole('button', { name: 'Check download size', exact: true }); await size.waitFor(); await size.click();
-    await tab.getByRole('button', { name: 'Save this edition', exact: true }).click();
+    assert.equal(await tab.locator('.downloads').isVisible(), false);
+    await tab.getByRole('button', { name: 'Settings', exact: true }).click();
+    assert.equal(await tab.getByRole('button', { name: 'Check download size', exact: true }).count(), 0);
+    await tab.getByRole('button', { name: path.includes('/civilization/7/') ? 'Save all three Ages' : 'Save this edition', exact: true }).waitFor();
+    if (path.includes('/civilization/7/')) {
+      assert.ok((await tab.locator('.download-edition').innerText()).includes('Antiquity · Exploration · Modern'));
+      const manifests = await Promise.all(['antiquity', 'exploration', 'modern'].map(async age => (await tab.request.get(`${origin}/content/${library.version}/7/${age}/en-US/pack.json`)).json()));
+      const bytes = manifests.reduce((sum, pack) => sum + pack.bytes, 0);
+      assert.ok((await tab.locator('.downloads').innerText()).includes(`${(bytes / 1024 / 1024).toFixed(1)} MiB`));
+    }
+    await tab.getByRole('button', { name: path.includes('/civilization/7/') ? 'Save all three Ages' : 'Save this edition', exact: true }).click();
     await tab.waitForFunction(async (id) => (await (await caches.open('civilopedia-editions-v1')).keys()).some(key => new URL(key.url).pathname.endsWith(id)), path.split('/').slice(2, 5).join('/'), { timeout: 120000 });
-    await tab.locator('.downloads li').nth(installedCount).waitFor({ timeout: 120000 });
+    await tab.waitForFunction(() => !document.querySelector('.downloads progress'), null, { timeout: 120000 });
+    if (path.includes('/civilization/7/')) {
+      assert.equal(await tab.locator('.downloads li').count(), 3);
+      assert.ok((await tab.locator('.downloads').getByRole('status').innerText()).includes('All three Ages saved'));
+    }
+    await tab.keyboard.press('Escape');
+    assert.equal(await tab.locator('.downloads').isVisible(), false);
   }
   await install(warrior);
   await install(second);
-  assert.equal(await tab.locator('.downloads li').count(), 2);
+  checks.push('Opening Settings automatically calculates the current download size without a separate size-check button');
+  assert.equal(await tab.locator('.downloads li').count(), game === '7' ? paths.target === 'all' ? 4 : 3 : 2);
   const cachesSummary = await tab.evaluate(async () => {
     const registry = await caches.open('civilopedia-editions-v1'), descriptors = await Promise.all((await registry.keys()).map(async key => (await registry.match(key))!.json()));
     const editions = await Promise.all(descriptors.map(async entry => { const urls = (await (await caches.open(entry.cache)).keys()).map(key => new URL(key.url).pathname); return { id: entry.id, files: urls.length, html: urls.filter(url => url.endsWith('.html') || url.startsWith('/civilization/')).length }; }));
@@ -383,6 +406,19 @@ try {
     });
     assert.equal(await tab.locator('article .glyph').count(), 0);
     checks.push('VII native inline artwork decodes after offline browser restart');
+    for (const age of ['antiquity', 'exploration', 'modern']) {
+      await tab.goto(origin + `/civilization/7/${age}/en-US/`);
+      await tab.getByRole('heading', { level: 1, name: library.games.find(game => game.id === '7')!.profiles.find(profile => profile.id === age)!.name, exact: true }).waitFor();
+      await tab.locator('#search').fill('Settler');
+      await tab.locator('.article-list a[href$="/units/unit-settler/"]').click();
+      await tab.waitForURL(/unit-settler\/$/);
+      await tab.locator('.facts svg image, .chapter-icon image').evaluateAll(async elements => {
+        for (const element of elements) {
+          const image = new Image(); image.src = element.getAttribute('href')!; await image.decode();
+        }
+      });
+    }
+    checks.push('One VII download saves every Age; articles, search and artwork work in all three after offline restart');
   }
   await tab.goto(origin + second); await tab.getByRole('heading', { level: 1, name: secondTitle, exact: true }).waitFor();
   if (paths.target === 'all' || game === '5') {
@@ -404,6 +440,7 @@ try {
       if (!image.naturalWidth) throw new Error('Offline artwork failed to decode');
     }
   });
+  await tab.getByRole('button', { name: 'Settings', exact: true }).click();
   await tab.locator('.downloads li').filter({ hasText: removedPack }).getByRole('button', { name: 'Remove', exact: true }).click();
   await tab.locator('.downloads li').filter({ hasText: removedPack }).waitFor({ state: 'detached' });
   await tab.close(); tab = await context.newPage(); observe(tab);

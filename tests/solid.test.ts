@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { href, parseRoute, variantPath, type Pack, type Article } from '../src/app/model.ts';
-import { installPack, installedPacks, removePack } from '../src/offline/packs.ts';
+import { href, parseRoute, variantPath, type Pack, type Article, type Library } from '../src/app/model.ts';
+import { installPack, installPacks, downloadRoutes, installedPacks, removePack } from '../src/offline/packs.ts';
 
 test('routes retain game, profile, locale, section and article identity', () => {
   for (const game of ['5', '6', '7'] as const) {
@@ -40,7 +40,7 @@ test('failed replacement retains the installed edition; removal is independent',
   await installPack(pack, options);
   await installPack({ ...pack, id: '6/standard/en-US' }, options);
   const original = (await installedPacks(api)).find(row => row.id === pack.id)!;
-  await assert.rejects(installPack(pack, { ...options, request: async () => new Response('corrupt') }), /checksum/);
+  await assert.rejects(installPack({ ...pack, version: 'replacement' }, { ...options, request: async () => new Response('corrupt') }), /checksum/);
   assert.equal((await installedPacks(api)).find(row => row.id === pack.id)!.cache, original.cache);
   await removePack(pack.id, api);
   assert.deepEqual((await installedPacks(api)).map(row => row.id), ['6/standard/en-US']);
@@ -50,4 +50,73 @@ test('cancelled download never commits an incomplete edition', async () => {
   await assert.rejects(installPack(pack, { signal: abort.signal, storage: api, progress: () => {} }));
   assert.deepEqual(await installedPacks(api), []);
   assert.equal([...stores.keys()].filter(name => name.startsWith('civilopedia-edition-')).length, 0);
+});
+
+const ages = ['antiquity', 'exploration', 'modern'];
+const agePacks = ages.map(age => ({ ...pack, id: `7/${age}/en-US`, title: age, assets: [{ ...asset, url: `/content/test/${age}.json` }] }));
+test('VII downloads always include all three Ages in the selected language; other games retain their ruleset', () => {
+  const library = { games: ['5', '6', '7'].map(id => ({ id, profiles: [...ages, 'standard'].map(id => ({ id, locales: [{ id: 'en-US' }, { id: 'zh-Hans-CN' }] })) })) } as Library;
+  for (const age of ages) {
+    const route = { game: '7', profile: age, locale: 'zh-Hans-CN', section: '', id: '' } as const;
+    assert.deepEqual(downloadRoutes(library, route).map(row => [row.profile, row.locale]), ages.map(age => [age, route.locale]));
+  }
+  for (const game of ['5', '6'] as const) {
+    const route = { game, profile: 'standard', locale: 'en-US', section: '', id: '' };
+    assert.deepEqual(downloadRoutes(library, route), [route]);
+  }
+  library.games[2].profiles = library.games[2].profiles.filter(profile => profile.id !== 'modern');
+  assert.throws(() => downloadRoutes(library, { game: '7', profile: 'antiquity', locale: 'en-US', section: '', id: '' }), /complete download is unavailable/);
+});
+test('all Ages are staged before publication, with combined progress and reuse of saved Ages', async () => {
+  const { api } = storage();
+  const options = { storage: api, signal: new AbortController().signal, progress: () => {}, request: async () => new Response(bytes) };
+  await installPack(agePacks[0], options);
+  const original = (await installedPacks(api))[0];
+  let requests = 0;
+  const progress: number[] = [];
+  await installPacks(agePacks, { ...options, request: async () => {
+    requests++;
+    assert.equal((await installedPacks(api)).length, 1, 'No partial group is published while downloading');
+    return new Response(bytes);
+  }, progress: (done, total) => { assert.equal(total, bytes.length * 3); progress.push(done); } });
+  assert.equal(requests, 2);
+  assert.deepEqual((await installedPacks(api)).map(row => row.id), agePacks.map(row => row.id));
+  assert.equal((await installedPacks(api))[0].cache, original.cache);
+  assert.equal(progress.at(-1), bytes.length * 3);
+  assert.deepEqual(progress, [...progress].sort((a, b) => a - b));
+});
+test('failure in the final Age discards staged updates and preserves every old Age', async () => {
+  const { api, stores } = storage();
+  const options = { storage: api, signal: new AbortController().signal, progress: () => {}, request: async () => new Response(bytes) };
+  await installPacks(agePacks, options);
+  const original = await installedPacks(api);
+  await assert.rejects(installPacks(agePacks.map(pack => ({ ...pack, version: 'new' })), { ...options, request: async url => new Response(String(url).includes('modern') ? 'corrupt' : bytes) }), /checksum/);
+  assert.deepEqual(await installedPacks(api), original);
+  assert.equal([...stores.keys()].filter(name => name.startsWith('civilopedia-edition-')).length, 3);
+});
+test('cancelling a later Age cleans up earlier staged Ages without committing any', async () => {
+  const { api, stores } = storage(), abort = new AbortController();
+  await assert.rejects(installPacks(agePacks, { storage: api, signal: abort.signal, progress: () => {}, request: async url => {
+    if (String(url).includes('exploration')) abort.abort();
+    return new Response(bytes);
+  } }));
+  assert.deepEqual(await installedPacks(api), []);
+  assert.equal([...stores.keys()].filter(name => name.startsWith('civilopedia-edition-')).length, 0);
+});
+test('registry publication failure rolls back earlier Age records and staged caches', async () => {
+  const { api, stores } = storage();
+  const options = { storage: api, signal: new AbortController().signal, progress: () => {}, request: async () => new Response(bytes) };
+  await installPack(agePacks[0], options);
+  const original = await installedPacks(api);
+  const registry = await api.open('civilopedia-editions-v1'), put = registry.put.bind(registry);
+  let writes = 0;
+  const faultyStorage = { open: async (name: string) => name === 'civilopedia-editions-v1' ? {
+    ...registry, put: async (...args: Parameters<Cache['put']>) => {
+      if (++writes === 2) throw new Error('Quota exceeded');
+      await put(...args);
+    },
+  } : api.open(name), delete: api.delete.bind(api) } as CacheStorage;
+  await assert.rejects(installPacks(agePacks.map(pack => ({ ...pack, version: 'new' })), { ...options, storage: faultyStorage }), /Quota exceeded/);
+  assert.deepEqual(await installedPacks(api), original);
+  assert.equal([...stores.keys()].filter(name => name.startsWith('civilopedia-edition-')).length, 1);
 });

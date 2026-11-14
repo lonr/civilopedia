@@ -5,7 +5,7 @@ import RichText, { GameImage, RichTextBlocks } from './app/RichText';
 import Rail from './app/Rail';
 import EntryGroup from './app/EntryGroup';
 import { indexCatalog, searchCatalog, yieldToInput } from './app/search';
-import { installedPacks, installPack, removePack, type InstalledPack } from './offline/packs';
+import { installedPacks, installPacks, downloadRoutes, viiAges, removePack, type InstalledPack } from './offline/packs';
 import './app/style.css';
 import combatAtlas from '../public/images/game/FontIcons-6b01f6218eef.webp';
 import chapterAtlas from '../public/images/game/CivilopediaChapter32-aa643f015ab1.webp';
@@ -34,16 +34,21 @@ async function json<T>(url: string): Promise<T> {
   }).catch(error => { requests.delete(url); throw error; }));
   return requests.get(url)!;
 }
-const english = { search: 'Search articles', chapter: 'Chapter', game: 'Game', language: 'Language', edition: 'Ruleset / Age', offline: 'Offline library', download: 'Save this edition', cancel: 'Cancel', remove: 'Remove', empty: 'No matching articles', browse: 'Browse chapters', ready: 'Saved for offline reading', unavailable: 'Article unavailable' };
-const chinese: typeof english = { search: '搜索词条', chapter: '章节', game: '游戏', language: '语言', edition: '规则 / 时代', offline: '离线资料库', download: '保存当前版本', cancel: '取消', remove: '移除', empty: '没有匹配词条', browse: '浏览章节', ready: '已保存，可离线阅读', unavailable: '词条不可用' };
+const english = { search: 'Search articles', chapter: 'Chapter', game: 'Game', language: 'Language', edition: 'Ruleset / Age', settings: 'Settings', close: 'Close', offline: 'Offline downloads', download: 'Save this edition', downloadGame: 'Save all three Ages', cancel: 'Cancel', remove: 'Remove', empty: 'No matching articles', browse: 'Browse chapters', ready: 'Saved for offline reading', unavailable: 'Article unavailable' };
+const chinese: typeof english = { search: '搜索词条', chapter: '章节', game: '游戏', language: '语言', edition: '规则 / 时代', settings: '设置', close: '关闭', offline: '离线下载', download: '保存当前版本', downloadGame: '保存全部三个时代', cancel: '取消', remove: '移除', empty: '没有匹配词条', browse: '浏览章节', ready: '已保存，可离线阅读', unavailable: '词条不可用' };
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
 export default function App() {
   const [page, setPage] = createSignal(import.meta.env.SSR ? getRequestEvent()!.locals.page as Page : initialPage());
   const [query, setQuery] = createSignal(''), [chapter, setChapter] = createSignal(page().route?.section ?? '');
   const [searchQuery, setSearchQuery] = createSignal('');
   const [error, setError] = createSignal(''), [busy, setBusy] = createSignal(false), [hydrated, setHydrated] = createSignal(false);
-  const [saved, setSaved] = createSignal<InstalledPack[]>([]), [download, setDownload] = createSignal(false), [progress, setProgress] = createSignal(0), [estimate, setEstimate] = createSignal<Pack | null>(null);
+  const [saved, setSaved] = createSignal<InstalledPack[]>([]), [download, setDownload] = createSignal(false), [progress, setProgress] = createSignal(0), [estimate, setEstimate] = createSignal<Pack[] | null>(null);
   const [shellReady, setShellReady] = createSignal(false), [online, setOnline] = createSignal(true);
+  const [checkingDownload, setCheckingDownload] = createSignal(false);
+  const [downloadStatus, setDownloadStatus] = createSignal('');
+  const [settingsOpen, setSettingsOpen] = createSignal(false);
+  let settingsDialog: HTMLDialogElement | undefined;
+  let estimateTicket = 0;
   let ticket = 0, controller: AbortController | null = null;
   const library = () => page().library;
   const route = () => page().route;
@@ -119,7 +124,7 @@ export default function App() {
       }
       if (request !== ticket) return;
       const same = next && route() && packId(next) === packId(route()!);
-      if (!same) { setQuery(''); setSearchQuery(''); setChapter(next?.section ?? ''); setEstimate(null); }
+      if (!same) { setQuery(''); setSearchQuery(''); setChapter(next?.section ?? ''); setEstimate(null); setDownloadStatus(''); }
       else setChapter(next?.section ?? '');
       if (mode === 'push') { history.replaceState({ scroll: scrollY }, ''); history.pushState({ scroll: 0 }, '', url.pathname); }
       if (mode === 'replace') history.replaceState({ scroll: 0 }, '', url.pathname);
@@ -150,18 +155,30 @@ export default function App() {
       }
     } finally { if (request === ticket) setBusy(false); }
   }
+  const downloadBytes = () => estimate()?.reduce((sum, pack) => sum + pack.bytes, 0) ?? 0;
+  const downloadFiles = () => estimate()?.reduce((sum, pack) => sum + pack.assets.length, 0) ?? 0;
+  const allAgesSaved = () => route()?.game === '7' && viiAges.every(age => saved().some(pack => pack.id === `7/${age}/${route()!.locale}` && pack.version === library().version));
   async function prepareDownload() {
-    if (!route()) return;
-    try { setError(''); setEstimate(await json<Pack>(contentBase(library(), route()!) + '/pack.json')); }
-    catch (failure) { setError(String(failure)); }
+    const target = route(), request = ticket;
+    if (!target || estimate() || download()) return;
+    const check = ++estimateTicket;
+    setCheckingDownload(true); setDownloadStatus('');
+    try {
+      setError('');
+      const packs = await Promise.all(downloadRoutes(library(), target).map(next => json<Pack>(contentBase(library(), next) + '/pack.json')));
+      if (check === estimateTicket && request === ticket) setEstimate(packs);
+    } catch (failure) { if (check === estimateTicket && request === ticket) setError(String(failure)); }
+    finally { if (check === estimateTicket) setCheckingDownload(false); }
   }
   async function saveEdition() {
-    if (!estimate() || !shellReady()) return;
-    controller = new AbortController(); setDownload(true); setProgress(0); setError('');
+    const packs = estimate();
+    if (!packs || !shellReady() || download()) return;
+    controller = new AbortController(); setDownload(true); setProgress(0); setError(''); setDownloadStatus('');
     try {
       await navigator.storage?.persist?.();
-      await installPack(estimate()!, { signal: controller.signal, progress: (done, total) => setProgress(done / total) });
+      await installPacks(packs, { signal: controller.signal, progress: (done, total) => setProgress(total ? done / total : 0) });
       setSaved(await installedPacks());
+      if (estimate() === packs) setDownloadStatus(packs.length === 3 ? 'All three Ages saved for offline reading.' : ui('ready'));
     } catch (failure) { setError(controller.signal.aborted ? 'Download cancelled. Your previously saved editions are unchanged.' : String(failure)); }
     finally { setDownload(false); controller = null; }
   }
@@ -208,7 +225,7 @@ export default function App() {
     <header class="masthead"><div class="brand-group"><a class="brand-seal" href="/" aria-label="Civilopedia home"><img class="seal" src="/icons/icon-512.png" width="144" height="144" alt="" /></a><div class="brand-copy"><a class="brand" href="/">Civilopedia</a><Show when={route()} fallback={<small class="brand-subtitle">The Civilization Encyclopedia</small>}><div class="header-selectors">
       <label class="sr-only" for="game">{ui('game')}</label><select class="header-select" id="game" name="game" value={route()!.game} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href(defaultRoute(select.value as Game)), location.href)); select.value = route()!.game; }}><For each={library().games}>{game => <option value={game.id}>{game.name}</option>}</For></select>
       <label class="sr-only" for="edition">{ui('edition')}</label><select class="header-select" id="edition" name="edition" value={route()!.profile} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(variantLink(select.value), location.href)); select.value = route()!.profile; }}><For each={library().games.find(game => game.id === route()!.game)?.profiles}>{edition => <option value={edition.id}>{edition.name}</option>}</For></select>
-    </div></Show></div></div><Show when={route()}><div class="header-actions"><Show when={profile()}><label class="sr-only" for="language">{ui('language')}</label><select class="header-select language-select" id="language" name="language" value={route()!.locale} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href({ ...route()!, locale: select.value }), location.href)); select.value = route()!.locale; }}><For each={profile()!.locales}>{locale => <option value={locale.id} lang={locale.id}>{locale.name}</option>}</For></select></Show><a class="settings-link" href="#preferences" aria-label="Settings and offline library"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></a></div></Show></header>
+    </div></Show></div></div><div class="header-actions"><Show when={profile()}><label class="sr-only" for="language">{ui('language')}</label><select class="header-select language-select" id="language" name="language" value={route()!.locale} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href({ ...route()!, locale: select.value }), location.href)); select.value = route()!.locale; }}><For each={profile()!.locales}>{locale => <option value={locale.id} lang={locale.id}>{locale.name}</option>}</For></select></Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); void prepareDownload(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></header>
     <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label="Chapters"><For each={primarySections()}>{section => <ChapterLink url={href({ ...route()!, section: section.id, id: '' })} section={section.id} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
     <div class={route() && page().catalog ? 'workspace' : 'landing'}>
       <Show when={route() && page().catalog}><Rail>
@@ -220,7 +237,7 @@ export default function App() {
         <nav id="article-results" class={results().term ? "article-list searching" : "article-list"} aria-label="Articles" aria-busy={isPending(results) ? 'true' : 'false'} onKeyDown={searchKey}><For each={groups()}>{group => <Show when={groups().length > 1} fallback={<EntryList group={group} />}><EntryGroup label={group} reveal={!!results().term || group === (current()?.group || current()?.section)}><EntryList group={group} /></EntryGroup></Show>}</For><Show when={!results().items.length}><p class="empty">{page().catalog!.full ? ui('empty') : 'Open a chapter to browse all entries.'}</p></Show></nav>
       </Rail></Show>
       <main aria-busy={busy() ? 'true' : 'false'}>
-        <Show when={error()}><p role="alert" class="error">{error()} <button onClick={() => void navigate(new URL(location.href), 'replace')}>Retry</button></p></Show>
+        <Show when={error() && !settingsOpen()}><p role="alert" class="error">{error()} <button onClick={() => void navigate(new URL(location.href), 'replace')}>Retry</button></p></Show>
         <Show when={route()}><nav class="breadcrumb" aria-label="Breadcrumb"><a href={href({ ...route()!, id: '' })}>{page().article?.section ?? profile()?.name}</a><Show when={page().article}><span aria-hidden="true">›</span><span>{plain(title())}</span></Show></nav></Show>
         <div class="article-heading"><p class="eyebrow">{route() ? `CIVILIZATION ${route()!.game} · ${route()!.locale}` : 'A REFERENCE ACROSS CIVILIZATIONS'}</p><h1 id="article-title" tabindex="-1">{plain(title())}</h1></div>
         <Show when={page().status === 404}><p>This article or edition is unavailable. Choose an installed edition or return to the library.</p><a href="/">Open library</a></Show>
@@ -228,11 +245,14 @@ export default function App() {
         <Show when={route() && page().catalog && !page().article && page().status === 200}><div class="chapter-grid"><For each={page().catalog!.sections.filter(section => !route()!.section || section.id === route()!.section)}>{section => <section><h2><a href={href({ ...route()!, section: section.id, id: '' })}>{plain(section.name)}</a></h2><p>{section.count} articles</p><ul><For each={section.items.slice(0, route()!.section ? undefined : 4)}>{item => <li><a href={itemLink(item.path)}>{item.name}</a></li>}</For></ul><a href={href({ ...route()!, section: section.id, id: '' })}>Browse chapter ↗</a></section>}</For></div></Show>
         <Show when={page().article}><div class="article-layout"><article><For each={page().article!.notices}>{notice => <p class="notice">{notice}</p>}</For><For each={page().article!.chapters}>{section => <section><Show when={section.title}><h2>{plain(section.title)}</h2></Show><Show when={section.subtitle}><h3><RichText text={section.subtitle!} icons={page().article!.icons} /></h3></Show><For each={section.paragraphs}>{paragraph => <RichTextBlocks text={paragraph} game={page().route!.game} icons={page().article!.icons} />}</For></section>}</For><Show when={!page().article!.chapters.length}><p>This entry is represented by its native title and reference values.</p></Show></article>
           <aside class="facts" aria-label="Article facts"><Show when={page().article!.portrait}><figure><GameImage image={page().article!.portrait!} label={plain(page().article!.title)} class="portrait" /><figcaption>{plain(page().article!.title)}</figcaption></figure></Show><div class="facts-panel"><For each={page().article!.facts}>{box => <section><h2>{plain(box.title)}</h2><For each={box.rows}>{row => row.kind === 'separator' ? <hr /> : row.kind === 'header' ? <h3><RichText text={row.text} icons={page().article!.icons} /></h3> : <div class={row.kind === 'icons' ? 'fact-row icon-group' : 'fact-row'}><For each={row.links}>{link => <div class="fact-link"><Show when={link.image}><GameImage image={link.image!} /></Show><div><Show when={link.target} fallback={<RichText text={link.text} icons={page().article!.icons} />}><a href={itemLink(link.target!)}><RichText text={link.text} icons={page().article!.icons} /></a></Show><Show when={link.detail}><small><RichText text={link.detail!} icons={page().article!.icons} /></small></Show></div></div>}</For><For each={row.images}>{image => <GameImage image={image} />}</For><Show when={row.target} fallback={<span><RichText text={row.text} icons={page().article!.icons} /></span>}><a href={itemLink(row.target!)}><RichText text={row.text} icons={page().article!.icons} /></a></Show><Show when={row.value !== undefined}><span class="fact-value"><RichText text={row.value!} icons={page().article!.icons} /></span></Show></div>}</For></section>}</For></div><For each={page().article!.quotes}>{quote => <blockquote><RichText text={quote.text} icons={page().article!.icons} /><footer>{quote.author}</footer></blockquote>}</For></aside><p class="reference"><span aria-hidden="true">ⓘ</span> Base reference values. Game speed and live modifiers may change the effective values.</p></div></Show>
-        <div id="preferences" class="preferences"><h2>Library settings</h2><p class="connection">{online() ? 'Reference library' : 'Offline reading'}</p>
-</div>
-        <section class="downloads" aria-labelledby="downloads-title"><h2 id="downloads-title">{ui('offline')}</h2><p>Save one ruleset or Age and language. Downloads contain chapter data and artwork, rather than every article’s HTML.</p><Show when={route()}><button disabled={!shellReady() || download()} onClick={() => void prepareDownload()}>Check download size</button><Show when={estimate()}><p>{estimate()!.assets.length} files · {mb(estimate()!.bytes)}</p><button disabled={!shellReady() || download()} onClick={() => void saveEdition()}>{ui('download')}</button></Show></Show><Show when={download()}><progress max="1" value={progress()} aria-label="Edition download" /><button onClick={() => controller?.abort()}>{ui('cancel')}</button></Show><ul><For each={saved()}>{pack => <li><a href={href({ game: pack.id.split('/')[0] as Game, profile: pack.id.split('/')[1], locale: pack.id.split('/')[2], section: '', id: '' })}>{pack.title}</a> · {mb(pack.bytes)} <button disabled={download()} onClick={async () => { await removePack(pack.id); setSaved(await installedPacks()); }}>{ui('remove')}</button></li>}</For></ul></section>
         <footer class="page-footer">An independent fan reference. Game text and artwork belong to their respective owners.<span>Release {library().version.slice(0, 8)}</span></footer>
       </main>
     </div>
+    <dialog class="settings-dialog" onClose={() => setSettingsOpen(false)} ref={element => { settingsDialog = element; }} aria-labelledby="settings-title">
+      <div class="settings-heading"><h2 id="settings-title">{ui('settings')}</h2><form method="dialog"><button autofocus aria-label={ui('close')}>{ui('close')}</button></form></div>
+      <p class="settings-status">{online() ? 'Online' : 'Offline reading'}</p>
+      <Show when={error() && settingsOpen()}><p role="alert" class="error">{error()}</p></Show>
+        <section class="downloads" aria-labelledby="downloads-title"><h3 id="downloads-title">{ui('offline')}</h3><p>{route()?.game === '7' ? 'Save Antiquity, Exploration, and Modern together in the selected language, including all articles and artwork.' : 'Save one ruleset and language, including all articles and artwork for offline reading.'}</p><Show when={route()} fallback={<p>Open an encyclopedia edition to download it for offline reading.</p>}><p class="download-edition">{library().games.find(game => game.id === route()!.game)?.name} · {route()!.game === '7' ? 'Antiquity · Exploration · Modern' : profile()?.name} · {profile()?.locales.find(locale => locale.id === route()!.locale)?.name}</p><Show when={estimate()}><p>{downloadFiles()} files · {mb(downloadBytes())}</p><button disabled={!shellReady() || download()} onClick={() => void saveEdition()}>{ui(route()?.game === '7' ? 'downloadGame' : 'download')}</button></Show></Show><Show when={download()}><progress max="1" value={progress()} aria-label="Offline download" /><button onClick={() => controller?.abort()}>{ui('cancel')}</button></Show><p role="status">{checkingDownload() ? 'Checking download size…' : download() ? `Downloading… ${Math.floor(progress() * 100)}%` : downloadStatus() || (allAgesSaved() ? 'All three Ages saved for offline reading.' : '')}</p><Show when={!saved().length}><p>No editions saved yet.</p></Show><ul><For each={saved()}>{pack => <li><a onClick={() => settingsDialog?.close()} href={href({ game: pack.id.split('/')[0] as Game, profile: pack.id.split('/')[1], locale: pack.id.split('/')[2], section: '', id: '' })}>{pack.title}</a> · {mb(pack.bytes)} <button disabled={download()} onClick={async () => { await removePack(pack.id); setSaved(await installedPacks()); setDownloadStatus(''); }}>{ui('remove')}</button></li>}</For></ul></section>
+    </dialog>
   </div>;
 }
