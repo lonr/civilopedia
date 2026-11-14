@@ -39,6 +39,19 @@ body {
 .masthead { padding: 8px 27px 10px 60px; min-block-size: 157px; gap: 30px; background: radial-gradient(ellipse at 10% 15% var(--gradient-space), #c3a56612, transparent 36%), linear-gradient(180deg var(--gradient-space), #03132288, #061c2c33); border: 0; }
 .brand { gap: 28px; font-size: clamp(32px, 4.1vw, 64px); letter-spacing: .015em; color: #f8d58d; text-transform: uppercase; white-space: nowrap; }
 .brand small { margin-block-start: 2px; padding-inline-start: 6px; font: 29px 'Times New Roman', serif; letter-spacing: 0; color: #ffe4a3; text-transform: none; }
+.brand-group { display: flex; align-items: center; gap: 28px; min-inline-size: 0; }
+.brand-seal { flex: 0 0 auto; }
+.brand-copy { min-inline-size: 0; }
+.brand-subtitle { display: block; font-size: 29px; color: #ffe4a3; }
+.header-selectors { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-block-start: 4px; }
+.header-selectors select { display: inline-flex; align-items: center; width: auto; min-inline-size: 0; max-inline-size: 100%; min-block-size: 44px; margin: 0; padding: 6px 10px; border-color: var(--line); background: #0a2031; color: #ffe4a3; font: 20px/1.2 'Times New Roman', serif; text-box: trim-both cap alphabetic; cursor: pointer; }
+.header-selectors select:disabled { opacity: .6; cursor: wait; }
+@supports (appearance: base-select) {
+  .header-selectors select, .header-selectors select::picker(select) { appearance: base-select; }
+  .header-selectors select::picker(select) { background: #0a2031; color: #ffe4a3; border: 1px solid var(--line); border-radius: 3px; font: 20px 'Times New Roman', serif; box-shadow: 0 8px 24px #0006; }
+  .header-selectors option { padding: 8px 12px; }
+  .header-selectors option:hover { background: #25445a; }
+}
 .seal { display: block; inline-size: 152px; block-size: 138px; object-fit: contain; border: 0; border-radius: 0; padding: 0; filter: drop-shadow(0 0 22px #e6a63e3d); }
 .header-actions { display: flex; align-items: center; gap: 18px; flex: 0 1 595px; min-inline-size: 0; }
 .search-field { position: relative; flex: 1; min-inline-size: 0; }
@@ -135,6 +148,12 @@ article .text-list .text-list { font: inherit; margin: .25em 0; }
 @media (max-width: 580px) { .masthead { padding-inline: 14px; gap: 12px; } .brand { font-size: 32px; gap: 9px; } .brand small { font-size: 17px; padding: 0; } .seal { inline-size: 76px; block-size: 84px; } .header-actions { gap: 10px; } .search-field input { font-size: 18px; } .chapter-nav { padding-inline: 5px; } .chapter-nav a { font-size: 16px; padding: 10px 12px; gap: 6px; } .chapter-icon { inline-size: 22px; block-size: 22px; } .article-layout { display: flex; flex-direction: column; gap: 24px; } .facts { inline-size: 100%; max-inline-size: none; } article h2 { font-size: 25px; } .reference { margin-block-start: 0; font-size: 17px; } .entry-group summary,.article-list a { font-size: 19px; } .preferences { margin-block-start: 40px; } }
 
 .combat-icon { filter: sepia(1) saturate(2.5); }
+@media (max-width: 580px) {
+  .brand-group { gap: 9px; }
+  .brand-subtitle { font-size: 17px; }
+  .header-selectors { gap: 4px 6px; }
+  .header-selectors select { min-block-size: 32px; padding: 4px 6px; font-size: 16px; }
+}
 
 /* Keep every chapter available as an icon with a usable pointer target. */
 .chapter-nav a { position: relative; flex: 1 1 0; min-inline-size: 44px; min-block-size: 44px; padding-inline: 8px; overflow: clip; }

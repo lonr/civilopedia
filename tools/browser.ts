@@ -59,6 +59,25 @@ try {
   assert.equal(await tab.locator('.game-card').count(), paths.target === 'all' ? 3 : 1);
   await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
   assert.equal(await tab.locator('h1').innerText(), 'Warrior');
+  assert.equal(await tab.locator('.header-selectors select').count(), 2);
+  assert.equal(await tab.locator('#game').inputValue(), game);
+  assert.equal(await tab.locator('#edition').inputValue(), profiles[0]);
+  await tab.locator('#edition').selectOption(profiles[1]);
+  await tab.waitForURL(new RegExp(`/civilization/${game}/${profiles[1]}/en-US/`));
+  assert.equal(await tab.locator('#edition').inputValue(), profiles[1]);
+  await tab.goBack(); await tab.waitForURL(new RegExp(`/civilization/${game}/${profiles[0]}/en-US/units/unit-warrior/$`));
+  await tab.waitForFunction(profile => document.querySelector<HTMLSelectElement>('#edition')?.value === profile, profiles[0]);
+  assert.equal(await tab.locator('#edition').inputValue(), profiles[0]);
+  if (paths.target === 'all') {
+    await tab.locator('#game').selectOption('6');
+    await tab.waitForURL(/civilization\/6\/gathering-storm\/en-US\/$/);
+    assert.equal(await tab.locator('#edition').inputValue(), 'gathering-storm');
+    await tab.goBack(); await tab.waitForURL(new RegExp(`/civilization/${game}/${profiles[0]}/en-US/units/unit-warrior/$`));
+    await tab.waitForFunction(([game, profile]) => document.querySelector<HTMLSelectElement>('#game')?.value === game && document.querySelector<HTMLSelectElement>('#edition')?.value === profile, [game, profiles[0]]);
+    assert.equal(await tab.locator('#game').inputValue(), game);
+    assert.equal(await tab.locator('#edition').inputValue(), profiles[0]);
+  }
+  checks.push('Header game and edition dropdowns navigate and stay synchronized with browser history');
   await checkChapterOrder(tab, game);
   if (game === '7') {
     assert.ok(await tab.locator('.facts svg.inline-icon image[href*="civ7-inline-"]').count() >= 2, 'VII cost and maintenance use native yield icons');
@@ -132,7 +151,7 @@ try {
     await checkChapterOrder(tab, '6');
     await tab.locator('.facts').getByText('Production Cost', { exact: true }).waitFor();
     assert.ok((await tab.locator('.facts').innerText()).includes('Movement'));
-    await tab.locator('.editions a').filter({ hasText: /^Standard$/ }).click(); await tab.waitForURL(/6\/standard\/en-US\/units\/unit-settler\/$/);
+    await tab.getByLabel('Ruleset / Age', { exact: true }).selectOption('standard'); await tab.waitForURL(/6\/standard\/en-US\/units\/unit-settler\/$/);
     await tab.goto(origin + '/civilization/6/standard/en-US/');
     await tab.locator('[data-hydrated="true"]').waitFor();
     await tab.waitForURL(/6\/standard\/en-US\/$/);
