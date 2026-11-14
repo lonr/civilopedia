@@ -60,6 +60,20 @@ try {
   await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
   assert.equal(await tab.locator('h1').innerText(), 'Warrior');
   await checkChapterOrder(tab, game);
+  if (game === '7') {
+    assert.ok(await tab.locator('.facts svg.inline-icon image[href*="civ7-inline-"]').count() >= 2, 'VII cost and maintenance use native yield icons');
+    await tab.goto(origin + '/civilization/7/antiquity/en-US/buildings/building-ancient-bridge/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    const gold = tab.locator('article svg.inline-icon').first();
+    assert.match((await gold.locator('image').getAttribute('href'))!, /\/media\/7\/.*civ7-inline-/);
+    assert.equal(await tab.locator('article .glyph').count(), 0, 'Gold must render from game artwork');
+    assert.equal(await tab.locator('.facts svg.inline-icon').first().evaluate(element => getComputedStyle(element).filter), 'none', 'Preserve native VII icon colors');
+    const sprite = (await gold.locator('image').getAttribute('href'))!;
+    assert.ok((await tab.request.get(origin + sprite)).ok());
+    await tab.screenshot({ path: `${paths.reports}/civ7-native-inline-icons.png` });
+    checks.push('VII inline gold and sidebar yields use native game sprites with original colors');
+    await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
+  }
   assert.equal(await tab.locator('#chapter').count(), 0);
   assert.ok((await tab.locator('.chapter-nav a[aria-current]').getAttribute('href'))!.endsWith('/units/'));
   await tab.locator('.brand').evaluate(element => element.setAttribute('data-persistent', 'yes'));
@@ -196,6 +210,18 @@ try {
   tab = await context.newPage(); observe(tab);
   await tab.goto(origin + warrior); await tab.locator('h1').filter({ hasText: /^Warrior$/ }).waitFor();
   await tab.locator('#search').fill('Settler'); await tab.locator('.article-list a[href$="/units/unit-settler/"]').click(); await tab.waitForURL(/unit-settler\/$/);
+  if (game === '7') {
+    await tab.goto(origin + '/civilization/7/antiquity/en-US/buildings/building-ancient-bridge/');
+    await tab.getByRole('heading', { level: 1, name: 'Ancient Bridge', exact: true }).waitFor();
+    await tab.locator('article svg.inline-icon image').evaluateAll(async elements => {
+      if (!elements.length) throw new Error('Missing offline VII inline artwork');
+      for (const element of elements) {
+        const image = new Image(); image.src = element.getAttribute('href')!; await image.decode();
+      }
+    });
+    assert.equal(await tab.locator('article .glyph').count(), 0);
+    checks.push('VII native inline artwork decodes after offline browser restart');
+  }
   await tab.goto(origin + second); await tab.getByRole('heading', { level: 1, name: secondTitle, exact: true }).waitFor();
   if (paths.target === 'all' || game === '5') {
     await tab.goto(origin + second.replace(/\/units\/[^/]+\/$/, '/resources/resource-gems/'));

@@ -107,6 +107,17 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
       const { cell, x, y, width, height } = mapping;
       return { ...image(chapterFile, '7'), cell, x, y, width, height };
     };
+    const inlineArtworkFile = 'data/civ7-inline-icons.json';
+    const inlineArtwork = read(inlineArtworkFile);
+    const inlineFile = join('public', inlineArtwork.image.path.replace(/^\//, ''));
+    const inlineBytes = readFileSync(inlineFile);
+    if (inlineBytes.length !== inlineArtwork.image.bytes || createHash('sha256').update(inlineBytes).digest('hex') !== inlineArtwork.image.sha256) throw new Error('Invalid VII inline sprite checksum');
+    const inlineIcon = (key: string): Image | undefined => {
+      const mapping = inlineArtwork.icons[key.toUpperCase()];
+      if (!mapping) return;
+      const { cell, x, y, width, height } = mapping;
+      return { ...image(inlineFile, '7'), cell, x, y, width, height };
+    };
     for (const profile of civ7Profiles) {
       const catalogs: Catalog[] = [], articles: Map<string, Article>[] = [];
       for (const locale of profile.locales) {
@@ -115,15 +126,20 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
         const map = new Map<string, Article>();
         for (const entry of profile.pages) {
           const view = civ7ArticleView(profile, entry, t, locale.slug), path = civ7Path(entry);
-          map.set(path, { path, identity: path, title: view.title, section: view.section, chapters: view.chapters,
-            facts: view.sidebar.map(box => ({ title: box.title, rows: box.rows.map(row => ({ kind: 'text', text: row.label + (row.icon ? ' · ' + nice(row.icon.replace(/^YIELD_/, '')) : ''), value: row.value })) })),
+          const article: Article = { path, identity: path, title: view.title, section: view.section, chapters: view.chapters,
+            facts: view.sidebar.map(box => ({ title: box.title, rows: box.rows.map(row => ({ kind: 'text', text: row.label + (row.icon ? ' · ' + nice(row.icon.replace(/^YIELD_/, '')) : ''), value: row.value, images: row.icon ? [inlineIcon(row.icon)].filter((icon): icon is Image => !!icon) : undefined })) })),
             portrait: view.portrait ? image(join('data/civ7-preview/portraits', view.portrait), '7') : undefined,
             quotes: view.quote ? [view.quote] : [], icons: {}, notices: [],
-          });
+          };
+          for (const match of JSON.stringify(article).matchAll(/\[(icon:([\w]+)|ICON_([\w]+))\]/gi)) {
+            const icon = inlineIcon(match[2] ?? match[3]);
+            if (icon) article.icons[match[1].toUpperCase()] = icon;
+          }
+          map.set(path, article);
         }
         catalogs.push({ game: '7', profile: profile.age, locale: locale.slug, full: true, sections }); articles.push(map);
       }
-      datasets.push({ game: '7', profile: { id: profile.age, name: nice(profile.age), articles: profile.pages.length, locales: profile.locales.map(locale => ({ id: locale.slug, name: locale.name })), status: 'verified' }, catalogs, articles, sources: ['data/civ7-preview/manifest.json', chapterArtworkFile] });
+      datasets.push({ game: '7', profile: { id: profile.age, name: nice(profile.age), articles: profile.pages.length, locales: profile.locales.map(locale => ({ id: locale.slug, name: locale.name })), status: 'verified' }, catalogs, articles, sources: ['data/civ7-preview/manifest.json', chapterArtworkFile, inlineArtworkFile] });
     }
   }
   for (const id of target === 'all' || target === '5' ? ['base', 'gods-and-kings', 'brave-new-world'] : []) {

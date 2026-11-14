@@ -287,6 +287,15 @@ python3 tools/assets/extract_civ7_chapters.py \
 
 The checked-in outputs are `data/civ7-chapter-icons.json` and `public/images/game/civ7-chapters-*.webp`. Only the decoded sprite is published.
 
+Inline and sidebar icons use a separate lossless sprite exported from the installed icon definitions. The exporter prefers the native `FONTICON` context, resolves textures through the Mac UI packages, and records source and output checksums. The legacy `DIPLOMACY` token in some translations aliases the influence icon (`YIELD_DIPLOMACY`).
+
+```sh
+python3 tools/assets/extract_civ7_inline_icons.py \
+  --assets "$assets" --blp-studio /absolute/path/to/blp-studio
+```
+
+The outputs are `data/civ7-inline-icons.json` and `public/images/game/civ7-inline-*.webp`. The adapter includes only each article's referenced icons, validates the sprite checksum, and includes the sprite in offline packs. Raw textures and definition sources remain outside the deployed artifact.
+
 ## Civilization VII site preview
 
 Install the checksummed candidate and matching portrait report under `data/civ7-preview`. The candidate needs the sidebar data emitted by the current exporter. Preview builds consume the installed bundle directly. The build machine can use a copy of this bundle without the game installation.
