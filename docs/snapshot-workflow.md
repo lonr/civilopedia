@@ -103,6 +103,28 @@ python3 tools/audit_expansion_art.py \
 
 The audit loads the base XML and the logged gameplay `UpdateIcons` files, tracks source ownership, follows aliases and validates atlas bounds and selected PNG hashes. It resolved 1,413 of 1,420 native portrait requests and all 18 chapter icons against 167 extracted textures. Five portrait requests have competing same-size atlas cells. Two unit layouts request icons that lack an exact definition. The audit records both gaps and five unavailable Julius Caesar XML paths. Texture ownership and cell size are used to propose matches, so the unresolved cases still need inspection in game.
 
+Inline artwork is checked across every normalized runtime dictionary. The audit's
+`inlineIcons` mappings recognize unprefixed names and baseline-bearing atlases,
+including definitions outside `FontIcons.xml` (for example, Gathering Storm's
+`FAVOR` in `Expansion2_Icons_Yields.xml`). Before installing a regenerated VI
+candidate, complete missing inline mappings using its matching capture:
+
+```sh
+python3 tools/assets/prepare_civ6_inline_icons.py \
+  --profile artifacts/candidates/civ6-gs-official-01/data \
+  --snapshot artifacts/snapshots/civ6-gs-official-2026-11-06 \
+  --assets '/absolute/path/to/Civ6.app/Contents/Assets' \
+  --extracted artifacts/blp
+```
+
+The command replays the captured icon loads, verifies extracted texture checksums,
+and writes content-hashed WebP assets under the profile's `artwork/` directory.
+`inline-artwork.json` records the native definitions, atlas cells and source hashes;
+the profile installer preserves these assets and provenance. It can also repair
+an installed `data/profiles/<ruleset>` profile using the matching snapshot, updating
+its manifest checksums. Builds and static verification reject any unresolved inline
+token in V, VI or VII instead of silently rendering a substitute symbol.
+
 ## Compare against a fresh Gathering Storm cache
 
 In Civilization VI, choose Single Player, Create Game, and Advanced Setup. Select Gathering Storm, leave optional game modes off, and start the game. Open the Civilopedia once the map is visible. Capture under a new directory while the game is stable, and record the ruleset and mode settings observed for the session. If the capture tool detects cache writes during backup, wait for the game to settle and retry.

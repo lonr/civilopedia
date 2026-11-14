@@ -5,6 +5,7 @@ import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { parseRoute, href, type Page, type Pack, type Library, type Catalog } from '../src/app/model.ts';
 import { paths } from './build-target.ts';
+import { assertInlineIcons } from './inline-icons.ts';
 const root = resolve(paths.client);
 const library: Library = JSON.parse(readFileSync(`${paths.generated}/library.json`, 'utf8'));
 const routes: string[] = JSON.parse(readFileSync(`${paths.generated}/routes.json`, 'utf8'));
@@ -34,6 +35,8 @@ for (const path of routes) {
   largestHTMLBytes = Math.max(largestHTMLBytes, Buffer.byteLength(text)); htmlBytes += Buffer.byteLength(text);
   const serialized = text.match(/<script[^>]*id="page-data"[^>]*>([\s\S]*?)<\/script>/)?.[1]; assert.ok(serialized, path);
   const page: Page = JSON.parse(serialized);
+  if (page.article) assertInlineIcons(page.article, path);
+  assert.doesNotMatch(text, /<span\b[^>]*\bdata-missing-icon=/, `Rendered missing icon: ${path}`);
   assert.equal(page.library.version, library.version, path); assert.equal(page.status, 200);
   assert.deepEqual(page.route, parseRoute(path));
   assert.equal((text.match(/<h1\b/g) ?? []).length, 1);

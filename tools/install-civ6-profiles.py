@@ -31,6 +31,8 @@ def install(destination, inputs):
         if set(coverage['missingReferencedKeys']) != set(locales) or any(coverage['missingReferencedKeys'].values()):
             raise ValueError(f'Incomplete localization coverage in {source}')
         files = ['content.json', 'native-fact-expressions.json']
+        if (data / 'inline-artwork.json').is_file():
+            files.append('inline-artwork.json')
         files += [f'translations/{locale}.json' for locale in locales]
         for name in files:
             output = target / name
@@ -48,6 +50,8 @@ def install(destination, inputs):
                 raise ValueError(f'Unexpected artwork path {url}')
             name = url.rsplit('/', 1)[1]
             asset = source / 'public' / url.lstrip('/')
+            if not asset.is_file():
+                asset = data / 'artwork' / name
             if not asset.is_file():
                 asset = base / name
             if not asset.is_file() or sha256(asset)[:12] != name[-17:-5]:

@@ -66,12 +66,31 @@ try {
     await tab.locator('[data-hydrated="true"]').waitFor();
     const gold = tab.locator('article svg.inline-icon').first();
     assert.match((await gold.locator('image').getAttribute('href'))!, /\/media\/7\/.*civ7-inline-/);
-    assert.equal(await tab.locator('article .glyph').count(), 0, 'Gold must render from game artwork');
+    assert.equal(await tab.locator('article .missing-icon').count(), 0, 'Gold must render from game artwork');
     assert.equal(await tab.locator('.facts svg.inline-icon').first().evaluate(element => getComputedStyle(element).filter), 'none', 'Preserve native VII icon colors');
     const sprite = (await gold.locator('image').getAttribute('href'))!;
     assert.ok((await tab.request.get(origin + sprite)).ok());
     await tab.screenshot({ path: `${paths.reports}/civ7-native-inline-icons.png` });
     checks.push('VII inline gold and sidebar yields use native game sprites with original colors');
+    await tab.goto(origin + '/civilization/7/antiquity/en-US/leaders/leader-gilgamesh/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    const trait = tab.locator('article section').first();
+    assert.equal(await trait.locator(':scope > ul > li').count(), 3, 'Gilgamesh has three semantic trait items');
+    assert.equal(await trait.locator('br').count(), 0, 'Source indentation must not create blank lines');
+    assert.equal(await trait.locator('p ul').count(), 0, 'Lists must be siblings of paragraphs');
+    assert.doesNotMatch(await trait.innerText(), /\[(?:\/?BLIST|\/?LIST|LI)\]/i);
+    assert.match(await trait.locator('li').first().innerText(), /War Support/);
+    assert.ok(await trait.locator('li .strong').count() >= 2, 'List content preserves emphasis');
+    for (const width of [390, 1440]) {
+      await tab.setViewportSize({ width, height: 1000 });
+      assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      assert.equal(await trait.locator('li > p').first().evaluate(element => getComputedStyle(element).marginBlockStart), '0px');
+      await tab.screenshot({ path: `${paths.reports}/gilgamesh-lists-${width}.png` });
+    }
+    checks.push('VII Gilgamesh renders three semantic list items without duplicate breaks on desktop and mobile');
+    await tab.goto(origin + '/civilization/7/antiquity/ko-KR/civilizations/civilization-great-britain/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.ok(await tab.locator('article li > ul > li').count() > 0, 'Localized VII nested lists retain their hierarchy');
     await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
   }
   assert.equal(await tab.locator('#chapter').count(), 0);
@@ -86,6 +105,29 @@ try {
   await tab.waitForURL(new RegExp(translatedLocale)); assert.equal(await tab.locator('html').getAttribute('lang'), translatedLocale); if (game !== '5') assert.ok(!(await tab.title()).startsWith('Settler'));
   checks.push('Target game libraries; hydrated persistent shell, search, history and language switching');
   if (paths.target === 'all' || game === '6') {
+    for (const [profile, path, token, texture] of [
+      ['rise-and-fall', 'buildings/building-gov-science', 'ICON_GOVERNOR', 'FontIconsXP1-'],
+      ['gathering-storm', 'buildings/building-gov-citystates', 'ICON_FAVOR', 'XP2_Yields16-'],
+      ['gathering-storm', 'governments/government-autocracy', 'ICON_TURN', 'FontIcons-'],
+    ]) {
+      await tab.goto(`${origin}/civilization/6/${profile}/en-US/${path}/`);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      const icon = await tab.evaluate(name => JSON.parse(document.getElementById('page-data')!.textContent!).article.icons[name], token);
+      assert.ok(icon?.src.includes(texture), `${profile}/${token} must use native artwork`);
+      const rendered = tab.locator(`.article-layout svg.inline-icon[viewBox="${icon.x} ${icon.y} ${icon.cell} ${icon.cell}"] image`).filter({ visible: true });
+      assert.ok((await rendered.evaluateAll(elements => elements.map(element => element.getAttribute('href')))).includes(icon.src));
+      assert.equal(await tab.locator('.missing-icon').count(), 0);
+      assert.equal(await tab.evaluate(async src => {
+        const image = new Image(); image.src = src; await image.decode(); return image.naturalWidth > 0;
+      }, icon.src), true);
+      await tab.screenshot({ path: `${paths.reports}/civ6-${token.toLowerCase()}.png` });
+    }
+    checks.push('VI Governor, Favor and Turn use decoded native atlas cells in their affected profiles');
+    await tab.goto(origin + '/civilization/6/gathering-storm/en-US/buildings/building-coal-power-plant/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.equal(await tab.locator('article ul.text-list > li').count(), 2, 'VI line-start bullets become semantic items');
+    assert.equal(await tab.locator('article p ul').count(), 0);
+    checks.push('VI coal power plant renders line-start icon bullets as a list');
     await tab.goto(origin + '/civilization/6/gathering-storm/en-US/units/unit-settler/'); await tab.locator('[data-hydrated="true"]').waitFor();
     await checkChapterOrder(tab, '6');
     await tab.locator('.facts').getByText('Production Cost', { exact: true }).waitFor();

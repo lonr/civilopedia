@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { loadProfiles } from '../src/lib/profiles.ts';
 import { validateProfile } from './validate-profile.ts';
 import { validateCiv7Bundle } from './validate-civ7-bundle.ts';
+import { assertInlineIcons } from './inline-icons.ts';
 import { makeLocalizer, entryText, readableKey } from '../src/lib/civ-format.ts';
 import { nativeFactText, type NativeFactExpression } from '../src/lib/native-fact-text.ts';
 import { civ5Localizer, type Civ5Expression } from './civ5-text.ts';
@@ -214,6 +215,9 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
     datasets.push({ game: '5', profile: { id, name: id === 'base' ? 'Base' : id === 'gods-and-kings' ? 'Gods & Kings' : 'Brave New World', articles: inventory.pageCount, locales: localeIds.map(id => ({ id: id.replaceAll('_', '-'), name: localeName(id.replaceAll('_', '-')) })), status: 'pilot' }, catalogs, articles, sources: [join(directory, 'manifest.json'), chapterArtworkFile, ...(existsSync(artworkFile) ? [artworkFile] : [])] });
   }
   if (target !== 'all' && !datasets.some(dataset => dataset.game === target)) throw new Error(`No normalized inputs installed for Civilization ${target}`);
+  for (const dataset of datasets) for (const [index, articles] of dataset.articles.entries()) {
+    for (const article of articles.values()) assertInlineIcons(article, `${dataset.game}/${dataset.profile.id}/${dataset.catalogs[index].locale}/${article.path}`);
+  }
   // Availability links refer to distinct resolved variants; no content deduplication.
   for (const dataset of datasets) for (const catalog of dataset.catalogs) for (const section of catalog.sections) for (const item of section.items) {
     for (const target of datasets.filter(other => other.game === dataset.game)) {

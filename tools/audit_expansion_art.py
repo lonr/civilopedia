@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter, defaultdict
 import json
+import re
 from pathlib import Path, PurePosixPath
 import sqlite3
 import xml.etree.ElementTree as ET
@@ -114,7 +115,7 @@ def resolve_texture(index, name, owner):
     return {'status': 'ambiguous-texture', 'variants': candidates} if hashes else {'status': 'missing-texture'}
 
 
-def resolve_icon(tables, index, name, *, chapter=False, font=False):
+def resolve_icon(tables, index, name, *, chapter=False, font=False, inline=False):
     definitions = tables['IconDefinitions']
     atlases = tables['IconTextureAtlases']
     aliases = tables['IconAliases']
@@ -130,6 +131,8 @@ def resolve_icon(tables, index, name, *, chapter=False, font=False):
             for (atlas_name, _), record in atlases.items():
                 fields = record['fields']
                 if atlas != atlas_name:
+                    continue
+                if inline and 'baseline' not in fields:
                     continue
                 cell = int(fields['iconsize'])
                 if chapter and cell != 32:
@@ -217,6 +220,28 @@ def apply_portrait_review(page_art, tables, index, review):
         }
 
 
+def inline_tokens(data):
+    """Only normalized article text, across all locales, needs published glyphs."""
+    files = list((data / 'runtime').glob('*.json'))
+    if not files:
+        raise ValueError(f'Normalized runtime dictionaries are missing: {data / "runtime"}')
+    return {token.upper() for path in files
+            for token in re.findall(r'\[(ICON_\w+)\]', path.read_text(), re.IGNORECASE)}
+
+
+def resolve_inline_icon(tables, index, token):
+    # Inline definitions may be unprefixed (Turn, FAVOR) and can live in Yields
+    # files rather than FontIcons files. Baseline-bearing atlases identify them.
+    names = {name.casefold(): name for name, _ in tables['IconDefinitions']}
+    for candidate in (token.removeprefix('ICON_'), token):
+        name = names.get(candidate.casefold())
+        if name:
+            mapping = resolve_icon(tables, index, name, inline=True)
+            if mapping['status'] != 'unresolved-icon':
+                return mapping
+    return resolve_icon(tables, index, names.get(token.casefold(), token))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('assets', 'snapshot', 'candidate', 'extracted', 'output'):
@@ -265,8 +290,9 @@ def main():
     font_names = {name for (name, _), definition in tables['IconDefinitions'].items()
                   if definition['package'] != 'Base' and 'fonticons' in Path(definition['source']).stem.lower()}
     font_icons = {name: resolve_icon(tables, index, name, font=True) for name in sorted(font_names)}
+    inline_icons = {name: resolve_inline_icon(tables, index, name) for name in sorted(inline_tokens(data))}
     verified = set()
-    for mapping in [*icons.values(), *page_art.values(), *chapters.values(), *font_icons.values()]:
+    for mapping in [*icons.values(), *page_art.values(), *chapters.values(), *font_icons.values(), *inline_icons.values()]:
         if mapping['status'] != 'mapped':
             continue
         texture = mapping['texture']
@@ -282,12 +308,14 @@ def main():
             'chapterIcons': dict(Counter(record['status'] for record in chapters.values())),
             'portraitAndSidebarIcons': dict(Counter(record['status'] for record in icons.values())),
             'expansionFontIcons': dict(Counter(record['status'] for record in font_icons.values())),
+            'inlineIcons': dict(Counter(record['status'] for record in inline_icons.values())),
             'sourceFiles': dict(Counter(record['status'] for record in loads)),
             'verifiedTextures': len(verified),
         },
         'portraits': page_art,
         'chapterIcons': chapters,
         'expansionFontIcons': font_icons,
+        'inlineIcons': inline_icons,
         'portraitAndSidebarIcons': icons,
         'sourceFiles': loads,
         'conflictingInserts': duplicates,
