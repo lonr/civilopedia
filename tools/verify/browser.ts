@@ -516,8 +516,15 @@ try {
     await tab.goto(origin + path); await tab.locator('[data-hydrated="true"]').waitFor();
     await tab.waitForFunction(async () => !!(await navigator.serviceWorker.ready).active);
     assert.equal(await tab.locator('.downloads').isVisible(), false);
+    const manifestRequests: string[] = [];
+    const recordManifest = (request: { url(): string }) => { if (request.url().endsWith('/pack.json')) manifestRequests.push(request.url()); };
+    tab.on('request', recordManifest);
     await tab.getByRole('button', { name: 'Settings', exact: true }).click();
     assert.equal(await tab.getByRole('button', { name: 'Check download size', exact: true }).count(), 0);
+    const summary = library.downloads[path.split('/').slice(2, 5).join('/')];
+    assert.ok((await tab.locator('.downloads').innerText()).includes(`${summary.files} files · ${(summary.bytes / 1024 / 1024).toFixed(1)} MiB`));
+    assert.deepEqual(manifestRequests, [], 'Opening Settings must not fetch download manifests');
+    tab.off('request', recordManifest);
     await tab.getByRole('button', { name: path.includes('/civilization/7/') ? 'Save all three Ages' : 'Save this edition', exact: true }).waitFor();
     if (path.includes('/civilization/7/')) {
       assert.ok((await tab.locator('.download-edition').innerText()).includes('Antiquity · Exploration · Modern'));
@@ -537,7 +544,7 @@ try {
   }
   await install(warrior);
   await install(second);
-  checks.push('Opening Settings automatically calculates the current download size without a separate size-check button');
+  checks.push('Settings displays build-time download counts and sizes without fetching manifests');
   assert.equal(await tab.locator('.downloads li').count(), game === '7' ? paths.target === 'all' ? 4 : 3 : 2);
   const cachesSummary = await tab.evaluate(async () => {
     const registry = await caches.open('civilopedia-editions-v1'), descriptors = await Promise.all((await registry.keys()).map(async key => (await registry.match(key))!.json()));

@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
-import { parseRoute, href, type Page, type Pack, type Library, type Catalog } from '../../src/app/model.ts';
+import { parseRoute, href, packId, type Page, type Pack, type Library, type Catalog } from '../../src/app/model.ts';
+import { downloadRoutes } from '../../src/offline/packs.ts';
 import { paths } from '../build/target.ts';
 import { assertInlineIcons } from '../data/inline-icons.ts';
 const root = resolve(paths.client);
@@ -75,6 +76,15 @@ for (const pack of packs) {
     const [chapter, id] = item.path.split('/'); assert.ok(expected.has(href({ game: catalog.game, profile, locale, section: chapter, id })));
     for (const [variant, path] of Object.entries(item.variants)) { const [section, id] = path.split('/'); assert.ok(expected.has(href({ game: catalog.game, profile: variant, locale, section, id }))); }
   }
+}
+assert.deepEqual(Object.keys(library.downloads).sort(), packs.map(pack => pack.id).sort());
+for (const pack of packs) {
+  const route = parseRoute('/civilization/' + pack.id + '/')!;
+  const selected = downloadRoutes(library, route).map(target => packs.find(pack => pack.id === packId(target))!);
+  assert.deepEqual(library.downloads[pack.id], {
+    files: selected.reduce((sum, pack) => sum + pack.assets.length, 0),
+    bytes: selected.reduce((sum, pack) => sum + pack.bytes, 0),
+  }, `Incorrect build-time download summary: ${pack.id}`);
 }
 assert.ok(files.every(file => !/\.(?:astro|tsx?|map|sqlite|db)$/.test(file)), 'Build-only content is deployed');
 assert.ok(!files.some(file => file.includes('/server/')));

@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, copyFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { loadDatasets, media } from '../data/load.ts';
-import { href, type Library, type Route, type Asset, type Pack } from '../../src/app/model.ts';
+import { downloadRoutes } from '../../src/offline/packs.ts';
+import { href, packId, type Library, type Route, type Asset, type Pack } from '../../src/app/model.ts';
 import { paths } from './target.ts';
 const start = performance.now();
 // Watch-mode preparation is published only after the complete dataset validates.
@@ -20,7 +21,7 @@ const noindex = process.env.SITE_NOINDEX !== '0';
 if (!noindex && !site) throw new Error('An indexable build requires SITE_URL');
 digest.update(JSON.stringify({ target: paths.target, site: site?.origin ?? null, noindex }));
 const version = digest.digest('hex').slice(0, 16);
-const library: Library = { version, site: site?.origin ?? null, noindex, games: ['7', '6', '5'].flatMap(id => {
+const library: Library = { downloads: {}, version, site: site?.origin ?? null, noindex, games: ['7', '6', '5'].flatMap(id => {
   const games = datasets.filter(dataset => dataset.game === id);
   // Expansions are newest first; VII Ages retain their progression order.
   if (id !== '7') games.reverse();
@@ -31,7 +32,6 @@ function json(path: string, value: unknown): Asset {
   const bytes = Buffer.from(JSON.stringify(value)); const file = resolve(root, '.' + path); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes);
   return { url: path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
 }
-json('/library.json', library);
 const routes = ['/', '/offline/'];
 const packs: Pack[] = [];
 const inventories: Record<string, number> = {};
@@ -58,6 +58,17 @@ const inventories: Record<string, number> = {};
     json(prefix + '/pack.json', pack); packs.push(pack);
   }
 }
+// Summarize the same edition groups that Save installs (all three VII Ages).
+const packsById = new Map(packs.map(pack => [pack.id, pack]));
+for (const dataset of datasets) for (const locale of dataset.profile.locales) {
+  const route: Route = { game: dataset.game, profile: dataset.profile.id, locale: locale.id, section: '', id: '' };
+  const selected = downloadRoutes(library, route).map(target => packsById.get(packId(target))!);
+  library.downloads[packId(route)] = {
+    files: selected.reduce((sum, pack) => sum + pack.assets.length, 0),
+    bytes: selected.reduce((sum, pack) => sum + pack.bytes, 0),
+  };
+}
+json('/library.json', library);
 if (new Set(routes).size !== routes.length) throw new Error('Duplicate generated routes');
 for (const file of media.values()) { const output = resolve(root, '.' + file.url); mkdirSync(dirname(output), { recursive: true }); copyFileSync(file.source, output); }
 for (const name of ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) { mkdirSync(resolve(root, 'icons'), { recursive: true }); copyFileSync('public/images/icons/' + name, resolve(root, 'icons', name)); }

@@ -14,7 +14,8 @@ export type Catalog = {
   sections: { id: string; name: string; icon?: Image; count: number; items: Item[] }[];
 };
 export type Profile = { id: string; name: string; articles: number; locales: { id: string; name: string }[]; status: 'verified' | 'pilot' };
-export type Library = { version: string; site: string | null; noindex: boolean; games: { id: Game; name: string; profiles: Profile[] }[] };
+export type DownloadSummary = { files: number; bytes: number };
+export type Library = { downloads: Record<string, DownloadSummary>; version: string; site: string | null; noindex: boolean; games: { id: Game; name: string; profiles: Profile[] }[] };
 export type Page = { route: Route | null; library: Library; catalog: Catalog | null; article: Article | null; status: number; offline?: boolean };
 export type Asset = { url: string; bytes: number; sha256: string };
 export type Pack = { id: string; title: string; version: string; assets: Asset[]; bytes: number };

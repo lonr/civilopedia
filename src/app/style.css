@@ -280,15 +280,71 @@ article .text-list .text-list { font: inherit; margin: .25em 0; }
 @media (forced-colors: active) { .article-list a:focus-visible { background: Highlight; color: HighlightText; } }
 
 
-.settings-dialog { inline-size: min(600px, calc(100% - 32px)); max-block-size: calc(100dvh - 32px); margin: auto; padding: 24px; border: 1px solid var(--gold); border-radius: 14px; background: #0a2031; color: #f5f1e8; box-shadow: 0 20px 70px #0009; overflow: auto; }
+.settings-dialog {
+  font-family: system-ui, sans-serif;
+  --settings-text: #f1d5a1;
+  --settings-muted: #9eafc2;
+  --settings-line: #36495e;
+  inline-size: min(680px, calc(100% - 32px));
+  max-inline-size: none;
+  max-block-size: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid #bd8d39;
+  border-radius: 16px;
+  background: #10253c;
+  color: #f1f4f8;
+  box-shadow: 0 24px 90px #0008;
+  text-shadow: none;
+  overflow: auto;
+}
+.settings-dialog[open] { display: flex; flex-direction: column; }
 .settings-dialog:modal { overscroll-behavior: contain; }
-.settings-dialog::backdrop { background: #00101dcc; overflow: hidden; overscroll-behavior: contain; }
-.settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.settings-heading h2 { margin: 0; color: var(--gold); font-size: 30px; }
-.settings-heading form { margin: 0; }
-.settings-status { color: var(--muted); }
-.settings-dialog .downloads { margin: 20px 0 0; padding: 20px; }
-.settings-dialog .downloads h3 { margin: 0; color: var(--gold); font-size: 24px; }
-.settings-dialog .downloads li { overflow-wrap: anywhere; }
-.settings-dialog .download-edition { color: #ffe4a3; }
-@media (max-width: 580px) { .settings-dialog { padding: 16px; } .settings-dialog .downloads { padding: 14px; } }
+.settings-dialog::backdrop { background: #020e1cbf; overflow: hidden; overscroll-behavior: contain; }
+.settings-heading {
+  display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 22px 28px; border-block-end: 1px solid #947133; background: #182f47;
+}
+.settings-heading h2 { display: flex; align-items: center; gap: 14px; margin: 0; color: var(--settings-text); font: 600 32px/1.2 system-ui, sans-serif; }
+.settings-heading h2 svg { inline-size: 24px; block-size: 24px; fill: none; stroke: #e5b45b; stroke-width: 1.7; stroke-linejoin: round; }
+.settings-dialog form { margin: 0; }
+.settings-dialog button { min-block-size: 44px; padding: 10px 22px; border: 1px solid var(--settings-line); border-radius: 999px; background: transparent; color: #f1f4f8; font-size: 16px; line-height: 1.4; box-shadow: none; }
+.settings-dialog button:hover:enabled { border-color: #d0a966; background: #ffffff08; }
+.settings-dialog button:focus-visible { outline: 2px solid #f1d5a1; outline-offset: 3px; }
+.settings-dialog .settings-close { display: grid; place-items: center; inline-size: 44px; padding: 10px; border-color: transparent; border-radius: 50%; color: #c6b995; }
+.settings-close svg { inline-size: 24px; block-size: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.settings-body { flex: 1 1 auto; min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 28px 30px 32px; }
+.settings-body > .error { margin-block: 0 24px; }
+.settings-dialog .downloads { margin: 0; padding: 0; border: 0; background: transparent; font-size: 16px; }
+.settings-dialog .downloads h3 { margin: 0; color: var(--settings-text); font: 500 22px/1.35 system-ui, sans-serif; }
+.settings-dialog .downloads p { color: var(--settings-muted); line-height: 1.65; }
+.settings-dialog .download-description { margin: 8px 0 24px; }
+.settings-dialog .downloads .download-edition { margin: 0 0 14px; color: #f1d5a1; font-size: 16px; }
+.download-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; }
+.settings-dialog .download-summary p { margin: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.settings-dialog .download-summary button { color: #f1d5a1; border-color: #8e754a; }
+.settings-dialog .download-progress { display: flex; align-items: center; gap: 18px; margin-block-start: 20px; }
+.settings-dialog .download-progress progress { flex: 1; min-inline-size: 0; margin: 0; accent-color: #e5b45b; }
+.settings-dialog .download-status { margin: 16px 0 0; font-size: 14px; }
+.download-status:empty { display: none; }
+.saved-downloads { margin-block-start: 28px; padding-block-start: 24px; border-block-start: 1px solid var(--settings-line); }
+.saved-downloads h4 { margin: 0; color: var(--settings-text); font-size: 18px; font-weight: 500; }
+.settings-dialog .saved-downloads p { margin: 8px 0 0; font-size: 15px; }
+.saved-downloads ul { margin: 0; padding: 0; list-style: none; }
+.settings-dialog .downloads li { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 0; padding-block: 18px; border-block-end: 1px solid var(--settings-line); overflow-wrap: anywhere; }
+.settings-dialog .downloads li:last-child { padding-block-end: 0; border-block-end: 0; }
+.settings-dialog .downloads li button { flex: 0 0 auto; margin: 0; padding-inline: 18px; font-size: 14px; }
+.saved-size { display: block; margin-block-start: 5px; color: var(--settings-muted); font-size: 14px; }
+.settings-footer { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 28px; background: #0b1c2f; }
+.settings-status { display: flex; align-items: center; gap: 9px; margin: 0; color: var(--settings-muted); font-size: 14px; }
+.connection-dot { inline-size: 7px; block-size: 7px; border-radius: 50%; background: #94bda7; }
+.connection-dot.is-offline { background: #d5b675; }
+.settings-dialog .settings-done { min-inline-size: 94px; }
+@media (max-width: 580px) {
+  .settings-dialog { inline-size: calc(100% - 24px); max-block-size: calc(100dvh - 24px); border-radius: 13px; }
+  .settings-heading { padding: 17px 18px; }
+  .settings-heading h2 { gap: 10px; font-size: 27px; }
+  .settings-body { padding: 24px 20px; }
+  .settings-footer { padding: 16px 20px; }
+  .download-summary { align-items: flex-start; flex-direction: column; }
+}

@@ -57,13 +57,11 @@ export default function App() {
   const [query, setQuery] = createSignal(''), [chapter, setChapter] = createSignal(page().route?.section ?? '');
   const [searchQuery, setSearchQuery] = createSignal('');
   const [error, setError] = createSignal(''), [busy, setBusy] = createSignal(false), [hydrated, setHydrated] = createSignal(false);
-  const [saved, setSaved] = createSignal<InstalledPack[]>([]), [download, setDownload] = createSignal(false), [progress, setProgress] = createSignal(0), [estimate, setEstimate] = createSignal<Pack[] | null>(null);
+  const [saved, setSaved] = createSignal<InstalledPack[]>([]), [download, setDownload] = createSignal(false), [progress, setProgress] = createSignal(0);
   const [shellReady, setShellReady] = createSignal(false), [online, setOnline] = createSignal(true);
-  const [checkingDownload, setCheckingDownload] = createSignal(false);
   const [downloadStatus, setDownloadStatus] = createSignal('');
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   let settingsDialog: HTMLDialogElement | undefined;
-  let estimateTicket = 0;
   let ticket = 0, controller: AbortController | null = null;
   const library = () => page().library;
   const route = () => page().route;
@@ -142,7 +140,7 @@ export default function App() {
       }
       if (request !== ticket) return;
       const same = next && route() && packId(next) === packId(route()!);
-      if (!same) { setQuery(''); setSearchQuery(''); setChapter(next?.section ?? ''); setEstimate(null); setDownloadStatus(''); }
+      if (!same) { setQuery(''); setSearchQuery(''); setChapter(next?.section ?? ''); setDownloadStatus(''); }
       else setChapter(next?.section ?? '');
       if (mode === 'push') { history.replaceState({ scroll: scrollY }, ''); history.pushState({ scroll: 0 }, '', url.pathname); }
       if (mode === 'replace') history.replaceState({ scroll: 0 }, '', url.pathname);
@@ -173,30 +171,19 @@ export default function App() {
       }
     } finally { if (request === ticket) setBusy(false); }
   }
-  const downloadBytes = () => estimate()?.reduce((sum, pack) => sum + pack.bytes, 0) ?? 0;
-  const downloadFiles = () => estimate()?.reduce((sum, pack) => sum + pack.assets.length, 0) ?? 0;
+  const downloadSummary = () => route() ? library().downloads[packId(route()!)] : undefined;
   const allAgesSaved = () => route()?.game === '7' && viiAges.every(age => saved().some(pack => pack.id === `7/${age}/${route()!.locale}` && pack.version === library().version));
-  async function prepareDownload() {
-    const target = route(), request = ticket;
-    if (!target || estimate() || download()) return;
-    const check = ++estimateTicket;
-    setCheckingDownload(true); setDownloadStatus('');
-    try {
-      setError('');
-      const packs = await Promise.all(downloadRoutes(library(), target).map(next => json<Pack>(contentBase(library(), next) + '/pack.json')));
-      if (check === estimateTicket && request === ticket) setEstimate(packs);
-    } catch (failure) { if (check === estimateTicket && request === ticket) setError(String(failure)); }
-    finally { if (check === estimateTicket) setCheckingDownload(false); }
-  }
   async function saveEdition() {
-    const packs = estimate();
-    if (!packs || !shellReady() || download()) return;
+    const target = route(), request = ticket;
+    if (!target || !downloadSummary() || !shellReady() || download()) return;
     controller = new AbortController(); setDownload(true); setProgress(0); setError(''); setDownloadStatus('');
     try {
+      const packs = await Promise.all(downloadRoutes(library(), target).map(next => json<Pack>(contentBase(library(), next) + '/pack.json')));
+      controller.signal.throwIfAborted();
       await navigator.storage?.persist?.();
       await installPacks(packs, { signal: controller.signal, progress: (done, total) => setProgress(total ? done / total : 0) });
       setSaved(await installedPacks());
-      if (estimate() === packs) setDownloadStatus(packs.length === 3 ? 'All three Ages saved for offline reading.' : ui('ready'));
+      if (request === ticket) setDownloadStatus(packs.length === 3 ? 'All three Ages saved for offline reading.' : ui('ready'));
     } catch (failure) { setError(controller.signal.aborted ? 'Download cancelled. Your previously saved editions are unchanged.' : String(failure)); }
     finally { setDownload(false); controller = null; }
   }
@@ -249,7 +236,7 @@ export default function App() {
     <header class="masthead"><div class="brand-group"><a class="brand-seal" href="/" aria-label="Civilopedia home"><img class="seal" src="/icons/icon-512.png" width="144" height="144" alt="" /></a><div class="brand-copy"><a class="brand" href="/">Civilopedia</a><Show when={route()} fallback={<small class="brand-subtitle">The Civilization Encyclopedia</small>}><div class="header-selectors">
       <label class="sr-only" for="game">{ui('game')}</label><select class="header-select" id="game" name="game" value={route()!.game} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href(defaultRoute(select.value as Game)), location.href)); select.value = route()!.game; }}><For each={library().games}>{game => <option value={game.id}>{game.name}</option>}</For></select>
       <label class="sr-only" for="edition">{ui('edition')}</label><select class="header-select" id="edition" name="edition" value={route()!.profile} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(variantLink(select.value), location.href)); select.value = route()!.profile; }}><For each={library().games.find(game => game.id === route()!.game)?.profiles}>{edition => <option value={edition.id}>{edition.name}</option>}</For></select>
-    </div></Show></div></div><div class="header-actions"><Show when={profile()}><label class="sr-only" for="language">{ui('language')}</label><select class="header-select language-select" id="language" name="language" value={route()!.locale} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href({ ...route()!, locale: select.value }), location.href)); select.value = route()!.locale; }}><For each={profile()!.locales}>{locale => <option value={locale.id} lang={locale.id}>{locale.name}</option>}</For></select></Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); void prepareDownload(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></header>
+    </div></Show></div></div><div class="header-actions"><Show when={profile()}><label class="sr-only" for="language">{ui('language')}</label><select class="header-select language-select" id="language" name="language" value={route()!.locale} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href({ ...route()!, locale: select.value }), location.href)); select.value = route()!.locale; }}><For each={profile()!.locales}>{locale => <option value={locale.id} lang={locale.id}>{locale.name}</option>}</For></select></Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></header>
     <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label="Chapters"><For each={primarySections()}>{section => <ChapterLink url={chapterLink(section)} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
     <div class={route() && page().catalog ? 'workspace' : 'landing'}>
       <Show when={route() && page().catalog}><Rail>
@@ -273,10 +260,29 @@ export default function App() {
       </main>
     </div>
     <dialog class="settings-dialog" onClose={() => setSettingsOpen(false)} ref={element => { settingsDialog = element; }} aria-labelledby="settings-title">
-      <div class="settings-heading"><h2 id="settings-title">{ui('settings')}</h2><form method="dialog"><button autofocus aria-label={ui('close')}>{ui('close')}</button></form></div>
-      <p class="settings-status">{online() ? 'Online' : 'Offline reading'}</p>
-      <Show when={error() && settingsOpen()}><p role="alert" class="error">{error()}</p></Show>
-        <section class="downloads" aria-labelledby="downloads-title"><h3 id="downloads-title">{ui('offline')}</h3><p>{route()?.game === '7' ? 'Save Antiquity, Exploration, and Modern together in the selected language, including all articles and artwork.' : 'Save one ruleset and language, including all articles and artwork for offline reading.'}</p><Show when={route()} fallback={<p>Open an encyclopedia edition to download it for offline reading.</p>}><p class="download-edition">{library().games.find(game => game.id === route()!.game)?.name} · {route()!.game === '7' ? 'Antiquity · Exploration · Modern' : profile()?.name} · {profile()?.locales.find(locale => locale.id === route()!.locale)?.name}</p><Show when={estimate()}><p>{downloadFiles()} files · {mb(downloadBytes())}</p><button disabled={!shellReady() || download()} onClick={() => void saveEdition()}>{ui(route()?.game === '7' ? 'downloadGame' : 'download')}</button></Show></Show><Show when={download()}><progress max="1" value={progress()} aria-label="Offline download" /><button onClick={() => controller?.abort()}>{ui('cancel')}</button></Show><p role="status">{checkingDownload() ? 'Checking download size…' : download() ? `Downloading… ${Math.floor(progress() * 100)}%` : downloadStatus() || (allAgesSaved() ? 'All three Ages saved for offline reading.' : '')}</p><Show when={!saved().length}><p>No editions saved yet.</p></Show><ul><For each={saved()}>{pack => <li><a onClick={() => settingsDialog?.close()} href={href({ game: pack.id.split('/')[0] as Game, profile: pack.id.split('/')[1], locale: pack.id.split('/')[2], section: '', id: '' })}>{pack.title}</a> · {mb(pack.bytes)} <button disabled={download()} onClick={async () => { await removePack(pack.id); setSaved(await installedPacks()); setDownloadStatus(''); }}>{ui('remove')}</button></li>}</For></ul></section>
+      <header class="settings-heading">
+        <h2 id="settings-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.2 3 .7-1h4.2l.7 1 .4 1.8 1.6.9 1.8-.5 1.3.1 2.1 3.6-.6 1.2-1.4 1.3v1.8l1.4 1.3.6 1.2-2.1 3.6-1.3.1-1.8-.5-1.6.9-.4 1.8-.7 1H9.9l-.7-1-.4-1.8-1.6-.9-1.8.5-1.3-.1L2 15.7l.6-1.2L4 13.2v-1.8l-1.4-1.3L2 8.9l2.1-3.6 1.3-.1 1.8.5 1.6-.9Z" /><circle cx="12" cy="12.3" r="3" /></svg>{ui('settings')}</h2>
+        <form method="dialog"><button class="settings-close" autofocus aria-label={ui('close')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></form>
+      </header>
+      <div class="settings-body">
+        <Show when={error() && settingsOpen()}><p role="alert" class="error">{error()}</p></Show>
+        <section class="downloads" aria-labelledby="downloads-title">
+          <h3 id="downloads-title">{ui('offline')}</h3>
+          <p class="download-description">{route()?.game === '7' ? 'Save Antiquity, Exploration, and Modern together in the selected language, including all articles and artwork.' : 'Save one ruleset and language, including all articles and artwork for offline reading.'}</p>
+          <Show when={route()} fallback={<p class="download-empty">Open an encyclopedia edition to download it for offline reading.</p>}>
+            <p class="download-edition">{library().games.find(game => game.id === route()!.game)?.name} · {route()!.game === '7' ? 'Antiquity · Exploration · Modern' : profile()?.name} · {profile()?.locales.find(locale => locale.id === route()!.locale)?.name}</p>
+            <Show when={downloadSummary()}>{summary => <div class="download-summary"><p>{summary().files} files · {mb(summary().bytes)}</p><button disabled={!shellReady() || download()} onClick={() => void saveEdition()}>{ui(route()?.game === '7' ? 'downloadGame' : 'download')}</button></div>}</Show>
+          </Show>
+          <Show when={download()}><div class="download-progress"><progress max="1" value={progress()} aria-label="Offline download" /><button onClick={() => controller?.abort()}>{ui('cancel')}</button></div></Show>
+          <p class="download-status" role="status">{download() ? `Downloading… ${Math.floor(progress() * 100)}%` : downloadStatus() || (allAgesSaved() ? 'All three Ages saved for offline reading.' : '')}</p>
+          <div class="saved-downloads">
+            <h4>Saved editions</h4>
+            <Show when={!saved().length}><p>No editions saved yet.</p></Show>
+            <ul><For each={saved()}>{pack => <li><div><a onClick={() => settingsDialog?.close()} href={href({ game: pack.id.split('/')[0] as Game, profile: pack.id.split('/')[1], locale: pack.id.split('/')[2], section: '', id: '' })}>{pack.title}</a><span class="saved-size">{mb(pack.bytes)}</span></div><button disabled={download()} onClick={async () => { await removePack(pack.id); setSaved(await installedPacks()); setDownloadStatus(''); }}>{ui('remove')}</button></li>}</For></ul>
+          </div>
+        </section>
+      </div>
+      <footer class="settings-footer"><p class="settings-status"><span class={online() ? 'connection-dot' : 'connection-dot is-offline'} aria-hidden="true" />{online() ? 'Online' : 'Offline reading'}</p><form method="dialog"><button class="settings-done">{route()?.locale.startsWith('zh-') ? '完成' : 'Done'}</button></form></footer>
     </dialog>
   </div>;
 }
