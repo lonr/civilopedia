@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadDatasets } from '../tools/data/load.ts';
+import { indexCatalog, searchCatalog } from '../src/app/search.ts';
+
+test('native chapter order and standalone introductions survive all catalog adapters and locales', async () => {
+  for (const dataset of await loadDatasets()) for (const catalog of dataset.catalogs) {
+    const concepts = catalog.sections.find(section => section.id === 'concepts')!;
+    const paths = concepts.items.map(item => item.path);
+    if (dataset.game === '7') {
+      assert.deepEqual(paths.slice(0, 5), ['concepts/intro', 'concepts/ages-1', 'concepts/attribute-1', 'concepts/projects', 'concepts/tiles-1']);
+      const result = searchCatalog(indexCatalog(catalog), '', 'concepts');
+      assert.deepEqual(result.groups.get('')?.map(item => item.path), ['concepts/intro']);
+      assert.ok(!result.groups.get(concepts.items[1].group)?.some(item => item.path === 'concepts/intro'));
+      assert.equal(catalog.sections.some(section => section.id === 'religion'), dataset.profile.id !== 'modern');
+      assert.ok(catalog.sections.every(section => section.items.length > 0));
+    } else if (dataset.game === '6') {
+      assert.equal(paths[0], 'concepts/intro');
+      assert.ok(paths.indexOf('concepts/cities-1') < paths.indexOf('concepts/cities-2'));
+      assert.ok(paths.indexOf('concepts/cities-2') < paths.indexOf('concepts/cities-3'));
+      assert.deepEqual(searchCatalog(indexCatalog(catalog), '', 'concepts').groups.get('')?.map(item => item.path), ['concepts/intro']);
+    } else {
+      assert.deepEqual(paths.slice(0, 4), ['concepts/intro', 'concepts/concept-cities', 'concepts/concept-founding-cities', 'concepts/concept-where-to-found-cities']);
+      assert.deepEqual(catalog.sections[0].items.map(item => item.path), ['home/home']);
+      for (const section of catalog.sections) {
+        const intro = section.items[0];
+        assert.equal(intro.path, section.id === 'home' ? 'home/home' : `${section.id}/intro`);
+        assert.equal(intro.group, '');
+        const article = dataset.articles[dataset.catalogs.indexOf(catalog)].get(intro.path)!;
+        assert.ok(article.chapters.length >= 2, 'V introductions retain the native opening and explanatory text');
+        assert.doesNotMatch(JSON.stringify(article.chapters), /TXT_KEY_/);
+      }
+      assert.deepEqual(searchCatalog(indexCatalog(catalog), '', 'home').items.map(item => item.path), catalog.sections.map(section => section.items[0].path));
+      assert.equal(new Set(indexCatalog(catalog).items.map(item => item.path)).size, dataset.profile.articles);
+      const groups = searchCatalog(indexCatalog(catalog), '', 'concepts').groups;
+      assert.equal(groups.size, 1 + { base: 21, 'gods-and-kings': 23, 'brave-new-world': 25 }[dataset.profile.id]!);
+      assert.ok(concepts.items.slice(1).every(item => item.group && !/TXT_KEY_|ICON_/.test(item.group)), 'V concept headings are localized');
+      const technologies = catalog.sections.find(section => section.id === 'technologies')!;
+      assert.equal(new Set(technologies.items.map(item => item.group)).size, dataset.profile.id === 'base' ? 8 : 9);
+      if (catalog.locale === 'en-US') {
+        assert.equal(concepts.items[1].group, 'Cities');
+        assert.equal(technologies.items[1].group, 'Ancient Era');
+        assert.deepEqual([...new Set(catalog.sections.find(section => section.id === 'resources')!.items.map(item => item.group))], ['', 'Bonus Resources', 'Strategic Resources', 'Luxury Resources']);
+      }
+    }
+  }
+});

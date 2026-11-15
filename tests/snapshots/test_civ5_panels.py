@@ -6,6 +6,19 @@ from tools.data.civ5.panels import NativePanels, localization_sources
 
 
 class NativePanelTests(unittest.TestCase):
+    def test_chapter_introductions_retain_all_native_explanatory_blocks(self):
+        panels = NativePanels({})
+        capture = SimpleNamespace(controls=SimpleNamespace(HomePageBlurbLabel=SimpleNamespace(text='{TXT_KEY_OPENING}')),
+                                  homepageBlocks={1: SimpleNamespace(BBTextHeader=SimpleNamespace(text='{TXT_KEY_HEADING}'),
+                                                                   BBTextLabel=SimpleNamespace(text='{TXT_KEY_BODY}'))})
+        panels.lua = SimpleNamespace(globals=lambda: SimpleNamespace(begin_native_homepage=lambda category: capture))
+        page = {}
+        panels.capture_homepage(page, 3)
+        self.assertEqual(page['chapters'], [
+            {'title': '', 'paragraphs': ['TXT_KEY_OPENING']},
+            {'title': 'TXT_KEY_HEADING', 'paragraphs': ['TXT_KEY_BODY']},
+        ])
+
     def test_visible_panels_keep_xml_order_dynamic_headings_and_native_targets(self):
         panels = NativePanels({})
         panels.frames = [

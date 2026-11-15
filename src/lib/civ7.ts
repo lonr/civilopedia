@@ -22,7 +22,7 @@ type UnitFacts = {
   upgrades: { Unit: string; UpgradeUnit: string }[];
 };
 export type Civ7Page = {
-  key: string; id: string; section: string; layout: string; group: string | null;
+  key: string; id: string; section: string; layout: string; group: string | null; sort: number;
   title: string; tab: string; subtitle: string | null; tier: number | null;
   chapters: { id: string; title: string | null; text: string[] }[];
   portrait: string | null; quote: { text: string; author: string | null } | null;
@@ -41,6 +41,7 @@ export function loadCiv7(bundle: GameData = loadGameData('7')): Civ7Profile[] {
     const age = metadata.id as Civ7Age;
     const directory = join(bundle.directory, 'profiles', age);
     const content = readJSON<Civ7Content>(join(directory, 'content.json'));
+    for (const page of content.pages) if (!Number.isFinite(page.sort)) throw new Error(`Missing native VII page order: ${age}/${page.key}`);
     const locales = metadata.locales.map(locale => ({ id: locale.id.replaceAll('-', '_'), slug: locale.id, name: locale.name }));
     const entries = new Map(content.pages.map(page => [civ7Path(page), page]));
     if (entries.size !== content.pages.length) throw new Error(`Duplicate Civilization VII routes for ${age}`);

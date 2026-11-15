@@ -11,7 +11,10 @@ local function control(name, panel)
     return setmetatable({
         name = name, panel = panel,
         GetSize = function() return { x = 0, y = 0 } end,
-        SetText = function(self, value) state(name).text = tostring(value or '') end,
+        SetText = function(self, value)
+            self.text = tostring(value or '')
+            state(name).text = self.text
+        end,
         LocalizeAndSetText = function(self, ...) self:SetText(Locale.ConvertTextKey(...)) end,
         SetHide = function(self, hidden) state(name).hidden = hidden end,
         SetVoids = function(self, id, add) self.articleID = id end,
@@ -37,11 +40,18 @@ InstanceManager = { new = function(self, template, button, parent)
     return {
         ResetInstances = noop,
         GetInstance = function()
-            return setmetatable({}, { __index = function(values, name)
+            local instance = setmetatable({}, { __index = function(values, name)
                 local value = control(template .. '.' .. name, parent.name)
                 values[name] = value
                 return value
             end })
+            if template == 'ListHeadingInstance' then
+                table.insert(native_capture.headings, instance)
+            end
+            if template == 'BBTextInstance' and native_capture.homepageBlocks then
+                table.insert(native_capture.homepageBlocks, instance)
+            end
+            return instance
         end,
     }
 end }
@@ -51,8 +61,20 @@ Locale.Lookup = Locale.ConvertTextKey
 Locale.HasTextKey = function(key) return capture_has_text(key) end
 
 function begin_native_article(category, id)
-    native_capture = { controls = {}, buttons = {} }
+    native_capture = { controls = {}, buttons = {}, headings = {} }
     capture_categories[category].SelectArticle(id, 0)
+    return native_capture
+end
+
+function begin_native_list(category)
+    native_capture = { controls = {}, buttons = {}, headings = {} }
+    capture_categories[category].DisplayList()
+    return native_capture.headings
+end
+
+function begin_native_homepage(category)
+    native_capture = { controls = {}, buttons = {}, headings = {}, homepageBlocks = {} }
+    capture_categories[category].DisplayHomePage()
     return native_capture
 end
 

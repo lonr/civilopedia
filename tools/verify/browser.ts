@@ -109,6 +109,40 @@ const secondPack = { '5': 'Base', '6': 'Standard', '7': 'Exploration' }[game];
 const removedPack = paths.target === 'all' ? 'Brave New World' : secondPack;
 try {
   let tab = await context.newPage(); observe(tab);
+  const portraitSizes = new Map<number, { game: string; stage: number; art: number; glow: string }[]>();
+  for (const [portraitGame, path] of [
+    ['5', 'brave-new-world/en-US/people/unit-writer'],
+    ['6', 'gathering-storm/en-US/units/unit-warrior'],
+    ['7', 'antiquity/en-US/units/unit-warrior'],
+  ]) {
+    if (paths.target !== 'all' && paths.target !== portraitGame) continue;
+    await tab.goto(`${origin}/civilization/${portraitGame}/${path}/`);
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    for (const width of [390, 768, 1100, 1440]) {
+      await tab.setViewportSize({ width, height: 1000 });
+      const sizes = await tab.locator('.facts figure').evaluate(figure => {
+        const portrait = figure.querySelector('.portrait')!;
+        const stage = figure.getBoundingClientRect(), art = portrait.getBoundingClientRect();
+        const image = portrait.querySelector('image') ?? portrait;
+        return { stage: stage.width, height: stage.height, art: art.width, glow: getComputedStyle(figure, '::before').width,
+          centered: Math.abs(art.x + art.width / 2 - stage.x - stage.width / 2) < 1 && Math.abs(art.y + art.height / 2 - stage.y - stage.height / 2) < 1,
+          contained: art.left >= stage.left && art.right <= stage.right && art.top >= stage.top && art.bottom <= stage.bottom,
+          scale: getComputedStyle(image).scale, transform: getComputedStyle(image).transform };
+      });
+      assert.ok(sizes.centered && sizes.contained, 'The complete portrait fits and is centered in its reserved area');
+      assert.ok(Math.abs(sizes.stage - sizes.height) < 1, 'Portrait space is reserved as a square');
+      assert.equal(sizes.scale, 'none', 'Enlarge the sprite viewport instead of cropping a scaled sprite sheet');
+      assert.equal(sizes.transform, 'none');
+      assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      portraitSizes.set(width, [...(portraitSizes.get(width) ?? []), { game: portraitGame, ...sizes }]);
+    }
+  }
+  if (paths.target === 'all') for (const rows of portraitSizes.values()) {
+    const [v, vi, vii] = rows;
+    assert.ok(Math.abs(v.art / vi.art - 1.25) < .01 && Math.abs(vi.art - vii.art) < 1);
+    assert.ok(rows.every(row => Math.abs(row.stage - v.stage) < 1 && row.glow === v.glow), 'All games share reserved space and glow dimensions');
+  }
+  checks.push('Portraits reserve shared space, retain full V artwork at 1.25×, and share a fixed glow across responsive widths');
   await tab.goto(origin); await tab.locator('[data-hydrated="true"]').waitFor();
   assert.equal(await tab.evaluate(() => JSON.parse(document.getElementById('page-data')!.textContent!).library.version), library.version, 'Preview must serve the selected candidate');
   assert.equal(await tab.locator('.game-card').count(), paths.target === 'all' ? 3 : 1);
@@ -142,6 +176,20 @@ try {
   }
   checks.push('Header game and edition dropdowns navigate and stay synchronized with browser history');
   await checkChapterOrder(tab, game);
+  if (paths.target === 'all' || game === '7') {
+    for (const age of ['antiquity', 'exploration', 'modern']) {
+      await tab.goto(origin + `/civilization/7/${age}/en-US/concepts/intro/`);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      const intro = tab.locator('.article-list a[href$="/concepts/intro/"]');
+      assert.equal(await intro.isVisible(), true);
+      assert.equal(await intro.evaluate(element => element.closest('.entry-group') === null), true, 'Getting Started is outside General Concepts');
+      const links = await tab.locator('.article-list a').evaluateAll(elements => elements.slice(0, 5).map(element => new URL((element as HTMLAnchorElement).href).pathname.split('/').at(-2)));
+      assert.deepEqual(links, ['intro', 'ages-1', 'attribute-1', 'projects', 'tiles-1'], 'VII rail uses native page sort indices');
+      assert.equal(await tab.locator('.chapter-nav a[href*="/religion/"]').count(), age === 'modern' ? 0 : 1);
+    }
+    await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
+    checks.push('VII rail preserves native item order, keeps Getting Started standalone, and hides empty Modern religion');
+  }
   if (game === '7') {
     const art = JSON.parse(readFileSync('data/civ7/profiles/antiquity/artwork.json', 'utf8'));
     const inlineSrc = '/media/7/' + art.icons.YIELD_GOLD.small.src.slice('images/'.length);
@@ -347,6 +395,34 @@ try {
     assert.ok((await tab.locator('.facts svg.portrait').getAttribute('viewBox'))!.endsWith('256 256'));
     assert.equal(await tab.locator('meta[name="robots"]').getAttribute('content'), 'noindex');
     for (const profile of ['base', 'gods-and-kings', 'brave-new-world']) {
+      const edition = `/civilization/5/${profile}/en-US/`;
+      await tab.goto(origin + edition + 'home/home/');
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      const introductions = await tab.locator('.chapter-nav a').evaluateAll(links => links.map(link => link.getAttribute('href')));
+      assert.ok(introductions.every(path => path!.endsWith('/intro/') || path!.endsWith('/home/home/')));
+      assert.deepEqual(await tab.locator('.article-list a').evaluateAll(links => links.map(link => link.getAttribute('href'))), introductions, 'V Home lists each chapter introduction in native chapter order');
+      await tab.locator('.article-list a[href$="/units/intro/"]').click();
+      await tab.waitForURL(origin + edition + 'units/intro/');
+      await tab.locator('.article-list a[aria-current][href$="/units/intro/"]').waitFor();
+      assert.ok(await tab.locator('article section').count() >= 2, 'V introductions include native explanatory text');
+      await tab.locator('.chapter-nav a[href$="/technologies/intro/"]').click();
+      await tab.waitForURL(origin + edition + 'technologies/intro/');
+      await tab.locator('.article-list a[aria-current][href$="/technologies/intro/"]').waitFor();
+      await tab.goto(origin + edition); await tab.locator('[data-hydrated="true"]').waitFor();
+      assert.deepEqual(await tab.locator('.chapter-grid h2 a').evaluateAll(links => links.map(link => link.getAttribute('href'))), introductions, 'V homepage chapter cards use the same introductions as chapter icons');
+      await tab.locator('.chapter-grid h2 a[href$="/units/intro/"]').click();
+      await tab.waitForURL(origin + edition + 'units/intro/');
+      await tab.goto(origin + `/civilization/5/${profile}/en-US/concepts/concept-cities/`);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      assert.equal(await tab.locator('.article-list .entry-group').count(), { base: 21, 'gods-and-kings': 23, 'brave-new-world': 25 }[profile]);
+      const cities = tab.locator('.article-list .entry-group').first();
+      assert.equal(await cities.locator('summary').innerText(), 'Cities');
+      assert.equal(await cities.getAttribute('open') !== null, true);
+      assert.ok(await cities.locator('a[href$="/concepts/concept-cities/"]').isVisible());
+      await tab.goto(origin + `/civilization/5/${profile}/fr-FR/concepts/concept-cities/`);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      const frenchHeading = await tab.locator('.article-list .entry-group summary').first().innerText();
+      assert.ok(frenchHeading.length && frenchHeading !== 'Cities' && !frenchHeading.includes('TXT_KEY_'), 'V native headings are translated');
       await tab.goto(origin + `/civilization/5/${profile}/en-US/civilizations/leader-washington/`);
       await tab.locator('[data-hydrated="true"]').waitFor();
       const text = await tab.locator('article').innerText();

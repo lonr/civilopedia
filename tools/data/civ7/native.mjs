@@ -249,7 +249,7 @@ function exportAge(supportsSSO) {
         (row.SectionID == null || row.SectionID === section) && (row.PageID == null || row.PageID === id)
       ).sort((a, b) => a.SortIndex - b.SortIndex).map(row => row.Component);
       pages.push({
-        key, section, id, group, layout, nameKey, title, tab, subtitle, tier, chapters: [...screenChapters(section, id), ...chapters], panels,
+        key, section, id, group, sort: entry.sortIndex, layout, nameKey, title, tab, subtitle, tier, chapters: [...screenChapters(section, id), ...chapters], panels,
         portrait: panels.includes('pedia-page-sidebar-portrait') ? portrait(section, id) : null,
         quote: panels.includes('pedia-page-sidebar-quote') ? quoteByType.get(id) ?? null : null,
         unitFacts: section === 'UNITS' ? unitFacts(id) : null,

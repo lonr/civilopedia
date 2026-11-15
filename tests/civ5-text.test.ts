@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { civ5Localizer } from '../tools/data/civ5/text.ts';
+import { readFileSync } from 'node:fs';
+import { parseRichText } from '../src/lib/rich-text.ts';
+
+test('V Bogotá history preserves two paragraph breaks without the redundant XML newline', () => {
+  const rows = JSON.parse(readFileSync('data/civ5/profiles/brave-new-world/locales/en-US.json', 'utf8'));
+  const { t } = civ5Localizer(rows, {}, 'en-US');
+  const blocks = parseRichText(t('TXT_KEY_CIV5_BOGOTA_TEXT'), '5');
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].kind, 'paragraph');
+  if (blocks[0].kind === 'paragraph') assert.equal(blocks[0].children.filter(node => node.kind === 'break').length, 2);
+  const single = civ5Localizer({ TXT_KEY_SINGLE: { text: 'First\nSecond' } }, {}, 'en-US');
+  assert.equal(single.t('TXT_KEY_SINGLE'), 'First\nSecond');
+});
 
 test('V nested references, native positional templates and fallback remain observable', () => {
   const english = { TXT_KEY_ROUTE: { text: 'Road' }, TXT_KEY_TEMPLATE: { text: '{TXT_KEY_FAST} {@1_RouteName} {2_Number}' }, TXT_KEY_FAST: { text: 'Faster' } };

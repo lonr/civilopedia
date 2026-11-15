@@ -71,15 +71,17 @@ export function civ7ArticleView(profile: Civ7Profile, entry: Civ7Page, localize:
 export function civ7BrowseView(profile: Civ7Profile, localize: Localizer, locale: string) {
   const t = civ7ViewText(localize);
   const collator = new Intl.Collator(locale);
-  return profile.sections.map(section => {
+  return profile.sections.filter(section => profile.pages.some(page => page.section === section.id)).map(section => {
     const groups = new Map<string | null, { path: string; name: string }[]>();
-    for (const page of profile.pages.filter(page => page.section === section.id)) {
+    const pages = profile.pages.filter(page => page.section === section.id)
+      .sort((a, b) => a.sort - b.sort || collator.compare(civ7Title(localize, a, true), civ7Title(localize, b, true)));
+    for (const page of pages) {
       const items = groups.get(page.group) ?? [];
       items.push({ path: civ7Path(page), name: civ7Title(localize, page, true) });
       groups.set(page.group, items);
     }
     const groupOrder = profile.groups.filter(group => group.section === section.id);
     return { id: section.id, name: t(section.name), groups: [...groups].sort(([a], [b]) => groupOrder.findIndex(row => row.id === a) - groupOrder.findIndex(row => row.id === b))
-      .map(([id, items]) => ({ name: t(groupOrder.find(row => row.id === id)?.name ?? null), items: items.sort((a, b) => collator.compare(a.name, b.name)) })) };
+      .map(([id, items]) => ({ name: t(groupOrder.find(row => row.id === id)?.name ?? null), items })) };
   });
 }

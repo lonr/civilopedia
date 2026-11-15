@@ -5,6 +5,12 @@ import { read, readArtwork, nativeImage, datasetSources, type Dataset } from '..
 import { civ5Localizer, type Civ5Expression } from './text.ts';
 import { readableKey } from '../../../src/lib/civ-format.ts';
 const nice = (text: string) => readableKey(text.replace(/^(?:TXT_KEY_|LOC_)/, ''));
+// Native V lists chapter introductions together under Home. Present each in
+// its own chapter so every chapter entry point shares the same introduction.
+const pageRoute = (page: { section: string; id: string }) => {
+  const section = page.section === 'home' ? page.id : page.section;
+  return { section, path: slug(section) + '/' + (page.section === 'home' && page.id !== 'home' ? 'intro' : slug(page.id)) };
+};
 
 export function loadCiv5Datasets(bundle: GameData): Dataset[] {
   const datasets: Dataset[] = [];
@@ -12,6 +18,7 @@ export function loadCiv5Datasets(bundle: GameData): Dataset[] {
     const id = metadata.id;
     const directory = join(bundle.directory, 'profiles', id);
     const inventory = read(join(directory, 'content.json'));
+    if (!inventory.groups) throw new Error('V bundle lacks native navigation groups; re-export with tools/data/civ5/capture.py');
     const art = readArtwork(bundle, id);
     const chapterIcon = (section: string) => {
       const icon = nativeImage(bundle, art.chapters[section]);
@@ -19,7 +26,8 @@ export function loadCiv5Datasets(bundle: GameData): Dataset[] {
       return icon;
     };
     const portraitFor = (key: string) => nativeImage(bundle, key.startsWith('icons/') ? art.icons[key.slice(6)]?.small : art.portraits[key]);
-    const referencePaths = new Map<string, string>(inventory.pages.map((page: any) => [page.key, slug(page.section) + '/' + slug(page.id)]));
+    const referencePaths = new Map<string, string>(inventory.pages.map((page: any) => [page.key, pageRoute(page).path]));
+    const introductions = new Set<string>(inventory.pages.filter((page: any) => page.section === 'home').map((page: any) => pageRoute(page).path));
     const localeIds = metadata.locales.map(locale => locale.id);
     const english = read(join(directory, 'locales/en-US.json'));
     const catalogs: Catalog[] = [], articles: Map<string, Article>[] = [];
@@ -29,7 +37,7 @@ export function loadCiv5Datasets(bundle: GameData): Dataset[] {
       const map = new Map<string, Article>();
       for (const entry of inventory.pages) {
         const { t, missing, fallback } = civ5Localizer(translations, english, locale, entry.nativeExpressions ?? {});
-        const path = slug(entry.section) + '/' + slug(entry.id);
+        const { path, section: sectionId } = pageRoute(entry);
         const title = t(entry.name);
         if (!Array.isArray(entry.chapters)) throw new Error('V bundle lacks native prose; re-export with tools/data/civ5/capture.py');
         const chapters = entry.chapters.map((chapter: { title: string; paragraphs: Civ5Expression[] }) => ({ title: t(chapter.title), paragraphs: chapter.paragraphs.map(key => t(key)) }));
@@ -39,17 +47,30 @@ export function loadCiv5Datasets(bundle: GameData): Dataset[] {
           links: row.links?.map((link: any) => ({ text: t(link.text), target: referencePaths.get(link.target), image: link.artwork ? portraitFor(link.artwork) : undefined })),
         })) }));
         const quotes = entry.textFields.Quote ? [{ text: t(entry.textFields.Quote) }] : [];
-        const article: Article = { path, identity: entry.layout + '/' + entry.id, title, section: nice(entry.section), chapters,
+        const article: Article = { path, identity: entry.layout + '/' + entry.id, title, section: nice(sectionId), chapters,
           facts, quotes, icons: Object.fromEntries([...new Set([...JSON.stringify({ chapters, facts, quotes }).matchAll(/\[(ICON_\w+)\]/g)].map(match => match[1]))].flatMap(name => { const sprite = portraitFor('icons/' + name); return sprite ? [[name, sprite]] : []; })),
           notices: ['Civilization V is a preview. Native article, localization and artwork acceptance checks are still in progress.', ...(fallback.size ? [`${fallback.size} distinct text keys use English fallback.`] : []), ...(missing.size ? [`${missing.size} source text keys are unavailable.`] : [])],
         };
         article.portrait = portraitFor(entry.key);
         if (map.has(path)) throw new Error(`Duplicate V path: ${path}`);
         map.set(path, article);
-        const section = sections.find(section => section.id === entry.section)!;
-        section.items.push({ path, name: plain(title), identity: article.identity, group: '', variants: {} }); section.count++;
+        const section = sections.find(section => section.id === sectionId)!;
+        const group = inventory.groups[entry.section].find((group: { id: number }) => group.id === entry.placements[0].group);
+        section.items.push({ path, name: plain(title), identity: article.identity, group: group ? plain(t(group.name)) : '', variants: {} }); section.count++;
       }
-      for (const section of sections) section.items.sort((a, b) => a.name.localeCompare(b.name, locale));
+      // The native population has already ordered concepts by their dependency
+      // sequence. Other chapters alphabetize within each native placement group.
+      const placements = new Map<string, { group: number; index: number }>(inventory.pages.map((page: any) => [referencePaths.get(page.key)!, page.placements[0]]));
+      const collator = new Intl.Collator(locale);
+      for (const section of sections) {
+        const order = new Map<number, number>(inventory.groups[section.id].map((group: { id: number }, index: number) => [group.id, index]));
+        section.items.sort((a, b) => {
+          if (introductions.has(a.path) !== introductions.has(b.path)) return introductions.has(a.path) ? -1 : 1;
+          const left = placements.get(a.path)!, right = placements.get(b.path)!;
+          return (order.get(left.group) ?? -1) - (order.get(right.group) ?? -1) || (section.id === 'concepts' || section.id === 'home'
+            ? left.index - right.index : collator.compare(a.name, b.name));
+        });
+      }
       catalogs.push({ game: '5', profile: id, locale, full: true, sections }); articles.push(map);
     }
     datasets.push({ game: '5', profile: metadata, catalogs, articles, sources: datasetSources(bundle, import.meta.url, 'tools/data/civ5/text.ts') });

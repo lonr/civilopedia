@@ -6,6 +6,12 @@ from tools.data.civ5.content import compose, coverage, LOCALES
 
 
 class Civ5ContentTests(unittest.TestCase):
+    def test_navigation_headings_are_included_in_localization_coverage(self):
+        texts = {locale: {'TXT_KEY_GROUP': {'text': '{TXT_KEY_NAME}'}, 'TXT_KEY_NAME': {'text': 'Cities'}} for locale in LOCALES}
+        keys, report = coverage({'pages': [], 'groups': {'concepts': [{'id': 1, 'name': 'TXT_KEY_GROUP'}]}}, texts)
+        self.assertEqual(keys, {'TXT_KEY_GROUP', 'TXT_KEY_NAME'})
+        self.assertEqual(report['requiredKeys'], 2)
+
     def test_nested_dependencies_are_closed_across_locales(self):
         texts = {locale: {} for locale in LOCALES}
         texts['en_US'] = {'TXT_KEY_A': {'text': '{TXT_KEY_B}'}, 'TXT_KEY_B': {'text': '{TXT_KEY_A}'}}

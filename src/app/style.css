@@ -110,9 +110,38 @@ article .text-list > li > p { font: inherit; margin: 0; white-space: normal; }
 article .text-list .text-list { font: inherit; margin: .25em 0; }
 @media (max-width: 1100px) { article .text-list, article section:first-of-type .text-list { font-size: 20px; } }
 .facts { font-size: 20px; margin-block-start: -78px; }
-.facts figure { margin: 0 0 22px; min-block-size: 216px; }
-/* Fade only the blue highlight's opacity; dark stops or a shadow create an outer ring. */
-.facts .portrait { inline-size: 216px; block-size: 216px; padding: 15px; border: 0; background: radial-gradient(ellipse closest-side at center var(--gradient-space), #397b9f99, #397b9f55 45%, #397b9f00 100%); }
+/* Reserve the largest portrait's space for every game, including before loading. */
+.facts figure {
+  --portrait-base: 186px;
+  --portrait-glow: 216px;
+  inline-size: min(100%, calc(var(--portrait-base) * 1.25 + 30px));
+  aspect-ratio: 1;
+  margin: 0 auto 22px;
+  display: grid;
+  place-items: center;
+}
+/* Keep the shared glow separate from artwork sizing and fade only its alpha. */
+.facts figure::before {
+  content: "";
+  grid-area: 1 / 1;
+  inline-size: min(var(--portrait-glow), 100%);
+  aspect-ratio: 1;
+  background: radial-gradient(ellipse closest-side at center var(--gradient-space), #397b9f99 0%, #397b9f55 45%, #397b9f00 100%);
+  pointer-events: none;
+}
+.facts .portrait {
+  --portrait-scale: 1;
+  grid-area: 1 / 1;
+  inline-size: calc((100% - 30px) / 1.25 * var(--portrait-scale));
+  block-size: auto;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  object-fit: contain;
+}
+/* Enlarge the complete sprite viewport; its viewBox still isolates one cell. */
+.app[data-game="5"] .facts .portrait { --portrait-scale: 1.25; }
 .facts figcaption { display: none; }
 /* Keep the portrait outside the translucent property panel. */
 .facts-panel {
@@ -132,8 +161,7 @@ article .text-list .text-list { font: inherit; margin: .25em 0; }
 .facts h3 { font: 19px 'Times New Roman',serif; margin: 10px 0 4px 23px; color: #e5c88d; }
 .facts hr { margin: 10px 0; border: 0; }
 .fact-row>a { text-decoration: none; }
-.facts .inline-icon { filter: sepia(1) saturate(1.5); inline-size: 28px; block-size: 28px; }
-.app[data-game="7"] .facts .inline-icon { filter: none; }
+.facts .inline-icon { inline-size: 28px; block-size: 28px; }
 .reference { grid-column: 1 / -1; margin: 55px 0 0; padding: 12px 4px; border-block-start: 1px solid; border-image: var(--rule) 1; font: italic 20px/1.5 'Times New Roman',serif; color: #f4eee3; }
 .reference>span { font-style: normal; color: #ffe0a1; margin-inline-end: 6px; }
 .downloads { margin-block-start: 30px; background: #06243b; }
@@ -142,7 +170,7 @@ article .text-list .text-list { font: inherit; margin: .25em 0; }
 @media (min-width: 1400px) { .header-actions { margin-inline-start: auto; } .article-layout { min-block-size: 590px; } .reference { align-self: end; } }
 @media (max-width: 1400px) { .brand { font-size: 45px; gap: 15px; } .brand small { font-size: 23px; } .masthead { padding-inline: 25px; } .seal { inline-size: 120px; } .chapter-nav { padding-inline: 15px; gap: 0; } .chapter-nav a { padding-inline: 16px; font-size: 18px; } .article-layout { grid-template-columns: minmax(0,1fr) 300px; gap: 30px; } }
 @media (max-width: 1100px) { .masthead { flex-wrap: wrap; padding-block: 15px; } .header-actions { flex-basis: 100%; } .chapter-nav { flex-wrap: wrap; justify-content: flex-start; } .chapter-nav a { flex: 1 0 auto; padding-block: 12px; } .workspace { grid-template-columns: 230px minmax(0,1fr); } .article-layout { grid-template-columns: minmax(0,1fr) 220px; gap: 20px; } main { padding-inline: 10px; } .breadcrumb { margin-inline: -10px; } article p,article section:first-of-type p { font-size: 20px; } .facts { font-size: 17px; } .fact-row { font-size: 17px; margin-inline: 0; } }
-@media (max-width: 850px) { .workspace { display: block; padding: 20px 14px; } .rail { position: static; block-size: auto; min-block-size: 0; max-block-size: 330px; margin-block-end: 20px; }   .article-list { max-block-size: 200px; } .article-layout { display: grid; grid-template-columns: minmax(0,1fr) 220px; } .facts { margin-block-start: 0; } .facts .portrait { inline-size: 180px; block-size: 180px; } .facts figure { min-block-size: 180px; } .breadcrumb { font-size: 20px; } h1 { font-size: 44px; } }
+@media (max-width: 850px) { .workspace { display: block; padding: 20px 14px; } .rail { position: static; block-size: auto; min-block-size: 0; max-block-size: 330px; margin-block-end: 20px; }   .article-list { max-block-size: 200px; } .article-layout { display: grid; grid-template-columns: minmax(0,1fr) 220px; } .facts { margin-block-start: 0; } .facts figure { --portrait-base: 150px; --portrait-glow: 180px; } .breadcrumb { font-size: 20px; } h1 { font-size: 44px; } }
 @media (max-width: 580px) { .masthead { padding-inline: 14px; gap: 12px; } .brand { font-size: 32px; gap: 9px; } .brand small { font-size: 17px; padding: 0; } .seal { inline-size: 76px; block-size: 84px; } .header-actions { gap: 10px; } .search-field input { font-size: 18px; } .chapter-nav { padding-inline: 5px; } .chapter-nav a { font-size: 16px; padding: 10px 12px; gap: 6px; } .chapter-icon { inline-size: 22px; block-size: 22px; } .article-layout { display: flex; flex-direction: column; gap: 24px; } .facts { inline-size: 100%; max-inline-size: none; } article h2 { font-size: 25px; } .reference { margin-block-start: 0; font-size: 17px; } .entry-group summary,.article-list a { font-size: 19px; } }
 
 @media (max-width: 580px) {

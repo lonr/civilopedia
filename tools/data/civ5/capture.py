@@ -142,6 +142,7 @@ def build_inventory(db, screen, icon_support, english):
     panels.install(categories, screen.with_suffix('.xml'))
     if not 1 < count <= len(SECTIONS):
         raise ValueError(f'Unrecognized native category count: {count}')
+    groups = capture_groups(lua, count)
     pages = {}
     for category in range(1, count + 1):
         section = SECTIONS[category - 1]
@@ -171,12 +172,15 @@ def build_inventory(db, screen, icon_support, english):
                     if row.get('IconAtlas') and row.get('PortraitIndex') is not None:
                         page['artwork'] = {'atlas': row['IconAtlas'], 'index': row['PortraitIndex']}
                     compose(page, row, db, english)
+                    if category == 1:
+                        panels.capture_homepage(page, SECTIONS.index(entity) + 1)
                     panels.capture(page, category, native.entryID, db, article_source, SECTIONS)
                     pages[key] = page
                 pages[key]['placements'].append({'group': group, 'index': index})
     return {
         'status': 'native-list-pilot', 'pageCount': len(pages), 'sectionCount': count,
         'sections': dict(Counter(page['section'] for page in pages.values())),
+        'groups': groups,
         'pages': list(pages.values()),
         'artworkRequests': [value for key, value in sorted(panels.artwork.items()) if key not in pages],
         'nativeSidebarCapture': {'method': 'shipped-Lua-static-menu-handlers', 'panelsByLayout': dict(panels.counts)},
@@ -185,6 +189,23 @@ def build_inventory(db, screen, icon_support, english):
             'Sidebar panels execute shipped article handlers in static/menu context. Live-player calculations are not simulated.',
         ],
     }
+
+
+def capture_groups(lua, count):
+    """Run shipped list handlers to retain native heading IDs, names and order."""
+    groups = {}
+    for category in range(1, count + 1):
+        rows = []
+        for _, heading in sorted(lua.globals().begin_native_list(category).items()):
+            name = heading.ListHeadingLabel.text
+            match = re.fullmatch(r'\[ICON_(?:PLUS|MINUS)\]\s*\{?(TXT_KEY_\w+)\}?', name)
+            if not match:
+                raise ValueError(f'Unrecognized native V heading: {name}')
+            rows.append({'id': heading.ListHeadingButton.articleID, 'name': match[1]})
+        if len({row['id'] for row in rows}) != len(rows):
+            raise ValueError('Duplicate native V heading ID')
+        groups[SECTIONS[category - 1]] = rows
+    return groups
 
 
 def export_localization(texts, inventory, output):

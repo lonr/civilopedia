@@ -95,6 +95,22 @@ class NativePanels:
         page['nativeExpressions'] = dict(self.expressions)
         self.counts[page['layout']] += len(boxes)
 
+    def capture_homepage(self, page, category):
+        capture = self.lua.globals().begin_native_homepage(category)
+
+        def key(value):
+            if value is None:
+                return ''
+            match = re.fullmatch(r'\{(TXT_KEY_\w+)\}', value)
+            if not match:
+                raise ValueError(f'Unrecognized native V introduction text: {value}')
+            return match[1]
+
+        chapters = [{'title': '', 'paragraphs': [key(capture.controls.HomePageBlurbLabel.text)]}]
+        for _, block in sorted(capture.homepageBlocks.items()):
+            chapters.append({'title': key(block.BBTextHeader.text), 'paragraphs': [key(block.BBTextLabel.text)]})
+        page['chapters'] = chapters
+
 
 def localization_sources(page):
     """Collect real keys from control strings and positional templates, never markers."""

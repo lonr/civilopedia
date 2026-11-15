@@ -20,7 +20,10 @@ export function civ5Localizer(rows: Record<string, Row>, english: Record<string,
       if (modifier?.trim() === 'lower') return resolved.toLocaleLowerCase(locale);
       return resolved;
     }).replace(/\{@?(\d+)(?:_\w+)?(?::[^}]+)?\}/g, (match, index: string) => args[Number(index) - 1] === undefined ? match : t(String(args[Number(index) - 1]), depth + 1))
-      .split('|')[0].replace(/\[TAB\]/g, '\u2003').replace(/\[NEWLINE(?=\s)/g, '[NEWLINE]').replace(/\[ICON_PEACE(?![\w\]])/g, '[ICON_PEACE]')
+      .split('|')[0].replace(/\[TAB\]/g, '\u2003').replace(/\[NEWLINE(?=\s)/g, '[NEWLINE]')
+      // XML formatting newlines next to explicit game breaks are redundant.
+      .replace(/(?:\r\n|[\r\n])(?=[ \t]*\[NEWLINE\])/gi, '')
+      .replace(/\[ICON_PEACE(?![\w\]])/g, '[ICON_PEACE]')
       .replace(/\[(?:LINK(?:=|:)[^\]]*|[\\/]+LINK|ENDLINK)\]/gi, '');
   };
   return { t, missing, fallback };

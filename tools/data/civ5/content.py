@@ -201,7 +201,7 @@ def compose(page, row, db, english):
 
 def coverage(inventory, texts):
     from tools.data.civ5.panels import localization_sources
-    direct = set()
+    direct = {group['name'] for groups in inventory.get('groups', {}).values() for group in groups}
     for page in inventory['pages']:
         direct.add(page['name'])
         direct.update(localization_sources(page))
