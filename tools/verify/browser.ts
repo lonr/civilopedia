@@ -11,7 +11,8 @@ let context = await launch();
 const errors: string[] = [], checks: string[] = [];
 function observe(tab: import('playwright-core').Page) { tab.on('pageerror', error => { errors.push(error.message); console.error(error.message); }); tab.on('console', message => { if (/hydration|mismatch/i.test(message.text()) || message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text()); }); tab.setDefaultTimeout(15000); }
 async function checkChapterOrder(tab: import('playwright-core').Page, game: string) {
-  const expected = await tab.evaluate(() => JSON.parse(document.getElementById('page-data')!.textContent!).catalog.sections.map((section: { id: string }) => section.id));
+  const startingURL = tab.url();
+  const expected = await tab.evaluate(() => JSON.parse(document.getElementById('page-data')!.textContent!).catalog.sections.map((section: Catalog['sections'][number]) => section.items[0]?.path ?? section.id));
   const links = await tab.locator('.chapter-nav a').evaluateAll(elements => elements.map(element => new URL((element as HTMLAnchorElement).href).pathname.split('/').filter(Boolean).slice(4).join('/')));
   assert.deepEqual(links, expected, `Top navigation must include every Civilization ${game} chapter in catalog order`);
   {
@@ -80,6 +81,19 @@ async function checkChapterOrder(tab: import('playwright-core').Page, game: stri
   checks.push(`Civilization ${game}: immediate tooltips stay below their own chapters, remain stationary as the pointer moves, support hover and keyboard focus, and dismiss with Escape`);
   await tab.screenshot({ path: `${paths.reports}/chapters-civ${game}.png` });
   checks.push(`Civilization ${game}: every chapter stays icon-only from 390px to 7680px with named 44px targets`);
+  const destination = await linksForTooltip.nth(1).getAttribute('href');
+  await tab.locator('#search').fill('Warrior');
+  await linksForTooltip.nth(1).click();
+  await tab.waitForURL(origin + destination!);
+  await tab.locator('#search').fill('');
+  await tab.locator('.article-list a[aria-current]').waitFor();
+  assert.equal(await tab.locator('.article-list a').first().getAttribute('href'), destination);
+  assert.equal(await tab.locator('.article-list a[aria-current]').getAttribute('href'), destination);
+  assert.equal(await tab.locator('.chapter-grid').count(), 0);
+  assert.equal(await tab.locator('.breadcrumb a').count(), 0);
+  checks.push(`Civilization ${game}: chapter navigation opens its first article and hides overview links`);
+  await tab.goto(startingURL);
+  await tab.locator('[data-hydrated="true"]').waitFor();
 }
 const game = paths.target === 'all' ? '7' : paths.target;
 const profiles = { '5': ['brave-new-world', 'base'], '6': ['gathering-storm', 'standard'], '7': ['antiquity', 'exploration'] }[game];
@@ -164,7 +178,6 @@ try {
     await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
   }
   assert.equal(await tab.locator('#chapter').count(), 0);
-  assert.ok((await tab.locator('.chapter-nav a[aria-current]').getAttribute('href'))!.endsWith('/units/'));
   const searchBounds = await tab.locator('.rail-search').boundingBox();
   const listBounds = await tab.locator('.article-list').boundingBox();
   const railBounds = await tab.locator('.rail').boundingBox();
@@ -174,6 +187,8 @@ try {
     const route = data.route;
     return (await fetch(`/content/${data.library.version}/${route.game}/${route.profile}/${route.locale}/catalog.json`)).json();
   });
+  const firstUnitPath = activeCatalog.sections.find(section => section.id === 'units')!.items[0].path;
+  assert.ok((await tab.locator('.chapter-nav a[aria-current]').getAttribute('href'))!.endsWith(`/${firstUnitPath}/`));
   const otherChapter = activeCatalog.sections.find(section => section.id !== 'units' && section.items.length)!;
   const crossChapter = otherChapter.items[0];
   // Hold result computations to verify input stays independent, then resolve
@@ -310,8 +325,12 @@ try {
     await tab.locator('[data-hydrated="true"]').waitFor();
     await tab.waitForURL(/6\/standard\/en-US\/$/);
     assert.ok(await tab.locator('.chapter-grid > section').count() > 9);
-    await tab.locator('.chapter-nav').getByRole('link', { name: 'Units', exact: true }).click();
-    await tab.waitForURL(/6\/standard\/en-US\/units\/$/);
+    const unitsLink = tab.locator('.chapter-nav').getByRole('link', { name: 'Units', exact: true });
+    const firstUnit = await unitsLink.getAttribute('href');
+    await unitsLink.click();
+    await tab.waitForURL(origin + firstUnit!);
+    assert.equal(await tab.locator('.article-list a[aria-current]').getAttribute('href'), firstUnit);
+    assert.equal(await tab.locator('.chapter-grid').count(), 0);
     assert.ok((await tab.locator('.article-list small').allTextContents()).every(value => value === 'Units'));
     checks.push('VI native ordered facts and ruleset variants; chapter filtering');
     await tab.goto(origin + '/civilization/6/standard/en-US/technologies/tech-pottery/'); await tab.locator('[data-hydrated="true"]').waitFor();
