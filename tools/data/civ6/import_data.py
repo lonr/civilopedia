@@ -3,6 +3,7 @@ import argparse
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
 from tools.data.bundle import ROOT, PROFILES, read, publish, record
+from tools.data.civ6.chapters import chapter_artwork
 
 
 def candidate_image(data, reference):
@@ -23,10 +24,7 @@ def normalize(builder, identifier, content, locales, art, expressions, provenanc
     def sprite(cell):
         return builder.image(image_source(cell['src']), cell)
     icons = {key: {size: sprite(cell) for size, cell in variants.items()} for key, variants in art['icons'].items()}
-    chapters = {}
-    for section in content['sections']:
-        key = 'ICON_CIVILOPEDIA_' + section['id']
-        chapters[section['id'].lower().replace('_', '-')] = icons[key]['small']
+    chapters, chapter_provenance = chapter_artwork(builder, content['sections'])
     portraits = {}
     for entry in content['entries']:
         if entry.get('hidePortrait'):
@@ -36,7 +34,7 @@ def normalize(builder, identifier, content, locales, art, expressions, provenanc
         elif art['entries'].get(entry['key']) in icons:
             portraits[entry['key']] = icons[art['entries'][entry['key']]]['large']
     builder.profile(identifier, content, locales, {'chapters': chapters, 'icons': icons, 'portraits': portraits},
-                    provenance, len(content['entries']), {'expressions.json': expressions})
+                    {**provenance, 'chapterArtwork': chapter_provenance}, len(content['entries']), {'expressions.json': expressions})
 
 
 def main():

@@ -112,6 +112,20 @@ python3 -m tools.data.civ6.artwork \
 
 Publication rejects unresolved images and records its provenance. Repeat the audit/publication for each VI ruleset before running `pnpm data:import 6`.
 
+VI navigation uses the reviewed AI-generated `design/CivilopediaChapter128.png`
+sheet instead of the native 32px chapter atlas. The 1024 × 384 PNG contains
+128px cells in the same eight-column order. Its checksum and explicit section
+coordinates live in `tools/data/civ6/manifests/chapter-icons.json`. The sheet
+contains all 19 symbols: Improvements, Governors and Historic Moments occupy
+the first three cells of the third row. Each profile selects its own chapters;
+all navigation icons use the HD sheet. Update the manifest when replacing the
+sheet. The VI importer verifies the source checksum,
+dimensions and complete section coverage, encodes the sheet through the shared
+image publisher, and records `chapterArtwork` provenance for all three rulesets.
+Only `artwork.chapters` uses this replacement; native icons and portraits retain
+their audited artwork. The normalized WebP and manifests are build inputs;
+the design PNG is not published directly.
+
 The audit loads the base XML and the logged gameplay `UpdateIcons` files, tracks source ownership, follows aliases and validates atlas bounds and selected PNG hashes. It resolved 1,413 of 1,420 native portrait requests and all 18 chapter icons against 167 extracted textures. Five portrait requests have competing same-size atlas cells. Two unit layouts request icons that lack an exact definition. The audit records both gaps and five unavailable Julius Caesar XML paths. Texture ownership and cell size are used to propose matches, so the unresolved cases still need inspection in game.
 
 Inline artwork is checked across every normalized runtime dictionary. The audit's
