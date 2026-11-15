@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { StartServerRenderSetup } from '@solidjs/vite-plugin';
 import { httpStatus } from '@solidjs/web';
-import { paths } from '../tools/build-target.ts';
+import { paths } from '../tools/build/target.ts';
 import { parseRoute, profileFor, type Library, type Catalog, type Article, type Page } from './app/model';
 const library: Library = JSON.parse(readFileSync(resolve(paths.generated, 'library.json'), 'utf8'));
 const cache = new Map<string, any>();

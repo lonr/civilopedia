@@ -38,7 +38,7 @@ VII binds the single active Age from the database. A capture with zero or multip
 
 ```sh
 pnpm snapshot compare \
-  --before data/content.json \
+  --before tests/fixtures/civ6/standard/content.json \
   --after artifacts/snapshots/civ6-session/inventory.json \
   --output artifacts/research/civ6-session-diff.json
 ```
@@ -90,16 +90,27 @@ The candidate matches the captured inventory of 1,776 pages. A cross-check again
 
 ## Audit expansion artwork
 
+Native candidates are extraction inputs, not build-ready datasets. The audit is tied to the candidate content hash. Run it first, then publish decoded artwork as shown below.
+
 The expansion import records the portrait requests made by the native page layouts in `data/native-portraits.json`. Audit them together with the chapter and sidebar icons using the existing BLP extraction:
 
 ```sh
-python3 tools/audit_expansion_art.py \
+python3 -m tools.data.civ6.audit_artwork \
   --snapshot artifacts/snapshots/civ6-gs-official-2026-11-06 \
   --candidate artifacts/candidates/civ6-gs-official-01 \
   --assets '/absolute/path/to/Civ6.app/Contents/Assets' \
   --extracted artifacts/blp \
   --output artifacts/candidates/civ6-gs-official-01/data/artwork-audit.json
 ```
+
+Publish the audited images without generating a preview frontend:
+
+```sh
+python3 -m tools.data.civ6.artwork \
+  --candidate artifacts/candidates/civ6-gs-official-01 --extracted artifacts/blp
+```
+
+Publication rejects unresolved images and records its provenance. Repeat the audit/publication for each VI ruleset before running `pnpm data:import 6`.
 
 The audit loads the base XML and the logged gameplay `UpdateIcons` files, tracks source ownership, follows aliases and validates atlas bounds and selected PNG hashes. It resolved 1,413 of 1,420 native portrait requests and all 18 chapter icons against 167 extracted textures. Five portrait requests have competing same-size atlas cells. Two unit layouts request icons that lack an exact definition. The audit records both gaps and five unavailable Julius Caesar XML paths. Texture ownership and cell size are used to propose matches, so the unresolved cases still need inspection in game.
 
@@ -110,8 +121,8 @@ including definitions outside `FontIcons.xml` (for example, Gathering Storm's
 candidate, complete missing inline mappings using its matching capture:
 
 ```sh
-python3 tools/assets/prepare_civ6_inline_icons.py \
-  --profile artifacts/candidates/civ6-gs-official-01/data \
+python3 -m tools.data.civ6.inline_icons \
+  --candidate artifacts/candidates/civ6-gs-official-01 \
   --snapshot artifacts/snapshots/civ6-gs-official-2026-11-06 \
   --assets '/absolute/path/to/Civ6.app/Contents/Assets' \
   --extracted artifacts/blp
@@ -120,9 +131,7 @@ python3 tools/assets/prepare_civ6_inline_icons.py \
 The command replays the captured icon loads, verifies extracted texture checksums,
 and writes content-hashed WebP assets under the profile's `artwork/` directory.
 `inline-artwork.json` records the native definitions, atlas cells and source hashes;
-the profile installer preserves these assets and provenance. It can also repair
-an installed `data/profiles/<ruleset>` profile using the matching snapshot, updating
-its manifest checksums. Builds and static verification reject any unresolved inline
+the common dataset importer normalizes these assets and records their provenance. Apply corrections to the native candidate before importing; build-ready datasets are regenerated as complete units. Builds and static verification reject any unresolved inline
 token in V, VI or VII instead of silently rendering a substitute symbol.
 
 ## Compare against a fresh Gathering Storm cache
@@ -131,7 +140,7 @@ In Civilization VI, choose Single Player, Create Game, and Advanced Setup. Selec
 
 ```sh
 pnpm snapshot capture --game civ6 --output artifacts/snapshots/civ6-gs-fresh
-python3 tools/compare_expansion_localization.py \
+python3 -m tools.data.civ6.compare_localization \
   --candidate artifacts/candidates/civ6-gs-09 \
   --snapshot artifacts/snapshots/civ6-gs-fresh \
   --output artifacts/research/civ6-gs-localization-comparison.json
@@ -165,7 +174,7 @@ The game log targets Rise and Fall alone in `artifacts/snapshots/civ6-rf-live-20
 Compare normalized article fields and shared localization keys between candidates captured on the same game build:
 
 ```sh
-python3 tools/compare_civ6_candidates.py \
+python3 -m tools.data.civ6.compare_candidates \
   --before artifacts/candidates/civ6-standard-clean-01 \
   --after artifacts/candidates/civ6-rf-live-01 \
   --output artifacts/research/civ6-standard-vs-rf-fields.json
@@ -193,7 +202,7 @@ The official-pack preview is staged at `artifacts/previews/gathering-storm-local
 Unit promotion imports record preceding and following tree links from `UnitPromotionPrereqs` after capturing the native sidebar. The existing Requirements rows link directly to the preceding promotions, and a separate group links to following promotions. To add those links to an older normalized profile, run this command with the gameplay database from the matching capture:
 
 ```sh
-node tools/promotion-links.ts data/profiles/gathering-storm/content.json /path/to/capture/cache/DebugGameplay.sqlite
+node tools/data/civ6/promotion-links.ts artifacts/candidates/civ6-gs-official-01/data/content.json /path/to/capture/cache/DebugGameplay.sqlite
 ```
 
 The backfill checks the captured database hash against the normalized snapshot and refreshes the installed profile's content checksum. The resulting profile can build independently of the game and raw capture.
@@ -246,9 +255,9 @@ artifacts/civ5-venv/bin/pip install lupa==2.8 Pillow==11.3.0
 assets='/absolute/path/to/Civilization V.app/Contents/Assets'
 capture=artifacts/snapshots/civ5-observed-2026-11-06
 candidate=artifacts/candidates/civ5-bnw-reproduced
-artifacts/civ5-venv/bin/python tools/civ5-pilot.py \
+artifacts/civ5-venv/bin/python -m tools.data.civ5.capture \
   --snapshot "$capture" --assets "$assets" --profile brave-new-world --output "$candidate"
-artifacts/civ5-venv/bin/python tools/civ5-artwork.py \
+artifacts/civ5-venv/bin/python -m tools.data.civ5.artwork \
   --snapshot "$capture" --candidate "$candidate" --assets "$assets" \
   --output artifacts/research/civ5-bnw-artwork-reproduced
 ```
@@ -282,7 +291,7 @@ Reproduce the private export with the installed game and the three snapshots.
 
 ```sh
 assets='/absolute/path/to/CivilizationVII.app/Contents/Resources'
-python3 tools/civ7-pilot.py --assets "$assets" \
+python3 -m tools.data.civ7.capture --assets "$assets" \
   --output artifacts/candidates/civ7-three-ages-verified \
   artifacts/snapshots/civ7-observed-2026-11-06 \
   artifacts/snapshots/civ7-exploration-2026-11-06 \
@@ -293,49 +302,50 @@ python3 tools/civ7-pilot.py --assets "$assets" \
 After installing the repository's Node dependencies and Pillow, run the portrait export from a local checkout of BLP Studio. The audited parser revision was `396f1a08d628bf649f7082d228e278978519772e`.
 
 ```sh
-python3 tools/assets/extract_civ7_portraits.py \
+python3 -m tools.data.civ7.portraits \
   --assets "$assets" --blp-studio /absolute/path/to/blp-studio \
   --candidate artifacts/candidates/civ7-three-ages-verified \
   --output artifacts/research/civ7-portrait-export
 ```
 
 
-VII's 13 chapter icons are extracted separately from the boot-shell `UI.blp` package. The exporter reads each section's `Icon` from the shipped `civilopedia.xml`, decodes its 64px BC7 CIVBIG texture with the portrait decoder, and writes a lossless WebP sprite plus source, package, parser and image checksums. Builds validate the sprite checksum and match each captured section's icon reference; the sprite is included in each Age/language offline pack.
+VII's 13 chapter icons are extracted separately from the boot-shell `UI.blp` package. The exporter reads each section's `Icon` from the shipped `civilopedia.xml`, decodes its 64px BC7 CIVBIG texture with the portrait decoder, and writes an original PNG sprite plus source, package, parser and image checksums. Builds validate the sprite checksum and match each captured section's icon reference; the sprite is included in each Age/language offline pack.
 
 ```sh
-python3 tools/assets/extract_civ7_chapters.py \
-  --assets "$assets" --blp-studio /absolute/path/to/blp-studio
+python3 -m tools.data.civ7.chapters \
+  --assets "$assets" --blp-studio /absolute/path/to/blp-studio \
+  --output artifacts/research/civ7-chapter-export
 ```
 
-The checked-in outputs are `data/civ7-chapter-icons.json` and `public/images/game/civ7-chapters-*.webp`. Only the decoded sprite is published.
+The exporter writes `chapter-icons.json` and `images/civ7-chapters-*.png` inside its selected output directory. Supply these explicit files to the common importer; the build publishes the normalized image only.
 
-Inline and sidebar icons use a separate lossless sprite exported from the installed icon definitions. The exporter prefers the native `FONTICON` context, resolves textures through the Mac UI packages, and records source and output checksums. The legacy `DIPLOMACY` token in some translations aliases the influence icon (`YIELD_DIPLOMACY`).
+VI image mappings and publication provenance are written inside each native candidate's `data/` directory. The common importer normalizes profile-specific cells and decoded images into the same `artwork.json` and content-addressed `images/` schema as V and VII. These extraction manifests and checked-in fixtures are never build fallbacks. See the [normalized dataset contract](../data/README.md).
+
+Inline and sidebar icons use a separate original PNG sprite exported from the installed icon definitions. The exporter prefers the native `FONTICON` context, resolves textures through the Mac UI packages, and records source and output checksums. The legacy `DIPLOMACY` token in some translations aliases the influence icon (`YIELD_DIPLOMACY`).
 
 ```sh
-python3 tools/assets/extract_civ7_inline_icons.py \
-  --assets "$assets" --blp-studio /absolute/path/to/blp-studio
+python3 -m tools.data.civ7.inline_icons \
+  --assets "$assets" --blp-studio /absolute/path/to/blp-studio \
+  --candidate artifacts/candidates/civ7-three-ages-verified \
+  --output artifacts/research/civ7-inline-export
 ```
 
-The outputs are `data/civ7-inline-icons.json` and `public/images/game/civ7-inline-*.webp`. The adapter includes only each article's referenced icons, validates the sprite checksum, and includes the sprite in offline packs. Raw textures and definition sources remain outside the deployed artifact.
+The exporter writes `inline-icons.json` and `images/civ7-inline-*.png` inside its selected output directory. The adapter includes only each article's referenced icons, validates the sprite checksum, and includes the sprite in offline packs. Raw textures and definition sources remain outside the deployed artifact.
 
 ## Civilization VII site preview
 
-Install the checksummed candidate and matching portrait report under `data/civ7-preview`. The candidate needs the sidebar data emitted by the current exporter. Preview builds consume the installed bundle directly. The build machine can use a copy of this bundle without the game installation.
+Import the verified native candidate and matching artwork through `pnpm data:import 7`, supplying its chapter and inline sprite manifests/images. The importer writes canonical Age profiles under `data/civ7/profiles/`; the build reads only the validated normalized dataset. See the [import commands](../data/README.md).
 
 ```sh
-python3 tools/install-civ7-preview.py \
-  --candidate artifacts/candidates/civ7-site-final \
-  --artwork artifacts/research/civ7-site-final-portraits
-
-pnpm prepare:data
-CIV7_PREVIEW=1 pnpm astro build --outDir artifacts/previews/civ7-integrated/dist
-CIV7_PREVIEW=1 ASSET_FILE_LIMIT=100000 pnpm verify:build artifacts/previews/civ7-integrated/dist
-pnpm astro preview --background --port 4407 --outDir artifacts/previews/civ7-integrated/dist
+# Import the native capture and matching portrait/chapter/inline exports first;
+# the complete flags are documented in data/README.md.
+BUILD_GAME=7 pnpm build
+BUILD_GAME=7 pnpm preview
 ```
 
-Open `http://127.0.0.1:4407/civ7/en-US/antiquity/`. The preview has a browsable index with title search for each Age and language. Article links preserve the selected entry across languages and retain the entry when switching to an Age that contains it. The VII routes use the SSO-enabled inventory and opt out of indexing. Full-edition offline downloads currently cover Civilization VI.
+Open the preview at `/civilization/7/antiquity/en-US/`. Age/language selection and
+full-edition offline downloads use the same shared application as V and VI.
 
-On the integrated build with a canonical origin, the verifier checked 76,875 HTML routes, including 24,576 VII routes, and 77,964 files against the 100,000-file budget. Rendered checks covered the three screenshot units, Madrasa's sidebar, Gold's resource class, and Simplified Chinese title search.
 
 
 ### Headless data audit
@@ -345,11 +355,11 @@ Headless Chrome checked representative unit, civilization, leader, building and 
 The audit added nested localization dependencies and the ability and unlock text that the native screen inserts outside its chapter model. The new export resolves 3,255 Antiquity, 3,615 Exploration and 3,890 Modern keys in all 12 locales. Unlock descriptions are static reference text. The preview does not simulate a player's unlock progress. The audit script and results are in `artifacts/research/civ7-data-audit`.
 
 
-The VII route uses headless article and browse components in `src/lib/civ7-view.ts`. They produce localized text, chapter and sidebar rows, and index entries as plain data for the Astro template. Run the data checks directly without starting a browser or applying styles.
+The VII route uses headless article and browse components in `src/lib/civ7-view.ts`. They produce localized text, chapter and sidebar rows, and index entries as plain data for the shared application adapter. Run the data checks directly without starting a browser or applying styles.
 
 ```sh
-python3 tools/snapshots.py verify data/civ7-preview
-CIV7_PREVIEW=1 node tools/verify-civ7-data.ts \
+node --input-type=module -e "import {loadGameData} from './src/lib/game-data.ts'; loadGameData('7');"
+node tools/verify/civ7-data.ts \
   artifacts/snapshots/civ7-observed-2026-11-06 \
   artifacts/snapshots/civ7-exploration-2026-11-06 \
   artifacts/snapshots/civ7-modern-2026-11-06
@@ -369,7 +379,7 @@ An isolated copy of the current source built with the tracked VI Standard data a
 
 Headless Chrome passed the home link, localized title search and empty results, direct article reload, language switching, both Age switch paths, and portrait loading with a matching bundle checksum. Reports and the browser smoke script are in `artifacts/research/civ7-release-check`.
 
-When `CIV7_PREVIEW=1`, build preparation verifies the Legends bundle's file list and SHA-256 checksums and includes the bundle manifest in the runtime version. The isolated candidate with all three VI presets uses the production canonical origin, keeps VII out of search indexes, and records its source and bundle digests, build verification, HTTP and browser checks, Wrangler dry run, and output checksums in `artifacts/releases/civ7-combined`.
+The current shared dataset validator verifies every game's file list and SHA-256 checksums, and preparation includes the normalized manifest in the runtime version. The isolated candidate with all three VI presets uses the production canonical origin, keeps VII out of search indexes, and records its source and bundle digests, build verification, HTTP and browser checks, Wrangler dry run, and output checksums in `artifacts/releases/civ7-combined`.
 
 
 ## Validation
@@ -383,3 +393,5 @@ pnpm verify:build
 ```
 
 Snapshot fixture tests require only Python's standard library, never installed games. Workers CI runs them before building. Native Lua import remains a separate local extraction step.
+
+Final optimization runs during normalized dataset import for all games: original PNG sprites and portraits become lossy WebP at quality 85. Builds consume the prepared datasets without encoding again.

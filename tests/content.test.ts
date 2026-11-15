@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {makeLocalizer, plainCivText, entryText} from '../src/lib/civ-format.ts';
 import type {ContentData, TranslationData, TranslationRow} from '../src/lib/content-types.ts';
-const content:ContentData=JSON.parse(readFileSync('data/content.json','utf8'));
+const content:ContentData=JSON.parse(readFileSync('tests/fixtures/civ6/standard/content.json','utf8'));
 test('snapshot identities and relationship targets are complete',()=>{
  const keys=new Set(content.entries.map(e=>e.key)); assert.equal(keys.size,content.entries.length);
  for(const e of content.entries) { assert.ok(content.sections.some(s=>s.id===e.section)); for(const r of e.related) for(const target of r.keys) assert.ok(keys.has(target),`${e.key} -> ${target}`); }
@@ -11,9 +11,9 @@ test('snapshot identities and relationship targets are complete',()=>{
 test('all 12 localization sets and localized catalogs cover the snapshot',()=>{
  assert.equal(content.locales.length,12);
  for(const locale of content.locales) {
-  const translations:TranslationData=JSON.parse(readFileSync(`data/translations/${locale.id}.json`,'utf8'));
+  const translations:TranslationData=JSON.parse(readFileSync(`tests/fixtures/civ6/standard/translations/${locale.id}.json`,'utf8'));
   assert.ok(Object.keys(translations.entries).length>15000);
-  const catalog=JSON.parse(readFileSync(`public/data/catalogs/standard-${locale.id}.json`,'utf8'));
+  const catalog=JSON.parse(readFileSync(`tests/fixtures/civ6/catalogs/standard-${locale.id}.json`,'utf8'));
   assert.equal(catalog.length,content.entries.length);
   assert.equal(new Set(catalog.map((e:{sectionId:string,pageId:string})=>`${e.sectionId}/${e.pageId}`)).size,content.entries.length);
  }
@@ -35,20 +35,20 @@ test('great-person modifier arguments respect numbers and plural branches',()=>{
 });
 
 test('all localized article prose resolves database placeholders',()=>{
- const english:TranslationData = JSON.parse(readFileSync('data/translations/en_US.json','utf8'));
+ const english:TranslationData = JSON.parse(readFileSync('tests/fixtures/civ6/standard/translations/en_US.json','utf8'));
  for(const locale of content.locales) {
-  const translated:TranslationData=JSON.parse(readFileSync(`data/translations/${locale.id}.json`,'utf8'));
+  const translated:TranslationData=JSON.parse(readFileSync(`tests/fixtures/civ6/standard/translations/${locale.id}.json`,'utf8'));
   const t=makeLocalizer(translated.entries,english.entries);
   for(const entry of content.entries) for(const chapter of entry.chapters) for(const key of chapter.paragraphs) assert.doesNotMatch(entryText(t,entry,key,locale.slug), /LOC_|\{[^}]+\}/u, `${locale.id}: ${entry.key}`);
  }
 });
 
 test('compact runtime dictionaries produce the same names and prose as raw localization',()=>{
- const english:TranslationData=JSON.parse(readFileSync('data/translations/en_US.json','utf8'));
+ const english:TranslationData=JSON.parse(readFileSync('tests/fixtures/civ6/standard/translations/en_US.json','utf8'));
  for(const locale of content.locales){
-  const source:TranslationData=JSON.parse(readFileSync(`data/translations/${locale.id}.json`,'utf8'));
+  const source:TranslationData=JSON.parse(readFileSync(`tests/fixtures/civ6/standard/translations/${locale.id}.json`,'utf8'));
   const original=makeLocalizer(source.entries,english.entries);
-  const dictionary:Record<string,string>=JSON.parse(readFileSync(`data/runtime/${locale.id}.json`,'utf8'));
+  const dictionary:Record<string,string>=JSON.parse(readFileSync(`tests/fixtures/civ6/runtime/${locale.id}.json`,'utf8'));
   const compact=(key:string)=>dictionary[key]??key;
   for(const entry of content.entries){
    assert.equal(compact(entry.name),original(entry.name));

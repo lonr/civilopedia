@@ -1,5 +1,10 @@
 # Native Civilopedia UI implementation
 
+Historical record of the retired Astro interface. The Solid application uses
+custom interface styling; its 48 obsolete VI interface textures and `chrome`
+mappings were removed on 2026-11-15. The publisher no longer generates these
+textures, state crops or interface CSS. See [current artwork management](game-assets.md).
+
 This implementation uses the installed game's artwork and measurements, with independent Astro, CSS, and TypeScript code. No HDCivilopedia source or prepared images were copied.
 
 ## Composition
@@ -39,7 +44,7 @@ The implementation follows native geometry but is not a pixel-perfect claim. It 
 
 The decorative ledge is now separate from its horizontally scrolling navigation. Its 61px frame uses source slices 194×18 mapped to displayed corners 52×26. A 639×27 fill is centered above the frame at y=17, tiled at its native 259×27 resolution. The fill width clamps on narrow viewports to avoid covering the end caps. Controls form the top layer.
 
-The raw ledge has attenuated RGB in its translucent fade (for example RGBA 48,31,21,127). Publishing those pixels directly as straight-alpha PNG darkens the fade again. The asset publisher unpremultiplies this identified texture only, preserves alpha and all opaque pixels, and keeps the original under `Controls_TabLedge2_Source`. The converted pixel is 96,62,42,127. Other extracted textures are unchanged. Conversion provenance is recorded in `data/ui-art-report.json`.
+The raw ledge has attenuated RGB in its translucent fade (for example RGBA 48,31,21,127). Publishing those pixels directly as straight-alpha PNG darkens the fade again. The asset publisher unpremultiplies this identified texture only, preserves alpha and all opaque pixels, and keeps the original under `Controls_TabLedge2_Source`. The converted pixel is 96,62,42,127. Other extracted textures are unchanged. Conversion provenance is recorded in `docs/audits/civ6/ui-art-report.json`.
 
 ## Ledge box-model correction (2026-10-29)
 
@@ -179,13 +184,13 @@ still applies. Civilization introduction content is retained without an h2.
 
 ## Audit of all native page families
 
-`tools/audit-native-layouts.ts` inventories all 22 game Lua layouts and compares
+`tools/data/civ6/audit_layouts.ts` inventories all 22 game Lua layouts and compares
 their declared sidebar boxes with the imported snapshot. Results are in
-`data/native-layout-audit.json` and `docs/native-layout-audit.md`. Conditional
+`docs/audits/civ6/native-layout-audit.json` and `docs/native-layout-audit.md`. Conditional
 panels with no snapshot content are explicitly listed rather than counted as
 visual matches. Run the audit with the game Assets directory as its argument.
 
-`tools/native-layout.ts` now separates native body content, quotations, and
+`tools/data/civ6/native-layout.ts` now separates native body content, quotations, and
 sidebar boxes for every detailed page family. It reconstructs inherited
 leader/city-state traits; groups Traits, Requirements, Usage, Progression,
 Preferences and other source-defined boxes; preserves stat values; relocates

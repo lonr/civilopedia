@@ -2,13 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { loadDatasets } from '../tools/game-adapters.ts';
+import {loadGameData, profileFile, readJSON, type Artwork} from '../src/lib/game-data.ts';
+import { loadDatasets } from '../tools/data/load.ts';
 
 test('VII uses native font artwork for inline tokens and sidebar costs in every Age and locale', async () => {
-  const report = JSON.parse(readFileSync('data/civ7-inline-icons.json', 'utf8'));
-  const bytes = readFileSync('public' + report.image.path);
-  assert.equal(bytes.length, report.image.bytes);
-  assert.equal(createHash('sha256').update(bytes).digest('hex'), report.image.sha256);
+  const report = JSON.parse(readFileSync('tools/data/civ7/manifests/inline-icons.json', 'utf8'));
+  const input=loadGameData('7');
+  const art=readJSON<Artwork>(profileFile(input,'antiquity','artwork.json'));
+  const file=input.files.get(art.icons.YIELD_GOLD.small.src)!;
+  const bytes=readFileSync(input.directory+'/'+file.path);
+  assert.equal(bytes.length,file.bytes);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),file.sha256);
   assert.equal(report.icons.YIELD_GOLD.reference, 'blp:fi_Yield_Gold_64');
   assert.equal(report.icons.YIELD_PRODUCTION.reference, 'blp:fi_Yield_Production_64');
   assert.equal(report.icons.DIPLOMACY.aliasOf, 'YIELD_DIPLOMACY');
@@ -20,7 +24,7 @@ test('VII uses native font artwork for inline tokens and sidebar costs in every 
       for (const match of JSON.stringify({ ...article, icons: {} }).matchAll(/\[(icon:[\w]+|ICON_[\w]+)\]/gi)) {
         const icon = article.icons[match[1].toUpperCase()];
         assert.ok(icon, `${dataset.profile.id}/${article.path}: ${match[1]}`);
-        assert.match(icon.src, /\/media\/7\/.*civ7-inline-/);
+        assert.ok(icon.src.startsWith('/media/7/' + file.sha256));
         assert.equal(icon.cell, 64);
         assert.ok(icon.x! + icon.cell <= icon.width! && icon.y! + icon.cell <= icon.height!);
         count++;

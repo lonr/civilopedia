@@ -30,7 +30,7 @@ Reviewed the Astro routes/components, browser controls and persistence, localiza
 
 ## Commit contents
 
-Include source, tests, tools, docs, original translations, the saved content snapshot, generated browser catalogs/runtime dictionaries/cache version, selected artwork, package/lock/workspace configuration, and the Node version pin. The data/artwork files intentionally let a contributor build the saved snapshot without installing the game.
+Include source, tests, tools, docs, original translations, the saved content snapshot, generated browser catalogs/runtime dictionaries/cache version, selected artwork, package/lock/workspace configuration, and the Node version pin. Checked-in data/artwork fixtures support extraction regression checks. Builds require complete normalized private datasets; no game receives an implicit fixture fallback.
 
 Exclude dependencies, `.astro/`, `dist/`, `.wrangler/`, private environment files, local game/extraction output, and screenshots. The candidate tree is approximately 102 MB in raw file bytes; the largest file is a 5.5 MB localization JSON. Generated runtime dictionaries duplicate some build inputs intentionally; they support direct tests from a checkout.
 

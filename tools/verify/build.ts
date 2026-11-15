@@ -1,0 +1,86 @@
+import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
+import assert from 'node:assert/strict';
+import { parseRoute, href, type Page, type Pack, type Library, type Catalog } from '../../src/app/model.ts';
+import { paths } from '../build/target.ts';
+import { assertInlineIcons } from '../data/inline-icons.ts';
+const root = resolve(paths.client);
+const library: Library = JSON.parse(readFileSync(`${paths.generated}/library.json`, 'utf8'));
+const routes: string[] = JSON.parse(readFileSync(`${paths.generated}/routes.json`, 'utf8'));
+assert.ok(library.games.length > 0);
+if (library.games.some(game => game.id === '5')) {
+  assert.ok(library.games.find(game => game.id === '5')!.profiles.every(profile => profile.status === 'pilot'));
+  assert.match(readFileSync(`${paths.client}/_headers`, 'utf8'), /\/civilization\/5\/\*\n  X-Robots-Tag: noindex/);
+}
+
+assert.ok(paths.target === 'all' || library.games.length === 1 && library.games[0].id === paths.target, 'Wrong build target');
+assert.deepEqual(JSON.parse(readFileSync(resolve(root, 'library.json'), 'utf8')), library);
+const expected = new Set(routes), files: string[] = [];
+function walk(path: string) { for (const entry of readdirSync(path, { withFileTypes: true })) { assert.ok(!entry.isSymbolicLink()); const file = resolve(path, entry.name); if (entry.isDirectory()) walk(file); else files.push(file); } }
+walk(root);
+if (paths.target !== 'all') {
+  for (const route of routes) assert.ok(!parseRoute(route) || parseRoute(route)!.game === paths.target);
+  for (const file of files) {
+    const relative = file.slice(root.length);
+    const game = relative.match(/^\/(?:civilization|media)\/([567])\//)?.[1] ?? relative.match(/^\/content\/[^/]+\/([567])\//)?.[1];
+    if (game) assert.equal(game, paths.target, relative);
+  }
+}
+const html = files.filter(file => file.endsWith('.html')); assert.equal(html.length, routes.length + 1);
+let largestHTMLBytes = 0, htmlBytes = 0;
+for (const path of routes) {
+  const text = readFileSync(resolve(root, '.' + path, 'index.html'), 'utf8');
+  largestHTMLBytes = Math.max(largestHTMLBytes, Buffer.byteLength(text)); htmlBytes += Buffer.byteLength(text);
+  const serialized = text.match(/<script[^>]*id="page-data"[^>]*>([\s\S]*?)<\/script>/)?.[1]; assert.ok(serialized, path);
+  const page: Page = JSON.parse(serialized);
+  if (page.article) assertInlineIcons(page.article, path);
+  assert.doesNotMatch(text, /<span\b[^>]*\bdata-missing-icon=/, `Rendered missing icon: ${path}`);
+  assert.equal(page.library.version, library.version, path); assert.equal(page.status, 200);
+  assert.deepEqual(page.route, parseRoute(path));
+  assert.equal((text.match(/<h1\b/g) ?? []).length, 1);
+  assert.doesNotMatch(text.match(/<title[^>]*>([\s\S]*?)<\/title>/)?.[1] ?? '', /<!--/);
+  assert.equal(text.match(/<html\b[^>]*lang="([^"]+)"/)?.[1], page.route?.locale ?? 'en-US');
+  if (page.route?.id) { assert.equal(page.article?.path, page.route.section + '/' + page.route.id); assert.ok(page.article?.title); }
+  if (page.route?.game === '5') assert.match(text, /<meta\b[^>]*name="robots"[^>]*content="noindex"/, `V preview must remain noindex: ${path}`);
+  if (page.article && page.route) for (const box of page.article.facts) for (const row of box.rows) {
+    for (const target of [row.target, ...(row.links ?? []).map(link => link.target)].filter((path): path is string => !!path)) {
+      const [section, id] = target.split('/'); assert.ok(expected.has(href({ ...page.route, section, id })), `Broken native fact link: ${path} -> ${target}`);
+    }
+  }
+  if (library.site && !library.noindex && path !== '/offline/') assert.ok(text.includes(`href="${library.site}${path}"`), `Missing canonical: ${path}`);
+  for (const match of text.matchAll(/(?:src|href)="(\/(?:media|assets|icons)\/[^"?#]+)"/g)) assert.ok(statSync(resolve(root, '.' + match[1])).isFile(), match[1]);
+}
+const checked = new Map<string, { bytes: number; sha256: string }>();
+const packs: Pack[] = JSON.parse(readFileSync(`${paths.generated}/packs.json`, 'utf8'));
+assert.deepEqual(packs.map(pack => pack.id).sort(), library.games.flatMap(game => game.profiles.flatMap(profile => profile.locales.map(locale => [game.id, profile.id, locale.id].join('/')))).sort());
+for (const pack of packs) {
+  assert.equal(pack.version, library.version); let bytes = 0;
+  for (const asset of pack.assets) {
+    assert.match(asset.url, /^\/(?:content|media)\//); assert.ok(!asset.url.endsWith('.html'));
+    if (!checked.has(asset.url)) { const data = readFileSync(resolve(root, '.' + asset.url)); checked.set(asset.url, { bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') }); }
+    assert.deepEqual(checked.get(asset.url), { bytes: asset.bytes, sha256: asset.sha256 }); bytes += asset.bytes;
+  }
+  assert.equal(bytes, pack.bytes);
+  const [game, profile, locale] = pack.id.split('/');
+  const catalog: Catalog = JSON.parse(readFileSync(resolve(root, `content/${library.version}/${pack.id}/catalog.json`), 'utf8'));
+  const inventory = library.games.find(row => row.id === game)!.profiles.find(row => row.id === profile)!;
+  assert.equal(catalog.sections.reduce((n, section) => n + section.items.length, 0), inventory.articles);
+  for (const section of catalog.sections) {
+    assert.ok(section.icon, `Missing native chapter icon: ${pack.id}/${section.id}`);
+    if (section.icon) assert.ok(pack.assets.some(asset => asset.url === section.icon!.src), `Chapter artwork missing from offline pack: ${pack.id}/${section.id}`);
+  }
+  for (const section of catalog.sections) for (const item of section.items) {
+    const [chapter, id] = item.path.split('/'); assert.ok(expected.has(href({ game: catalog.game, profile, locale, section: chapter, id })));
+    for (const [variant, path] of Object.entries(item.variants)) { const [section, id] = path.split('/'); assert.ok(expected.has(href({ game: catalog.game, profile: variant, locale, section, id }))); }
+  }
+}
+assert.ok(files.every(file => !/\.(?:astro|tsx?|map|sqlite|db)$/.test(file)), 'Build-only content is deployed');
+assert.ok(!files.some(file => file.includes('/server/')));
+const js = files.filter(file => file.endsWith('.js') && !file.endsWith('/sw.js'));
+const limit = Number(process.env.ASSET_FILE_LIMIT ?? 100000); assert.ok([20000, 100000].includes(limit));
+const report = { target: paths.target, version: library.version, inventories: JSON.parse(readFileSync(`${paths.generated}/inventory.json`, 'utf8')), htmlPages: html.length, files: files.length, contentJSON: files.filter(file => file.includes('/content/') && file.endsWith('.json')).length, mediaFiles: files.filter(file => file.includes('/media/')).length, offlinePacks: packs.length, htmlBytes, totalBytes: files.reduce((sum, file) => sum + statSync(file).size, 0), largestHTMLBytes, largestFileBytes: Math.max(...files.map(file => statSync(file).size)), javascriptBytes: js.reduce((sum, file) => sum + statSync(file).size, 0), javascriptGzipBytes: js.reduce((sum, file) => sum + gzipSync(readFileSync(file)).length, 0), limit, remainingFiles: limit - files.length };
+assert.ok(report.files <= limit, `Static asset limit exceeded: ${report.files}/${limit}`); assert.ok(report.largestFileBytes <= 25 * 1024 * 1024);
+if (report.files > limit * 0.9) console.warn('Static asset inventory exceeds the 90% file-budget warning threshold.');
+mkdirSync(paths.reports, { recursive: true }); writeFileSync(`${paths.reports}/build-report.json`, JSON.stringify(report, null, 2) + '\n'); console.log(JSON.stringify(report, null, 2));

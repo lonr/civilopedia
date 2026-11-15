@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {nativeFactText} from '../src/lib/native-fact-text.ts';
 import type {ContentData,NativeFact} from '../src/lib/content-types.ts';
-const data:ContentData=JSON.parse(readFileSync('data/content.json','utf8'));
-const runtime:Record<string,string>=JSON.parse(readFileSync('data/runtime/en_US.json','utf8'));
+const data:ContentData=JSON.parse(readFileSync('tests/fixtures/civ6/standard/content.json','utf8'));
+const runtime:Record<string,string>=JSON.parse(readFileSync('tests/fixtures/civ6/runtime/en_US.json','utf8'));
 const entry=(id:string)=>data.entries.find(e=>e.id===id)!;
 const items=(id:string)=>entry(id).nativeSidebar!.flatMap(b=>b.items??[]);
 const texts=(id:string)=>items(id).flatMap(i=>i.text?[runtime[i.text]??i.text]:[]);
@@ -48,7 +48,7 @@ test('all 985 detailed pages have captured facts with valid links and fully reso
   for(const b of e.nativeSidebar!){assert.ok(b.items?.some(i=>i.kind!=='separator'),e.key);for(const target of targets(b.items!))assert.ok(keys.has(target!),target!);}
  }
  for(const locale of data.locales){
-  const t:Record<string,string>=JSON.parse(readFileSync(`data/runtime/${locale.id}.json`,'utf8'));
+  const t:Record<string,string>=JSON.parse(readFileSync(`tests/fixtures/civ6/runtime/${locale.id}.json`,'utf8'));
   for(const e of detailed)for(const i of items(e.id))if(i.text?.startsWith('LOC_')){
    assert.ok(t[i.text],`${locale.id}: ${i.text}`);
    assert.doesNotMatch(t[i.text],/@@NATIVE_|\{|LOC_/u,`${locale.id}: ${i.text}`);

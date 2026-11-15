@@ -4,15 +4,25 @@ The combined artifact is `dist/client/`; per-game production artifacts are `dist
 
 ## Build
 
-Pin Node/pnpm from the root manifests. Supply the approved normalized data bundles if all three games are enabled; the VI fallback builds without private bundles. Cloud CI must receive those normalized inputs through the release process and must not require the game installation.
+Pin Node/pnpm from the root manifests. Supply a complete normalized dataset for every selected game; the default combined build requires all three datasets. Cloud CI must receive those normalized inputs through the release process and must not require the game installation.
 
 Use `pnpm run ci:build` for install, data/unit tests, Python extraction checks, the complete static build verifier and type checking. Set `SITE_URL` to the canonical HTTPS origin and `SITE_NOINDEX=0` for the indexable release. Preview builds use `SITE_NOINDEX=1`. V's data-preview routes remain noindex.
 
 The verifier checks every HTML route against the source inventory, locale and embedded article identity, every catalog/variant destination, static assets, pack manifests/checksums and file budgets. Reports are under `artifacts/solid/`. The default Paid limit is 100,000 files; a warning starts at 90,000. Each file must be at most 25 MiB. Offline JSON packs do not reduce the number of prerendered online HTML files.
 
+## Getting datasets into Workers Builds
+
+Workers Builds starts with the connected Git checkout. It cannot read the developer's local ignored `data/` or `artifacts/` directories. Provide prepared normalized data, optimized WebP images and their manifests together before invoking tests/build.
+
+Dataset delivery uses Git: complete `data/civ5/`, `data/civ6/` and `data/civ7/` directories, including their optimized images and matching manifests, are tracked in the repository. The checkout therefore supplies build inputs directly; no private archive restore step or download credentials are required. The full test suite currently requires all three datasets even for a scoped release. Do not commit extraction captures or the whole `artifacts/` tree.
+
+Run extraction/import/optimization locally before publishing the build-input release. All three importers share lossy WebP quality 85 and regenerate content hashes after encoding. Workers Builds does not need the original PNGs or `cwebp`, because site builds consume already-prepared datasets. `artifacts/` also contains reports, browser profiles and build evidence; it is not a directory to upload wholesale.
+
+Cloudflare documents custom build commands and build variables/secrets in its [Workers Builds configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/).
+
 ## Local release checks
 
-Run `pnpm preview` on port 4420, followed by `pnpm test:browser`. The browser test uses a dedicated persistent Chrome profile under ignored artifacts and restarts with networking disabled. It covers cross-game search/navigation, ruleset/Age and locale variants, native facts and portraits, offline deep links and independent removal. Run the same checks for the exact candidate that will be uploaded.
+Run `pnpm preview` on port 4421, followed by `pnpm test:browser`. The browser test uses a dedicated persistent Chrome profile under ignored artifacts and restarts with networking disabled. It covers cross-game search/navigation, ruleset/Age and locale variants, native facts and portraits, offline deep links and independent removal. Run the same checks for the exact candidate that will be uploaded.
 
 Use `pnpm exec wrangler deploy --config wrangler.jsonc --dry-run` to verify upload configuration. For Workers-specific local response headers, use `pnpm exec wrangler dev --config wrangler.jsonc --port 8789` and inspect representative HTML, content JSON, media, script and unknown-page responses. The simple static preview server intentionally revalidates all assets while testing.
 

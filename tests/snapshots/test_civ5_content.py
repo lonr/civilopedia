@@ -1,10 +1,8 @@
 import sqlite3
-import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
-from civ5_content import compose, coverage, LOCALES
+from tools.data.civ5.content import compose, coverage, LOCALES
 
 
 class Civ5ContentTests(unittest.TestCase):

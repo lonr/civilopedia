@@ -3,7 +3,7 @@ import {makeLocalizer} from '../src/lib/civ-format.ts';
 import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {spawnSync} from 'node:child_process';
-import {auditResearchFacts} from '../tools/audit-research-facts.ts';
+import {auditResearchFacts} from '../tools/data/civ6/research-facts.ts';
 import type {GameEntry} from '../src/lib/content-types.ts';
 
 test('random prerequisites are hidden without suppressing real relationship errors',()=>{
@@ -24,7 +24,7 @@ test('random prerequisites are hidden without suppressing real relationship erro
 });
 
 test('expansion imports cannot implicitly replace production data',()=>{
- const result=spawnSync(process.execPath,['tools/import-cache.ts','--cache','unused','--assets','unused','--ruleset','gathering-storm'],{encoding:'utf8'});
+ const result=spawnSync(process.execPath,['tools/data/civ6/capture.ts','--cache','unused','--assets','unused','--ruleset','gathering-storm'],{encoding:'utf8'});
  assert.notEqual(result.status,0);
  assert.match(result.stderr,/requires --experimental, --snapshot and a new --output directory/);
 });

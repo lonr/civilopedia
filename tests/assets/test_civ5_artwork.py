@@ -1,10 +1,7 @@
-import importlib.util
 from pathlib import Path
 import struct
-import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 try:
     from PIL import Image
 except ImportError:
@@ -15,9 +12,8 @@ except ImportError:
 class Civ5ArtworkTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location('civ5_art', Path(__file__).resolve().parents[2] / 'tools/civ5-artwork.py')
-        cls.art = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.art)
+        from tools.data.civ5 import artwork
+        cls.art = artwork
 
     def index(self, width, height, values):
         header = bytearray(128)

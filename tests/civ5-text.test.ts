@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { civ5Localizer } from '../tools/civ5-text.ts';
+import { civ5Localizer } from '../tools/data/civ5/text.ts';
 
 test('V nested references, native positional templates and fallback remain observable', () => {
   const english = { TXT_KEY_ROUTE: { text: 'Road' }, TXT_KEY_TEMPLATE: { text: '{TXT_KEY_FAST} {@1_RouteName} {2_Number}' }, TXT_KEY_FAST: { text: 'Faster' } };

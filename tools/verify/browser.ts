@@ -1,0 +1,517 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { paths } from '../build/target.ts';
+import { href, type Catalog, type Library } from '../../src/app/model.ts';
+const origin = process.env.PROTOTYPE_ORIGIN ?? 'http://127.0.0.1:4421';
+const directory = resolve(paths.reports, 'browser-profile'); rmSync(directory, { recursive: true, force: true }); mkdirSync(directory, { recursive: true });
+const launch = () => chromium.launchPersistentContext(directory, { executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, viewport: { width: 1440, height: 1000 } });
+let context = await launch();
+const errors: string[] = [], checks: string[] = [];
+function observe(tab: import('playwright-core').Page) { tab.on('pageerror', error => { errors.push(error.message); console.error(error.message); }); tab.on('console', message => { if (/hydration|mismatch/i.test(message.text()) || message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text()); }); tab.setDefaultTimeout(15000); }
+async function checkChapterOrder(tab: import('playwright-core').Page, game: string) {
+  const expected = await tab.evaluate(() => JSON.parse(document.getElementById('page-data')!.textContent!).catalog.sections.map((section: { id: string }) => section.id));
+  const links = await tab.locator('.chapter-nav a').evaluateAll(elements => elements.map(element => new URL((element as HTMLAnchorElement).href).pathname.split('/').filter(Boolean).slice(4).join('/')));
+  assert.deepEqual(links, expected, `Top navigation must include every Civilization ${game} chapter in catalog order`);
+  {
+    const icons = await tab.locator('.chapter-nav a').evaluateAll(elements => elements.map(element => ({
+      src: element.querySelector('svg image')?.getAttribute('href'),
+      box: element.querySelector('svg')?.getAttribute('viewBox'),
+      native: element.querySelector('svg')?.classList.contains('chapter-native-icon'),
+    })));
+    const sections = await tab.evaluate(() => JSON.parse(document.getElementById('page-data')!.textContent!).catalog.sections);
+    assert.deepEqual(icons, sections.map((section: Catalog['sections'][number]) => ({ src: section.icon!.src, box: `${section.icon!.x} ${section.icon!.y} ${section.icon!.cell} ${section.icon!.cell}`, native: true })));
+    assert.ok(icons.every(icon => icon.src?.startsWith(`/media/${game}/`)));
+    assert.equal(new Set(icons.map(icon => `${icon.src}:${icon.box}`)).size, expected.length, 'Each native chapter has its own icon');
+  }
+  const viewport = tab.viewportSize()!;
+  for (const width of [390, 1110, 1440, 7680]) {
+    await tab.setViewportSize({ width, height: viewport.height });
+    assert.equal(await tab.locator('.chapter-nav a').evaluateAll(elements => elements.every(link => !link.textContent?.trim() && !!link.querySelector('svg'))), true, 'Chapters must show only icons at every width');
+    assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(await tab.locator('.chapter-nav a:visible').count(), expected.length);
+    assert.equal(await tab.locator('.chapter-nav a').evaluateAll(elements => elements.every(link => {
+      const bounds = link.getBoundingClientRect();
+      const tooltip = document.getElementById(link.getAttribute('interestfor') ?? '');
+      return !!link.getAttribute('aria-label') && !link.hasAttribute('title') && tooltip?.textContent === link.getAttribute('aria-label') && bounds.width >= 44 && bounds.height >= 44;
+    })), true);
+    for (const index of [0, expected.length - 1]) {
+      await tab.locator('.chapter-nav a').nth(index).hover();
+      const edgeTooltip = tab.locator('.chapter-tooltip:popover-open');
+      await edgeTooltip.waitFor({ state: 'visible', timeout: 500 });
+      await tab.evaluate(() => new Promise(requestAnimationFrame));
+      const bounds = await edgeTooltip.boundingBox();
+      assert.ok(bounds && bounds.x >= 11 && bounds.x + bounds.width <= width - 11, 'Tooltips remain inside the viewport at both ends of wrapped navigation');
+      await tab.keyboard.press('Escape');
+      await tab.mouse.move(0, 0);
+    }
+  }
+  await tab.setViewportSize(viewport);
+  const linksForTooltip = tab.locator('.chapter-nav a');
+  const tooltip = tab.locator('.chapter-tooltip:popover-open');
+  await linksForTooltip.nth(0).hover();
+  await tooltip.waitFor({ state: 'visible', timeout: 500 });
+  assert.equal(await tooltip.innerText(), await linksForTooltip.nth(0).getAttribute('aria-label'));
+  const firstTooltip = await tooltip.boundingBox();
+  const firstLink = await linksForTooltip.nth(0).boundingBox();
+  assert.ok(firstTooltip && firstLink && Math.abs(firstTooltip.x + firstTooltip.width / 2 - firstLink.x - firstLink.width / 2) < 1 && Math.abs(firstTooltip.y - firstLink.y - firstLink.height - 8) < 1, 'Tooltip is centered below its own chapter');
+  await linksForTooltip.nth(0).hover({ position: { x: 10, y: 10 } });
+  assert.deepEqual(await tooltip.boundingBox(), firstTooltip, 'Moving within an icon does not move its tooltip');
+  await linksForTooltip.nth(1).hover();
+  await tab.waitForFunction(() => document.querySelector('.chapter-tooltip:popover-open')?.textContent === document.querySelectorAll('.chapter-nav a')[1].getAttribute('aria-label'), undefined, { timeout: 500 });
+  const secondTooltip = await tooltip.boundingBox();
+  const secondLink = await linksForTooltip.nth(1).boundingBox();
+  assert.ok(secondTooltip && secondLink && Math.abs(secondTooltip.x + secondTooltip.width / 2 - secondLink.x - secondLink.width / 2) < 1 && Math.abs(secondTooltip.y - secondLink.y - secondLink.height - 8) < 1, 'Each chapter has its own tooltip position');
+  await tooltip.hover();
+  await tab.waitForTimeout(250);
+  assert.equal(await tooltip.isVisible(), true, 'Tooltip stays open when its content is hovered');
+  await tab.keyboard.press('Escape');
+  assert.equal(await tooltip.count(), 0, 'Escape dismisses the tooltip');
+  await tab.mouse.move(0, 0);
+  await linksForTooltip.nth(0).focus();
+  await tab.keyboard.press('Tab');
+  await tab.waitForFunction(() => document.querySelector('.chapter-tooltip:popover-open')?.textContent === document.querySelectorAll('.chapter-nav a')[1].getAttribute('aria-label'), undefined, { timeout: 500 });
+  assert.equal(await tooltip.innerText(), await linksForTooltip.nth(1).getAttribute('aria-label'));
+  await tab.keyboard.press('Escape');
+  assert.equal(await tooltip.count(), 0, 'Escape dismisses without moving keyboard focus');
+  assert.equal(await linksForTooltip.nth(1).evaluate(element => element === document.activeElement), true);
+  await linksForTooltip.nth(1).blur();
+  checks.push(`Civilization ${game}: immediate tooltips stay below their own chapters, remain stationary as the pointer moves, support hover and keyboard focus, and dismiss with Escape`);
+  await tab.screenshot({ path: `${paths.reports}/chapters-civ${game}.png` });
+  checks.push(`Civilization ${game}: every chapter stays icon-only from 390px to 7680px with named 44px targets`);
+}
+const game = paths.target === 'all' ? '7' : paths.target;
+const profiles = { '5': ['brave-new-world', 'base'], '6': ['gathering-storm', 'standard'], '7': ['antiquity', 'exploration'] }[game];
+const warrior = `/civilization/${game}/${profiles[0]}/en-US/units/unit-warrior/`;
+const library: Library = JSON.parse(readFileSync(`${paths.client}/library.json`, 'utf8'));
+const catalog: Catalog = JSON.parse(readFileSync(`${paths.client}/content/${library.version}/${game}/${profiles[1]}/en-US/catalog.json`, 'utf8'));
+const units = catalog.sections.find(section => section.id === 'units')!.items;
+const secondItem = units.find(item => item.path === 'units/unit-warrior') ?? units[0];
+const [section, id] = secondItem.path.split('/');
+const second = paths.target === 'all' ? '/civilization/5/brave-new-world/en-US/units/unit-caravan/' : href({ game, profile: profiles[1], locale: 'en-US', section, id });
+const secondTitle = paths.target === 'all' ? 'Caravan' : secondItem.name;
+const secondPack = { '5': 'Base', '6': 'Standard', '7': 'Exploration' }[game];
+const removedPack = paths.target === 'all' ? 'Brave New World' : secondPack;
+try {
+  let tab = await context.newPage(); observe(tab);
+  await tab.goto(origin); await tab.locator('[data-hydrated="true"]').waitFor();
+  assert.equal(await tab.evaluate(() => JSON.parse(document.getElementById('page-data')!.textContent!).library.version), library.version, 'Preview must serve the selected candidate');
+  assert.equal(await tab.locator('.game-card').count(), paths.target === 'all' ? 3 : 1);
+  assert.equal(await tab.locator('.downloads').isVisible(), false);
+  await tab.getByRole('button', { name: 'Settings', exact: true }).click();
+  assert.equal(await tab.getByRole('dialog', { name: 'Settings', exact: true }).isVisible(), true);
+  assert.equal(await tab.getByText('Open an encyclopedia edition to download it for offline reading.').isVisible(), true);
+  await tab.getByRole('button', { name: 'Close', exact: true }).click();
+  assert.equal(await tab.locator('.downloads').isVisible(), false);
+  assert.equal(await tab.getByRole('button', { name: 'Settings', exact: true }).evaluate(element => element === document.activeElement), true);
+  checks.push('Settings contains offline downloads, opens from home, and restores focus when closed');
+  await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
+  assert.equal(await tab.locator('h1').innerText(), 'Warrior');
+  assert.equal(await tab.locator('.header-selectors select').count(), 2);
+  assert.equal(await tab.locator('#game').inputValue(), game);
+  assert.equal(await tab.locator('#edition').inputValue(), profiles[0]);
+  await tab.locator('#edition').selectOption(profiles[1]);
+  await tab.waitForURL(new RegExp(`/civilization/${game}/${profiles[1]}/en-US/`));
+  assert.equal(await tab.locator('#edition').inputValue(), profiles[1]);
+  await tab.goBack(); await tab.waitForURL(new RegExp(`/civilization/${game}/${profiles[0]}/en-US/units/unit-warrior/$`));
+  await tab.waitForFunction(profile => document.querySelector<HTMLSelectElement>('#edition')?.value === profile, profiles[0]);
+  assert.equal(await tab.locator('#edition').inputValue(), profiles[0]);
+  if (paths.target === 'all') {
+    await tab.locator('#game').selectOption('6');
+    await tab.waitForURL(/civilization\/6\/gathering-storm\/en-US\/$/);
+    assert.equal(await tab.locator('#edition').inputValue(), 'gathering-storm');
+    await tab.goBack(); await tab.waitForURL(new RegExp(`/civilization/${game}/${profiles[0]}/en-US/units/unit-warrior/$`));
+    await tab.waitForFunction(([game, profile]) => document.querySelector<HTMLSelectElement>('#game')?.value === game && document.querySelector<HTMLSelectElement>('#edition')?.value === profile, [game, profiles[0]]);
+    assert.equal(await tab.locator('#game').inputValue(), game);
+    assert.equal(await tab.locator('#edition').inputValue(), profiles[0]);
+  }
+  checks.push('Header game and edition dropdowns navigate and stay synchronized with browser history');
+  await checkChapterOrder(tab, game);
+  if (game === '7') {
+    const art = JSON.parse(readFileSync('data/civ7/profiles/antiquity/artwork.json', 'utf8'));
+    const inlineSrc = '/media/7/' + art.icons.YIELD_GOLD.small.src.slice('images/'.length);
+    assert.ok(await tab.locator(`.facts svg.inline-icon image[href="${inlineSrc}"]`).count() >= 2, 'VII cost and maintenance use native yield icons');
+    await tab.goto(origin + '/civilization/7/antiquity/en-US/buildings/building-ancient-bridge/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    const gold = tab.locator('article svg.inline-icon').first();
+    assert.equal(await gold.locator('image').getAttribute('href'), inlineSrc);
+    assert.equal(await tab.locator('article .missing-icon').count(), 0, 'Gold must render from game artwork');
+    assert.equal(await tab.locator('.facts svg.inline-icon').first().evaluate(element => getComputedStyle(element).filter), 'none', 'Preserve native VII icon colors');
+    const sprite = (await gold.locator('image').getAttribute('href'))!;
+    assert.ok((await tab.request.get(origin + sprite)).ok());
+    await tab.screenshot({ path: `${paths.reports}/civ7-native-inline-icons.png` });
+    checks.push('VII inline gold and sidebar yields use native game sprites with original colors');
+    await tab.goto(origin + '/civilization/7/antiquity/en-US/leaders/leader-gilgamesh/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    const trait = tab.locator('article section').first();
+    assert.equal(await trait.locator(':scope > ul > li').count(), 3, 'Gilgamesh has three semantic trait items');
+    assert.equal(await trait.locator('br').count(), 0, 'Source indentation must not create blank lines');
+    assert.equal(await trait.locator('p ul').count(), 0, 'Lists must be siblings of paragraphs');
+    assert.doesNotMatch(await trait.innerText(), /\[(?:\/?BLIST|\/?LIST|LI)\]/i);
+    assert.match(await trait.locator('li').first().innerText(), /War Support/);
+    assert.ok(await trait.locator('li .strong').count() >= 2, 'List content preserves emphasis');
+    for (const width of [390, 1440]) {
+      await tab.setViewportSize({ width, height: 1000 });
+      assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      assert.equal(await trait.locator('li > p').first().evaluate(element => getComputedStyle(element).marginBlockStart), '0px');
+      await tab.screenshot({ path: `${paths.reports}/gilgamesh-lists-${width}.png` });
+    }
+    checks.push('VII Gilgamesh renders three semantic list items without duplicate breaks on desktop and mobile');
+    await tab.goto(origin + '/civilization/7/antiquity/ko-KR/civilizations/civilization-great-britain/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.ok(await tab.locator('article li > ul > li').count() > 0, 'Localized VII nested lists retain their hierarchy');
+    await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
+  }
+  assert.equal(await tab.locator('#chapter').count(), 0);
+  assert.ok((await tab.locator('.chapter-nav a[aria-current]').getAttribute('href'))!.endsWith('/units/'));
+  const searchBounds = await tab.locator('.rail-search').boundingBox();
+  const listBounds = await tab.locator('.article-list').boundingBox();
+  const railBounds = await tab.locator('.rail').boundingBox();
+  assert.ok(searchBounds && listBounds && railBounds && searchBounds.y > railBounds.y && searchBounds.x > railBounds.x && searchBounds.x + searchBounds.width < railBounds.x + railBounds.width && searchBounds.y + searchBounds.height <= listBounds.y, 'Search is inside the rail frame above its scrolling results');
+  const activeCatalog: Catalog = await tab.evaluate(async () => {
+    const data = JSON.parse(document.getElementById('page-data')!.textContent!);
+    const route = data.route;
+    return (await fetch(`/content/${data.library.version}/${route.game}/${route.profile}/${route.locale}/catalog.json`)).json();
+  });
+  const otherChapter = activeCatalog.sections.find(section => section.id !== 'units' && section.items.length)!;
+  const crossChapter = otherChapter.items[0];
+  // Hold result computations to verify input stays independent, then resolve
+  // them out of order to catch stale answers overwriting the latest query.
+  await tab.evaluate(() => {
+    const pending: (() => void)[] = [];
+    const original = Object.getOwnPropertyDescriptor(window, 'scheduler');
+    Object.defineProperty(window, 'scheduler', { configurable: true, value: { yield: () => new Promise<void>(resolve => pending.push(resolve)) } });
+    (window as any).searchTest = { pending, restore: () => {
+      if (original) Object.defineProperty(window, 'scheduler', original);
+      else delete (window as any).scheduler;
+    } };
+  });
+  const initialLinks = await tab.locator('.article-list a').count();
+  await tab.locator('#search').fill('Settler');
+  await tab.waitForFunction(() => (window as any).searchTest.pending.length === 1);
+  assert.equal(await tab.locator('#search').inputValue(), 'Settler');
+  assert.equal(await tab.locator('#article-results').getAttribute('aria-busy'), 'true');
+  assert.equal(await tab.locator('.article-list a').count(), initialLinks, 'Previous results stay visible while work is pending');
+  await tab.locator('#search').press('Enter');
+  assert.ok(tab.url().endsWith(warrior), 'Enter must wait for pending search rather than opening a stale chapter result');
+  await tab.locator('#search').fill('Warrior');
+  await tab.waitForFunction(() => (window as any).searchTest.pending.length === 2);
+  assert.equal(await tab.locator('#search').inputValue(), 'Warrior', 'Further typing commits before search completes');
+  await tab.evaluate(() => (window as any).searchTest.pending[1]());
+  await tab.waitForFunction(() => document.querySelector('#article-results')?.getAttribute('aria-busy') === 'false');
+  assert.ok((await tab.locator('.article-list a span').allTextContents()).every(name => name.toLowerCase().includes('warrior')));
+  await tab.evaluate(() => (window as any).searchTest.pending[0]());
+  await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.ok((await tab.locator('.article-list a span').allTextContents()).every(name => name.toLowerCase().includes('warrior')), 'Obsolete results must not replace the latest query');
+  await tab.locator('#search').evaluate((element: HTMLInputElement) => {
+    element.value = '勇'; element.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+  });
+  assert.equal(await tab.locator('#search').inputValue(), '勇');
+  assert.equal(await tab.evaluate(() => (window as any).searchTest.pending.length), 2, 'IME composition does not search unfinished text');
+  await tab.locator('#search').evaluate(element => element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })));
+  await tab.waitForFunction(() => (window as any).searchTest.pending.length === 3);
+  await tab.locator('#search').fill('');
+  await tab.evaluate(() => (window as any).searchTest.pending[2]());
+  await tab.waitForFunction(() => !document.querySelector('#article-results')?.classList.contains('searching'));
+  assert.equal(await tab.locator('.article-list a').count(), initialLinks, 'Clearing supersedes pending work and restores the chapter');
+  await tab.evaluate(() => Object.defineProperty(window, 'scheduler', { configurable: true, value: undefined }));
+  await tab.locator('#search').fill('Settler');
+  await tab.waitForFunction(() => document.querySelector('#article-results')?.getAttribute('aria-busy') === 'false');
+  await tab.locator('.article-list a[href$="/units/unit-settler/"]').waitFor();
+  await tab.evaluate(() => { (window as any).searchTest.restore(); delete (window as any).searchTest; });
+  await tab.locator('#search').fill('');
+  checks.push('Search keeps input responsive with pending results, rejects stale answers, respects IME composition and supports browsers without scheduler.yield');
+  await tab.locator('#search').fill('a');
+  await tab.waitForFunction(() => document.querySelector('#article-results')?.classList.contains('searching') && document.querySelector('#article-results')?.getAttribute('aria-busy') === 'false');
+  const keyboardLinks = tab.locator('#article-results a:visible');
+  assert.ok(await keyboardLinks.count() > 2);
+  await tab.locator('#search').press('ArrowDown');
+  assert.equal(await keyboardLinks.nth(0).evaluate(element => element === document.activeElement), true);
+  await tab.keyboard.press('ArrowDown');
+  assert.equal(await keyboardLinks.nth(1).evaluate(element => element === document.activeElement), true);
+  await tab.screenshot({ path: `${paths.reports}/search-keyboard.png` });
+  await tab.keyboard.press('ArrowUp');
+  assert.equal(await keyboardLinks.nth(0).evaluate(element => element === document.activeElement), true);
+  await tab.keyboard.press('ArrowUp');
+  assert.equal(await tab.locator('#search').evaluate(element => element === document.activeElement), true, 'Up from the first result returns to input');
+  await tab.keyboard.press('ArrowUp');
+  assert.equal(await keyboardLinks.last().evaluate(element => element === document.activeElement), true, 'Up from input reaches the last visible result');
+  assert.ok(await tab.locator('#article-results').evaluate(element => element.scrollTop > 0), 'Arrow navigation scrolls the results');
+  const searchAfterScroll = await tab.locator('.rail-search').boundingBox();
+  assert.equal(searchAfterScroll!.y, searchBounds!.y, 'Search stays in place while results scroll');
+  await tab.keyboard.press('Escape');
+  assert.equal(await tab.locator('#search').evaluate(element => element === document.activeElement), true);
+  await tab.keyboard.press('ArrowDown');
+  const keyboardTarget = await keyboardLinks.first().getAttribute('href');
+  await tab.keyboard.press('Enter');
+  await tab.waitForURL(origin + keyboardTarget);
+  await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
+  await tab.locator('#search').fill(crossChapter.name);
+  await tab.locator('#search').press('Enter');
+  await tab.waitForURL(url => url.pathname !== warrior);
+  await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
+  await tab.locator('#search').fill('no-keyboard-matches-918273');
+  await tab.locator('.empty').waitFor();
+  for (const key of ['ArrowDown', 'ArrowUp', 'Enter']) await tab.locator('#search').press(key);
+  assert.ok(tab.url().endsWith(warrior));
+  assert.equal(await tab.locator('#search').evaluate(element => element === document.activeElement), true);
+  await tab.locator('#search').evaluate(element => element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true })));
+  assert.ok(tab.url().endsWith(warrior), 'IME confirmation never opens a result');
+  checks.push('Search inside the rail supports Up/Down focus, Enter from input or links, Escape, empty results and independent result scrolling');
+  await tab.locator('#search').fill(crossChapter.name);
+  await tab.locator(`.article-list a[href$="/${crossChapter.path}/"]`).waitFor();
+  await tab.locator(`.article-list a[href$="/${crossChapter.path}/"]`).click();
+  await tab.waitForURL(new RegExp(`/${crossChapter.path}/$`));
+  await tab.locator('#search').fill('');
+  await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
+  checks.push('Search inside rail finds and opens articles outside the current chapter');
+  await tab.locator('.brand').evaluate(element => element.setAttribute('data-persistent', 'yes'));
+  await tab.locator('#search').fill('no-matching-name-98374'); await tab.locator('.empty').waitFor();
+  await tab.locator('#search').fill('Settler'); await tab.locator('.article-list a[href$="/units/unit-settler/"]').click();
+  await tab.waitForURL(/unit-settler\/$/); assert.equal(await tab.locator('.brand').getAttribute('data-persistent'), 'yes');
+  await tab.goBack(); await tab.waitForURL(/unit-warrior\/$/); await tab.goForward(); await tab.waitForURL(/unit-settler\/$/);
+  const translatedLocale = game === '5' ? 'fr-FR' : 'zh-Hans-CN';
+  await tab.locator('#language').selectOption(translatedLocale);
+  await tab.waitForURL(new RegExp(translatedLocale)); assert.equal(await tab.locator('html').getAttribute('lang'), translatedLocale); if (game !== '5') assert.ok(!(await tab.title()).startsWith('Settler'));
+  checks.push('Target game libraries; hydrated persistent shell, search, history and language switching');
+  if (paths.target === 'all' || game === '6') {
+    for (const [profile, path, token] of [
+      ['rise-and-fall', 'buildings/building-gov-science', 'ICON_GOVERNOR'],
+      ['gathering-storm', 'buildings/building-gov-citystates', 'ICON_FAVOR'],
+      ['gathering-storm', 'governments/government-autocracy', 'ICON_TURN'],
+    ]) {
+      await tab.goto(`${origin}/civilization/6/${profile}/en-US/${path}/`);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      const icon = await tab.evaluate(name => JSON.parse(document.getElementById('page-data')!.textContent!).article.icons[name], token);
+      const art = JSON.parse(readFileSync(`data/civ6/profiles/${profile}/artwork.json`, 'utf8'));
+      const source = art.icons['ICON_FONT_' + token.slice(5)]?.small ?? art.icons[token]?.small;
+      assert.ok(icon?.src.includes(source.src.split('/')[1].split('.')[0]), `${profile}/${token} must use native artwork`);
+      const rendered = tab.locator(`.article-layout svg.inline-icon[viewBox="${icon.x} ${icon.y} ${icon.cell} ${icon.cell}"] image`).filter({ visible: true });
+      assert.ok((await rendered.evaluateAll(elements => elements.map(element => element.getAttribute('href')))).includes(icon.src));
+      assert.equal(await tab.locator('.missing-icon').count(), 0);
+      assert.equal(await tab.evaluate(async src => {
+        const image = new Image(); image.src = src; await image.decode(); return image.naturalWidth > 0;
+      }, icon.src), true);
+      await tab.screenshot({ path: `${paths.reports}/civ6-${token.toLowerCase()}.png` });
+    }
+    checks.push('VI Governor, Favor and Turn use decoded native atlas cells in their affected profiles');
+    await tab.goto(origin + '/civilization/6/gathering-storm/en-US/buildings/building-coal-power-plant/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.equal(await tab.locator('article ul.text-list > li').count(), 2, 'VI line-start bullets become semantic items');
+    assert.equal(await tab.locator('article p ul').count(), 0);
+    checks.push('VI coal power plant renders line-start icon bullets as a list');
+    await tab.goto(origin + '/civilization/6/gathering-storm/en-US/units/unit-settler/'); await tab.locator('[data-hydrated="true"]').waitFor();
+    await checkChapterOrder(tab, '6');
+    await tab.locator('.facts').getByText('Production Cost', { exact: true }).waitFor();
+    assert.ok((await tab.locator('.facts').innerText()).includes('Movement'));
+    await tab.getByLabel('Ruleset / Age', { exact: true }).selectOption('standard'); await tab.waitForURL(/6\/standard\/en-US\/units\/unit-settler\/$/);
+    await tab.goto(origin + '/civilization/6/standard/en-US/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    await tab.waitForURL(/6\/standard\/en-US\/$/);
+    assert.ok(await tab.locator('.chapter-grid > section').count() > 9);
+    await tab.locator('.chapter-nav').getByRole('link', { name: 'Units', exact: true }).click();
+    await tab.waitForURL(/6\/standard\/en-US\/units\/$/);
+    assert.ok((await tab.locator('.article-list small').allTextContents()).every(value => value === 'Units'));
+    checks.push('VI native ordered facts and ruleset variants; chapter filtering');
+    await tab.goto(origin + '/civilization/6/standard/en-US/technologies/tech-pottery/'); await tab.locator('[data-hydrated="true"]').waitFor();
+    await tab.locator('.facts a[href$="/buildings/building-granary/"]').waitFor();
+    assert.ok((await tab.locator('.facts').innerText()).includes('Granary'));
+    checks.push('VI icon-only unlock rows retain visible names and destination links');
+  }
+  if (paths.target === 'all' || game === '5') {
+    await tab.goto(origin + '/civilization/5/brave-new-world/en-US/units/unit-caravan/'); await tab.locator('[data-hydrated="true"]').waitFor();
+    await checkChapterOrder(tab, '5');
+    assert.ok((await tab.locator('.facts').innerText()).includes('75'));
+    await tab.locator('.notice').first().waitFor();
+    assert.ok((await tab.request.get(new URL((await tab.locator('.facts svg.portrait image').getAttribute('href'))!, origin).href)).ok());
+    assert.ok((await tab.locator('.facts svg.portrait').getAttribute('viewBox'))!.endsWith('256 256'));
+    assert.equal(await tab.locator('meta[name="robots"]').getAttribute('content'), 'noindex');
+    for (const profile of ['base', 'gods-and-kings', 'brave-new-world']) {
+      await tab.goto(origin + `/civilization/5/${profile}/en-US/civilizations/leader-washington/`);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      const text = await tab.locator('article').innerText();
+      assert.ok(text.includes('Washington'));
+      assert.ok(text.length > 4000, 'Numbered leader history must be present');
+      assert.doesNotMatch(text, /TXT_KEY_|\{@?\d/);
+      assert.equal(await tab.locator('meta[name="robots"]').getAttribute('content'), 'noindex');
+      await tab.goto(origin + `/civilization/5/${profile}/en-US/technologies/tech-engineering/`);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      assert.doesNotMatch(await tab.locator('article').innerText(), /TXT_KEY_|\{@?\d/);
+      assert.doesNotMatch(await tab.locator('.facts blockquote').innerText(), /•|\[TAB\]/, 'Paragraph breaks must not turn into bullets');
+      assert.ok((await tab.request.get(new URL((await tab.locator('.facts svg.portrait image').getAttribute('href'))!, origin).href)).ok());
+    }
+    await tab.goto(origin + '/civilization/5/brave-new-world/fr-FR/units/unit-caravan/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.equal(await tab.locator('h1').innerText(), 'Caravane');
+    for (const language of [
+      { id: 'fr_FR', slug: 'fr-FR', name: 'French', warrior: 'Guerrier', history: 'Histoire' },
+      { id: 'de_DE', slug: 'de-DE', name: 'German', warrior: 'Krieger', history: 'Geschichte' },
+      { id: 'it_IT', slug: 'it-IT', name: 'Italian', warrior: 'Guerriero', history: 'Storia' },
+      { id: 'es_ES', slug: 'es-ES', name: 'Spanish', warrior: 'Guerrero', history: 'Historia' },
+    ]) {
+      const complete = ['base', 'gods-and-kings', 'brave-new-world'].every(profile => JSON.parse(readFileSync(`data/civ5/profiles/${profile}/audit.json`, 'utf8')).locales[language.id].missingKeys.length === 0);
+      if (!complete) continue;
+      for (const profile of ['base', 'gods-and-kings', 'brave-new-world']) {
+        await tab.goto(origin + `/civilization/5/${profile}/${language.slug}/units/unit-warrior/`);
+        await tab.locator('[data-hydrated="true"]').waitFor();
+        assert.equal(await tab.locator('h1').innerText(), language.warrior);
+        assert.doesNotMatch((await tab.locator('.notice').allTextContents()).join(' '), /English fallback|unavailable/);
+        await tab.goto(origin + `/civilization/5/${profile}/${language.slug}/civilizations/leader-washington/`);
+        await tab.locator('[data-hydrated="true"]').waitFor();
+        assert.ok((await tab.locator('article').innerText()).includes(language.history));
+        assert.doesNotMatch((await tab.locator('.notice').allTextContents()).join(' '), /English fallback|unavailable/);
+      }
+      await tab.screenshot({ path: resolve(paths.reports, `civ5-${language.name.toLowerCase()}-washington.png`) });
+      checks.push(`V ${language.name} Base language supplement: localized Warrior and numbered Washington prose across all three profiles without English fallback`);
+    }
+    for (const profile of ['base', 'gods-and-kings', 'brave-new-world']) {
+      await tab.goto(origin + `/civilization/5/${profile}/en-US/technologies/tech-calendar/`);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      const plantation = tab.locator('.facts a[href$="/improvements/improvement-plantation/"]');
+      assert.equal(await plantation.innerText(), 'Construct a Plantation');
+      assert.doesNotMatch(await tab.locator('article').innerText(), /\[LINK[=:]|\[\\LINK\]/i);
+      await plantation.click(); await tab.waitForURL(/improvements\/improvement-plantation\/$/);
+      assert.equal(await tab.locator('h1').innerText(), 'Plantation');
+      await tab.goto(origin + `/civilization/5/${profile}/en-US/resources/resource-gems/`);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      const facts = tab.locator('.facts');
+      await facts.getByRole('heading', { name: 'Yields:', exact: true }).waitFor();
+      assert.ok((await facts.innerText()).includes('+3'));
+      const terrainLinks = facts.locator('a[href*="/terrain/"]');
+      assert.equal(await terrainLinks.count(), 6);
+      assert.deepEqual((await terrainLinks.allTextContents()).map(text => text.trim()).sort(), ['Jungle', 'Grassland', 'Plains', 'Desert', 'Tundra', 'Hill'].sort());
+      await facts.getByRole('link', { name: 'Mine', exact: true }).waitFor();
+      assert.ok(await facts.locator('svg.inline-icon image').count() >= 8, 'Native yield glyph and seven linked portraits');
+      assert.doesNotMatch(await facts.innerText(), /Reference values|RESOURCECLASS_/);
+    }
+    await tab.screenshot({ path: resolve(paths.reports, 'civ5-gems-native-panels.png'), fullPage: true });
+    await tab.locator('.facts').getByRole('link', { name: 'Mine', exact: true }).click();
+    await tab.waitForURL(/improvements\/improvement-mine\/$/);
+    assert.equal(await tab.locator('h1').innerText(), 'Mine');
+    assert.ok((await tab.locator('.facts').innerText()).includes('Gems'));
+    checks.push('V Calendar worker action labels omit native LINK markup and navigate to Plantation in every profile');
+    checks.push('V Gems native yield, six terrain/feature portraits, Mine link and reciprocal improvement resources in every profile');
+    checks.push('V native numbered histories in all three profiles, localized BNW unit, technology artwork and persistent noindex');
+  }
+  if (paths.target !== 'all') {
+    const excluded = game === '5' ? '6' : '5';
+    assert.equal((await tab.request.get(origin + `/civilization/${excluded}/standard/en-US/`)).status(), 404);
+    checks.push('Excluded game URL returns 404');
+  }
+  const plain = await context.newPage(); await plain.route('**/*.js', request => request.abort());
+  assert.equal((await plain.goto(origin + warrior))!.status(), 200); assert.equal(await plain.locator('h1').innerText(), 'Warrior');
+  assert.equal((await plain.goto(origin + '/not-a-page/'))!.status(), 404); await plain.close();
+  checks.push('Article HTML works before JavaScript; unknown URLs return 404');
+  async function install(path: string) {
+    await tab.goto(origin + path); await tab.locator('[data-hydrated="true"]').waitFor();
+    await tab.waitForFunction(async () => !!(await navigator.serviceWorker.ready).active);
+    assert.equal(await tab.locator('.downloads').isVisible(), false);
+    await tab.getByRole('button', { name: 'Settings', exact: true }).click();
+    assert.equal(await tab.getByRole('button', { name: 'Check download size', exact: true }).count(), 0);
+    await tab.getByRole('button', { name: path.includes('/civilization/7/') ? 'Save all three Ages' : 'Save this edition', exact: true }).waitFor();
+    if (path.includes('/civilization/7/')) {
+      assert.ok((await tab.locator('.download-edition').innerText()).includes('Antiquity · Exploration · Modern'));
+      const manifests = await Promise.all(['antiquity', 'exploration', 'modern'].map(async age => (await tab.request.get(`${origin}/content/${library.version}/7/${age}/en-US/pack.json`)).json()));
+      const bytes = manifests.reduce((sum, pack) => sum + pack.bytes, 0);
+      assert.ok((await tab.locator('.downloads').innerText()).includes(`${(bytes / 1024 / 1024).toFixed(1)} MiB`));
+    }
+    await tab.getByRole('button', { name: path.includes('/civilization/7/') ? 'Save all three Ages' : 'Save this edition', exact: true }).click();
+    await tab.waitForFunction(async (id) => (await (await caches.open('civilopedia-editions-v1')).keys()).some(key => new URL(key.url).pathname.endsWith(id)), path.split('/').slice(2, 5).join('/'), { timeout: 120000 });
+    await tab.waitForFunction(() => !document.querySelector('.downloads progress'), null, { timeout: 120000 });
+    if (path.includes('/civilization/7/')) {
+      assert.equal(await tab.locator('.downloads li').count(), 3);
+      assert.ok((await tab.locator('.downloads').getByRole('status').innerText()).includes('All three Ages saved'));
+    }
+    await tab.keyboard.press('Escape');
+    assert.equal(await tab.locator('.downloads').isVisible(), false);
+  }
+  await install(warrior);
+  await install(second);
+  checks.push('Opening Settings automatically calculates the current download size without a separate size-check button');
+  assert.equal(await tab.locator('.downloads li').count(), game === '7' ? paths.target === 'all' ? 4 : 3 : 2);
+  const cachesSummary = await tab.evaluate(async () => {
+    const registry = await caches.open('civilopedia-editions-v1'), descriptors = await Promise.all((await registry.keys()).map(async key => (await registry.match(key))!.json()));
+    const editions = await Promise.all(descriptors.map(async entry => { const urls = (await (await caches.open(entry.cache)).keys()).map(key => new URL(key.url).pathname); return { id: entry.id, files: urls.length, html: urls.filter(url => url.endsWith('.html') || url.startsWith('/civilization/')).length }; }));
+    return editions;
+  });
+  assert.ok(cachesSummary.every(pack => pack.html === 0));
+  await context.close(); context = await launch(); await context.setOffline(true);
+  tab = await context.newPage(); observe(tab);
+  await tab.goto(origin + warrior); await tab.locator('h1').filter({ hasText: /^Warrior$/ }).waitFor();
+  await tab.locator('#search').fill('Settler'); await tab.locator('.article-list a[href$="/units/unit-settler/"]').click(); await tab.waitForURL(/unit-settler\/$/);
+  if (game === '7') {
+    await tab.goto(origin + '/civilization/7/antiquity/en-US/buildings/building-ancient-bridge/');
+    await tab.getByRole('heading', { level: 1, name: 'Ancient Bridge', exact: true }).waitFor();
+    await tab.locator('article svg.inline-icon image').evaluateAll(async elements => {
+      if (!elements.length) throw new Error('Missing offline VII inline artwork');
+      for (const element of elements) {
+        const image = new Image(); image.src = element.getAttribute('href')!; await image.decode();
+      }
+    });
+    assert.equal(await tab.locator('article .glyph').count(), 0);
+    checks.push('VII native inline artwork decodes after offline browser restart');
+    for (const age of ['antiquity', 'exploration', 'modern']) {
+      await tab.goto(origin + `/civilization/7/${age}/en-US/`);
+      await tab.getByRole('heading', { level: 1, name: library.games.find(game => game.id === '7')!.profiles.find(profile => profile.id === age)!.name, exact: true }).waitFor();
+      await tab.locator('#search').fill('Settler');
+      await tab.locator('.article-list a[href$="/units/unit-settler/"]').click();
+      await tab.waitForURL(/unit-settler\/$/);
+      await tab.locator('.facts svg image, .chapter-icon image').evaluateAll(async elements => {
+        for (const element of elements) {
+          const image = new Image(); image.src = element.getAttribute('href')!; await image.decode();
+        }
+      });
+    }
+    checks.push('One VII download saves every Age; articles, search and artwork work in all three after offline restart');
+  }
+  await tab.goto(origin + second); await tab.getByRole('heading', { level: 1, name: secondTitle, exact: true }).waitFor();
+  if (paths.target === 'all' || game === '5') {
+    await tab.goto(origin + second.replace(/\/units\/[^/]+\/$/, '/resources/resource-gems/'));
+    await tab.getByRole('heading', { level: 1, name: 'Gems', exact: true }).waitFor();
+    assert.ok((await tab.locator('.facts').innerText()).includes('+3'));
+    assert.equal(await tab.locator('.facts a[href*="/terrain/"]').count(), 6);
+    await tab.locator('.facts').getByRole('link', { name: 'Mine', exact: true }).click();
+    await tab.getByRole('heading', { level: 1, name: 'Mine', exact: true }).waitFor();
+    assert.ok((await tab.locator('.facts').innerText()).includes('Gems'));
+    await tab.goto(origin + second); await tab.getByRole('heading', { level: 1, name: secondTitle, exact: true }).waitFor();
+    checks.push('V native resource/improvement panels and relationship navigation survive offline restart');
+  }
+
+  await tab.locator('.facts img, .facts svg image, .portrait img, .chapter-icon image, .seal').evaluateAll(async elements => {
+    for (const element of elements) {
+      const image = new Image(); image.src = element.getAttribute('src') ?? element.getAttribute('href')!;
+      await image.decode();
+      if (!image.naturalWidth) throw new Error('Offline artwork failed to decode');
+    }
+  });
+  await tab.getByRole('button', { name: 'Settings', exact: true }).click();
+  await tab.locator('.downloads li').filter({ hasText: removedPack }).getByRole('button', { name: 'Remove', exact: true }).click();
+  await tab.locator('.downloads li').filter({ hasText: removedPack }).waitFor({ state: 'detached' });
+  await tab.close(); tab = await context.newPage(); observe(tab);
+  await tab.goto(origin + second);
+  try { await tab.locator('[role="alert"]').waitFor(); }
+  catch (error) {
+    console.error(await tab.evaluate(async () => ({ online: navigator.onLine, boot: JSON.parse(document.getElementById('page-data')!.textContent!).offline, title: document.querySelector('h1')?.textContent, text: document.body.innerText.slice(-1500), installed: await Promise.all((await (await caches.open('civilopedia-editions-v1')).keys()).map(async key => (await (await caches.open('civilopedia-editions-v1')).match(key))!.json())) })));
+    throw error;
+  }
+  await tab.goto(origin + warrior); await tab.locator('h1').filter({ hasText: /^Warrior$/ }).waitFor();
+  checks.push('Offline packs contain no article HTML; deep links, search and artwork survive browser restart; removal preserves another edition');
+  await context.setOffline(false);
+  await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
+  await tab.keyboard.press('Tab'); await tab.keyboard.press('Enter');
+  assert.equal(await tab.locator('#article-title').evaluate(element => element === document.activeElement), true);
+  await tab.locator('#article-title').evaluate((element: HTMLElement) => element.blur());
+  await tab.evaluate(() => { history.replaceState(history.state, '', location.pathname); window.scrollTo(0, 0); });
+  await tab.screenshot({ path: `${paths.reports}/desktop.png`, fullPage: true });
+  await tab.setViewportSize({ width: 1110, height: 1000 }); assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await tab.setViewportSize({ width: 390, height: 844 }); assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  assert.equal(await tab.locator('.masthead').count(), 1);
+  await tab.evaluate(() => window.scrollTo(0, 0));
+  await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await tab.screenshot({ path: `${paths.reports}/mobile.png`, fullPage: true });
+  checks.push('Keyboard skip link and responsive layout');
+  assert.deepEqual(errors, []);
+  const report = { target: paths.target, version: library.version, browser: context.browser()!.version(), checks, offlineEditions: cachesSummary, errors };
+  writeFileSync(`${paths.reports}/browser-report.json`, JSON.stringify(report, null, 2) + '\n'); console.log(JSON.stringify(report, null, 2));
+} finally { await context.close(); }

@@ -29,7 +29,7 @@ Browser tests use installed Chrome; set `CHROME_PATH` for its executable or `PRO
 
 ## Architecture
 
-There is one application and one lockfile. A monorepo is unnecessary. `src/app` contains shared routes, article models and rendering; `src/offline` implements edition installation and the service worker. `tools/game-adapters.ts` resolves each native game format at build time. Pure localization and extraction helpers live in `src/lib`.
+There is one application and one lockfile. A monorepo is unnecessary. `src/app` contains shared routes, article models and rendering; `src/offline` implements edition installation and the service worker. `tools/data/load.ts` validates and coordinates the three game-specific runtime adapters. Native capture/import tools live under `tools/data/civ5/`, `civ6/` and `civ7/`; build, development, deployment and verification entry points have separate directories. See the [tooling guide](tools/README.md). Pure localization and extraction helpers live in `src/lib`.
 
 All captured article variants remain separate: V Base/Gods & Kings/Brave New World, VI Standard/Rise and Fall/Gathering Storm, and VII Antiquity/Exploration/Modern. New URLs use `/civilization/<5|6|7>/<profile>/<locale>/<chapter>/<article>/`. There are no old URL redirects or old offline cache migration readers.
 
@@ -41,23 +41,15 @@ Offline editions contain a catalog, chapter data and referenced artwork. A cache
 
 ## Build inputs and provenance
 
-The checked-in VI snapshot supports a fresh build. Additional verified bundles are installed privately under `data/profiles`, `data/civ7-preview`, and `data/civ5`. Builds do not need Steam, installed games or SQLite caches. Keep the normalized inputs and their manifests together.
+All three games use the same normalized dataset contract under `data/civ<game>/`: a root manifest, profile/Age content and locales, artwork maps, provenance, and content-addressed images. Prepared datasets and optimized images are tracked in Git for remote builds; raw native captures remain private. Builds do not require Steam or installed games, but every selected game must have its complete dataset. The combined build requires all three games. There is no checked-in VI fallback or special VII environment gate.
 
-VI bundles: use `python3 tools/install-civ6-profiles.py <standard> <rise-and-fall> <gathering-storm>` as described in the extraction workflow. VII: use `python3 tools/install-civ7-preview.py --candidate <candidate> --artwork <portrait-export>`. For V:
-
-```sh
-python3 tools/install-civ5-data.py \
-  --base /path/to/base-candidate \
-  --gods-and-kings /path/to/gods-candidate \
-  --brave-new-world /path/to/bnw-candidate \
-  --artwork /path/to/base-artwork \
-  --artwork /path/to/gods-artwork \
-  --artwork /path/to/bnw-artwork
-```
+Use `pnpm data:import 5|6|7` with the corresponding native capture/artwork options. All importers use the same schema and accept `--output` and `--replace`; failed imports retain the existing dataset. See the [dataset schema and import commands](data/README.md). Checked-in extraction examples and regression fixtures are test inputs, not build inputs.
 
 V now includes composed native prose, numbered leader/civilization histories, nested localization references and native static sidebar panels across its three profiles. Artwork includes all 2,255 article portraits, linked sidebar images and native inline glyphs. All five supported languages resolve every audited key without English fallback, using four archived Steam Base-language packs alongside the original profile captures. V remains a data preview and noindex while native-panel, grammar and visual acceptance remain incomplete. See the [V integration audit](docs/civ5-integration.md) for measured coverage, reproducible commands and remaining checks.
 
-`public/` now holds checked-in artwork and audit inputs. Vite uses `generated/public/` as its public directory. Only the selected client directory (`dist/client/` or `dist/civ<game>/client/`) is deployed; `dist/server/` is used to prerender and is not uploaded. No raw translations, game UI source, fonts or databases are published.
+`public/` holds shared application icons and site assets. Game artwork is stored exclusively in normalized datasets; native exporters write private export directories. Vite uses `generated/public/` as its public directory. Only the selected client directory (`dist/client/` or `dist/civ<game>/client/`) is deployed; `dist/server/` is used to prerender and is not uploaded. No raw translations, game UI source, fonts or databases are published.
+
+See [game artwork management](docs/game-assets.md) for checksum inventories, profile-specific artwork, and removal of retired VI interface textures.
 
 ## Production candidate
 

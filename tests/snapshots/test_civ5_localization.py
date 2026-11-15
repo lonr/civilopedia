@@ -6,9 +6,8 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
-from civ5_content import merge_base_language, apply_base_localization
-from snapshots import file_record, verify, write_json
+from tools.data.civ5.content import merge_base_language, apply_base_localization
+from tools.data.capture.snapshots import file_record, verify, write_json
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -46,7 +45,7 @@ class Civ5LocalizationTests(unittest.TestCase):
             xml = folder / 'test.xml'
             xml.write_text('<GameData><Language_FR_FR><Row Tag="TXT_KEY_TEST"><Text>\n Essai|Essais \n</Text><Gender>masculine</Gender><Plurality>1</Plurality></Row></Language_FR_FR></GameData>')
             archive = root / 'french'
-            result = subprocess.run([sys.executable, str(ROOT / 'tools/civ5-localization.py'), '--snapshot', str(snapshot), '--assets', str(root / 'assets'), '--locale', 'fr_FR', '--output', str(archive)], capture_output=True, text=True)
+            result = subprocess.run([sys.executable, '-m', 'tools.data.civ5.localization', '--snapshot', str(snapshot), '--assets', str(root / 'assets'), '--locale', 'fr_FR', '--output', str(archive)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(verify(archive)['records'], 1)
             texts = {'fr_FR': {}}
@@ -59,7 +58,7 @@ class Civ5LocalizationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'checksum'):
                 apply_base_localization(texts, cache, [archive], '123')
             xml.write_text('<GameData><Language_FR_FR><Row Tag="TXT_KEY_TEST"><Text>Different</Text></Row></Language_FR_FR></GameData>')
-            result = subprocess.run([sys.executable, str(ROOT / 'tools/civ5-localization.py'), '--snapshot', str(snapshot), '--assets', str(root / 'assets'), '--locale', 'fr_FR', '--output', str(root / 'mismatch')], capture_output=True, text=True)
+            result = subprocess.run([sys.executable, '-m', 'tools.data.civ5.localization', '--snapshot', str(snapshot), '--assets', str(root / 'assets'), '--locale', 'fr_FR', '--output', str(root / 'mismatch')], capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse((root / 'mismatch').exists())
 

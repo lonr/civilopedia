@@ -1,11 +1,9 @@
 from pathlib import Path
 import sqlite3
-import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, str(Path(__file__).parents[2] / 'tools'))
-from replay_localization import replay
+from tools.data.civ6.localization import replay
 
 
 class ReplayLocalizationTests(unittest.TestCase):

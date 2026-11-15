@@ -2,7 +2,7 @@
 
 Standard snapshot; native page scripts executed offline against the gameplay database. All ordered fact items are compared, including conditional content, values, icon references and links. Simple/FrontPage emit no facts. Player-specific modifiers, unrevealed/randomized tech trees and expansion rules are outside this static reference. Unit lifespans are zero for this Standard snapshot.
 
-This replaces the earlier panel-name-only audit. The import requires a local Lua interpreter, loads the installed game scripts as a reference, and records their UI calls as data; game source is not bundled with the site. Empty native panels stay hidden. Localized expressions are resolved independently for all 12 languages. Technology and Civic prerequisites/progression also undergo a separate direct SQL check of both directions of every relationship; see `data/research-facts-audit.json`. This independent check guards the engine adapter itself, which is shared by import and Lua replay.
+This replaces the earlier panel-name-only audit. The import requires a local Lua interpreter, loads the installed game scripts as a reference, and records their UI calls as data; game source is not bundled with the site. Empty native panels stay hidden. Localized expressions are resolved independently for all 12 languages. Technology and Civic prerequisites/progression also undergo a separate direct SQL check of both directions of every relationship; see `docs/audits/civ6/research-facts-audit.json`. This independent check guards the engine adapter itself, which is shared by import and Lua replay.
 
 | Layout | Pages | Boxes | Ordered items | Mismatched pages |
 |---|---:|---:|---:|---:|
@@ -29,4 +29,4 @@ This replaces the earlier panel-name-only audit. The import requires a local Lua
 | Unit | 98 | 190 | 1934 | 0 |
 | UnitPromotion | 118 | 188 | 796 | 0 |
 
-Translation errors: 0. Source hashes and per-layout results are in `data/native-layout-audit.json`. This is a source/data comparison, not a claim that every page has been visually matched to a screenshot.
+Translation errors: 0. Source hashes and per-layout results are in `docs/audits/civ6/native-layout-audit.json`. This is a source/data comparison, not a claim that every page has been visually matched to a screenshot.

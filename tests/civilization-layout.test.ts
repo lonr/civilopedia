@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import type {ContentData} from '../src/lib/content-types.ts';
-const data:ContentData=JSON.parse(readFileSync('data/content.json','utf8'));
+const data:ContentData=JSON.parse(readFileSync('tests/fixtures/civ6/standard/content.json','utf8'));
 test('civilization introduction keeps the native body without a synthesized Overview heading',()=>{
  const entry=data.entries.find(e=>e.key==='CIVILIZATIONS/INTRO')!;
  assert.equal(entry.chapters[0].title,'');

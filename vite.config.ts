@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import solid from '@solidjs/vite-plugin';
-import { paths } from './tools/build-target.ts';
+import { paths } from './tools/build/target.ts';
 export default defineConfig({
   publicDir: paths.public,
   plugins: [

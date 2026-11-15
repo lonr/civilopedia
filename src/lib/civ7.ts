@@ -1,10 +1,10 @@
-import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeLocalizer } from './civ-format.ts';
 import type { TranslationRow } from './content-types.ts';
 import { readJSON } from './profiles.ts';
+import { loadGameData, type GameData } from './game-data.ts';
 
-export const civ7Root = join('data', 'civ7-preview');
+export const civ7Root = join('data', 'civ7');
 export const civ7Ages = ['antiquity', 'exploration', 'modern'] as const;
 export type Civ7Age = typeof civ7Ages[number];
 
@@ -36,17 +36,12 @@ type Civ7Content = {
 export type Civ7Locale = { id: string; slug: string; name: string };
 export type Civ7Profile = Civ7Content & { age: Civ7Age; entries: Map<string, Civ7Page>; locales: Civ7Locale[]; directory: string };
 
-function loadCiv7(): Civ7Profile[] {
-  if (process.env.CIV7_PREVIEW !== '1') return [];
-  if (!existsSync(join(civ7Root, 'manifest.json'))) throw new Error('Install the Civilization VII preview bundle first.');
-  return civ7Ages.map(age => {
-    const directory = join(civ7Root, 'AGE_' + age.toUpperCase());
+export function loadCiv7(bundle: GameData = loadGameData('7')): Civ7Profile[] {
+  return bundle.manifest.profiles.map(metadata => {
+    const age = metadata.id as Civ7Age;
+    const directory = join(bundle.directory, 'profiles', age);
     const content = readJSON<Civ7Content>(join(directory, 'content.json'));
-    const locales = readdirSync(join(directory, 'locales')).map(file => {
-      const id = file.slice(0, -5);
-      const slug = id.replaceAll('_', '-');
-      return { id, slug, name: new Intl.DisplayNames([slug], { type: 'language' }).of(slug) ?? slug };
-    });
+    const locales = metadata.locales.map(locale => ({ id: locale.id.replaceAll('-', '_'), slug: locale.id, name: locale.name }));
     const entries = new Map(content.pages.map(page => [civ7Path(page), page]));
     if (entries.size !== content.pages.length) throw new Error(`Duplicate Civilization VII routes for ${age}`);
     return { ...content, age, directory, entries, locales };
@@ -59,17 +54,10 @@ export function civ7Path(page: Civ7Page) {
 export function civ7Url(locale: string, age: Civ7Age, article?: string) {
   return `/civ7/${locale}/${age}/${article ? article + '/' : ''}`;
 }
-export const civ7Profiles = loadCiv7();
 
-const localizers = new Map<string, ReturnType<typeof makeLocalizer>>();
 export function civ7Localizer(profile: Civ7Profile, locale: Civ7Locale) {
-  const key = profile.age + '/' + locale.id;
-  const existing = localizers.get(key);
-  if (existing) return existing;
-  const read = (id: string) => readJSON<Record<string, TranslationRow>>(join(profile.directory, 'locales', id + '.json'));
-  const localize = makeLocalizer(read(locale.id), locale.id === 'en_US' ? {} : read('en_US'), locale.slug);
-  localizers.set(key, localize);
-  return localize;
+  const read = (id: string) => readJSON<Record<string, TranslationRow>>(join(profile.directory, 'locales', id.replaceAll('_', '-') + '.json'));
+  return makeLocalizer(read(locale.id), locale.id === 'en_US' ? {} : read('en_US'), locale.slug);
 }
 
 export function civ7Title(t: ReturnType<typeof makeLocalizer>, page: Civ7Page, tab = false) {

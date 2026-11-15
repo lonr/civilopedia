@@ -18,7 +18,7 @@ Shared-buffer aliases are resolved through the texture page index. The tool does
 Export every UI BLP under an Assets folder, preserving the Base/DLC directory namespaces:
 
 ```sh
-python3 tools/assets/batch_extract.py \
+python3 -m tools.data.shared.batch_extract \
   --assets '/absolute/path/to/Civ6.app/Contents/Assets' \
   --out artifacts/blp
 ```
@@ -26,7 +26,7 @@ python3 tools/assets/batch_extract.py \
 Extract a single package:
 
 ```sh
-python3 tools/assets/extract_blp.py \
+python3 -m tools.data.shared.extract_blp \
   '/absolute/path/to/Assets/Base/Platforms/Windows/BLPs/UI/Icons.blp' \
   --out artifacts/blp/base-icons
 ```
@@ -38,7 +38,7 @@ The current extraction produced **5,458 PNGs from all 179 UI packages**, with no
 Verify source packages and every exported PNG:
 
 ```sh
-python3 tools/assets/verify_extraction.py artifacts/blp
+python3 -m tools.data.shared.verify_extraction artifacts/blp
 ```
 
 Run the decoder tests:

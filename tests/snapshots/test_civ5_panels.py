@@ -1,10 +1,8 @@
 from pathlib import Path
-import sys
 from types import SimpleNamespace
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
-from civ5_panels import NativePanels, localization_sources
+from tools.data.civ5.panels import NativePanels, localization_sources
 
 
 class NativePanelTests(unittest.TestCase):

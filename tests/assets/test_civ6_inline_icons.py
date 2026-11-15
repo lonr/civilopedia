@@ -1,22 +1,16 @@
 from pathlib import Path
-import importlib.util
 import json
-import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
-from audit_expansion_art import resolve_inline_icon
+from tools.data.civ6.audit_artwork import resolve_inline_icon
 
 
 class InlineIconTests(unittest.TestCase):
     def test_publisher_rejects_a_different_capture_before_writing_files(self):
-        assets_tools = Path(__file__).resolve().parents[2] / 'tools/assets'
-        sys.path.insert(0, str(assets_tools))
-        spec = importlib.util.spec_from_file_location('civ6_inline_publisher', assets_tools / 'prepare_civ6_inline_icons.py')
-        publisher = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(publisher)
+
+        from tools.data.civ6 import inline_icons as publisher
         capture = {'game': 'civ6', 'profile': {'ruleset': 'gathering-storm'},
                    'files': [{'path': 'cache/DebugGameplay.sqlite', 'sha256': 'captured'}]}
         with tempfile.TemporaryDirectory() as directory:
@@ -55,3 +49,50 @@ class InlineIconTests(unittest.TestCase):
                  'general': [{'package': 'Base', 'sha256': 'general', 'width': 64, 'height': 64}]}
         mapping = resolve_inline_icon(tables, index, 'ICON_TURN')
         self.assertEqual((mapping['cell'], mapping['x'], mapping['y']), (22, 220, 22))
+
+    def test_token_audit_follows_only_captured_localization_dependencies(self):
+        from tools.data.civ6.audit_artwork import inline_tokens
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory)
+            (data / 'translations').mkdir()
+            (data / 'content.json').write_text(json.dumps({'name': 'LOC_TITLE', 'literal': '[ICON_Food]'}))
+            (data / 'native-fact-expressions.json').write_text('{}')
+            (data / 'translations/en_US.json').write_text(json.dumps({'entries': {
+                'LOC_TITLE': {'Text': '{LOC_NESTED}'},
+                'LOC_NESTED': {'Text': '[ICON_Gold]'},
+                'LOC_UNRELATED': {'Text': '[ICON_UNAVAILABLE]'},
+            }}))
+            self.assertEqual(inline_tokens(data), {'ICON_FOOD', 'ICON_GOLD'})
+
+    def test_candidate_artwork_publisher_needs_no_preview_and_rejects_stale_audits(self):
+        from hashlib import sha256
+
+        from tools.data.civ6 import artwork as publisher
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / 'candidate/data'
+            data.mkdir(parents=True)
+            source = json.dumps({'ruleset': 'standard', 'entries': [{'key': 'UNITS/A', 'id': 'A'}]}).encode()
+            (data / 'content.json').write_bytes(source)
+            (root / 'tile.png').write_bytes(b'captured image')
+            mapping = {'status': 'mapped', 'cell': 1, 'x': 0, 'y': 0,
+                       'texture': {'png': 'tile.png', 'sha256': sha256(b'captured image').hexdigest(), 'width': 1, 'height': 1}}
+            audit = {'ruleset': 'standard', 'candidateContentSha256': sha256(source).hexdigest(),
+                     'portraitAndSidebarIcons': {'ICON_A': mapping},
+                     'chapterIcons': {'UNITS': dict(mapping, name='ICON_CIVILOPEDIA_UNITS')},
+                     'inlineIcons': {'ICON_GOLD': mapping}, 'portraits': {'UNITS/A': mapping}}
+            (data / 'artwork-audit.json').write_text(json.dumps(audit))
+            publisher.publish(root / 'candidate', root)
+            self.assertTrue((data / 'ui-art.json').is_file())
+            self.assertTrue((data / 'artwork-publication.json').is_file())
+            self.assertEqual(len(list((data / 'artwork').iterdir())), 1)
+            from tools.data.civ6.import_data import candidate_image
+            art = json.loads((data / 'ui-art.json').read_text())
+            reference = art['icons']['ICON_FONT_GOLD']['small']['src']
+            self.assertTrue(reference.startswith('artwork/'))
+            self.assertEqual(candidate_image(data, reference).read_bytes(), b'captured image')
+            for invalid in ['/images/game/retired.webp', 'artwork/../../private.webp']:
+                with self.assertRaisesRegex(ValueError, 'candidate-relative'):
+                    candidate_image(data, invalid)
+            with self.assertRaisesRegex(ValueError, 'does not match'):
+                publisher.publish(root / 'candidate', root)

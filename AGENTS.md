@@ -8,7 +8,9 @@ Start the local server in the background with `pnpm dev`. Manage it with `pnpm d
 
 One application serves Civilization V, VI and VII. Keep game extraction adapters separate, preserve profile/Age article variants, and share navigation, safe text rendering and offline storage. No pnpm workspace is needed while there is one application.
 
-`public/` holds checked-in extraction assets and test inputs. The default deployed directory is `dist/client/`, built using `generated/public/`. `BUILD_GAME=5|6|7` isolates a complete game into `generated/civ<game>/`, `dist/civ<game>/client/` and `artifacts/solid/civ<game>/`. Keep the same target for build, preview, verification and deployment; use independent origins for per-game Workers. Do not publish raw game files, source maps, SQLite databases or translation sources.
+All selected games require complete normalized datasets under `data/civ<game>/`, using the common manifest, `profiles/<id>/{content,artwork,provenance}.json`, canonical `locales/`, and content-addressed `images/` contract in `src/lib/game-data.ts`. Import with `pnpm data:import 5|6|7`; import and build use the same validator. Do not add snapshot fallbacks, alternate bundle readers, environment gates or path-migration compatibility. Native capture schemas belong to extraction adapters; checked-in regression fixtures are not build inputs.
+
+`public/` holds shared application icons and site assets, not game artwork. Native image exporters write explicit private export directories; game images enter the application only through normalized datasets. The default deployed directory is `dist/client/`, built using `generated/public/`. `BUILD_GAME=5|6|7` isolates a complete game into `generated/civ<game>/`, `dist/civ<game>/client/` and `artifacts/solid/civ<game>/`. Keep the same target for build, preview, verification and deployment; use independent origins for per-game Workers. Do not publish raw game files, source maps, SQLite databases or translation sources.
 
 ## Verification
 

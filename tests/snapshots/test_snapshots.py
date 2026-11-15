@@ -1,4 +1,3 @@
-import importlib.util
 import json
 from pathlib import Path
 import sqlite3
@@ -6,9 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-spec = importlib.util.spec_from_file_location('snapshots', Path(__file__).parents[2] / 'tools/snapshots.py')
-snapshots = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(snapshots)
+from tools.data.capture import snapshots
 
 
 class SnapshotTests(unittest.TestCase):

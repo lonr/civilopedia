@@ -1,4 +1,5 @@
-import {existsSync,readFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
+import {loadGameData,type GameData} from './game-data.ts';
 import {join} from 'node:path';
 import type {ContentData,GameEntry} from './content-types.ts';
 
@@ -10,19 +11,16 @@ export const profileLabels={
 } as const;
 export type Ruleset=keyof typeof profileLabels;
 export const rulesets=Object.keys(profileLabels) as Ruleset[];
-export const profileDirectory=join('data','profiles');
+export const profileDirectory=join('data','civ6','profiles');
 
 export function readJSON<T>(file:string):T {
  return JSON.parse(readFileSync(file,'utf8')) as T;
 }
 
-export function profileSources():{ruleset:Ruleset;directory:string}[] {
- if(!existsSync(profileDirectory))return [{ruleset:defaultRuleset,directory:'data'}];
- return rulesets.map(ruleset=>({ruleset,directory:join(profileDirectory,ruleset)}));
-}
-
-export function loadProfiles() {
- return profileSources().map(({ruleset,directory})=>{
+export function loadProfiles(bundle:GameData=loadGameData('6')) {
+ return bundle.manifest.profiles.map(metadata=>{
+  const ruleset=metadata.id as Ruleset;
+  const directory=join(bundle.directory,'profiles',ruleset);
   const content=readJSON<ContentData>(join(directory,'content.json'));
   if(content.schemaVersion!==1||content.ruleset!==ruleset||content.entries.length!==content.snapshot.pageCount)
    throw new Error(`Invalid content inventory for ${ruleset}`);

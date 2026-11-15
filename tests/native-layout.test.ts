@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import type {ContentData} from '../src/lib/content-types.ts';
-const data:ContentData=JSON.parse(readFileSync('data/content.json','utf8'));
+const data:ContentData=JSON.parse(readFileSync('tests/fixtures/civ6/standard/content.json','utf8'));
 const entry=(key:string)=>{const e=data.entries.find(e=>e.key===key);assert.ok(e,key);return e;};
 
 test('Catherine uses named ability, native prose chapters, sidebar quote and grouped preferences',()=>{

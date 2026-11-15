@@ -1,0 +1,40 @@
+import { loadGameData } from '../../src/lib/game-data.ts';
+import { variantPath, type Game } from '../../src/app/model.ts';
+import { assertInlineIcons } from './inline-icons.ts';
+import { loadCiv5Datasets } from './civ5/adapter.ts';
+import { loadCiv6Datasets } from './civ6/adapter.ts';
+import { loadCiv7Datasets } from './civ7/adapter.ts';
+import { resetArtwork, type Dataset } from './runtime.ts';
+export { media } from './runtime.ts';
+export type { Dataset, Media } from './runtime.ts';
+
+export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Dataset[]> {
+  resetArtwork();
+  const selected: Game[] = target === 'all' ? ['5', '6', '7'] : [target];
+  const bundles = new Map(selected.map(game => [game, loadGameData(game)]));
+  const loaders = { '5': loadCiv5Datasets, '6': loadCiv6Datasets, '7': loadCiv7Datasets };
+  const datasets = (['6', '7', '5'] as const).flatMap(game => {
+    const bundle = bundles.get(game);
+    return bundle ? loaders[game](bundle) : [];
+  });
+  for (const dataset of datasets) for (const [index, articles] of dataset.articles.entries()) {
+    for (const article of articles.values()) assertInlineIcons(article, `${dataset.game}/${dataset.profile.id}/${dataset.catalogs[index].locale}/${article.path}`);
+  }
+  for (const dataset of datasets) {
+    if (dataset.catalogs.length !== dataset.profile.locales.length) throw new Error(`Incomplete locale inventory: ${dataset.game}/${dataset.profile.id}`);
+    for (const [index, catalog] of dataset.catalogs.entries()) {
+      if (catalog.locale !== dataset.profile.locales[index].id || dataset.articles[index].size !== dataset.profile.articles) throw new Error(`Profile inventory mismatch: ${dataset.game}/${dataset.profile.id}/${catalog.locale}`);
+      for (const section of catalog.sections) if (!section.icon) throw new Error(`Missing native chapter artwork: ${dataset.game}/${dataset.profile.id}/${section.id}`);
+    }
+  }
+  // Availability links refer to distinct resolved variants; no content deduplication.
+  for (const dataset of datasets) for (const catalog of dataset.catalogs) for (const section of catalog.sections) for (const item of section.items) {
+    for (const target of datasets.filter(other => other.game === dataset.game)) {
+      const index = target.profile.locales.findIndex(locale => locale.id === catalog.locale);
+      if (index < 0) continue;
+      const match = variantPath(target.articles[index], item);
+      if (match) item.variants[target.profile.id] = match;
+    }
+  }
+  return datasets;
+}

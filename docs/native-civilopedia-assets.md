@@ -234,7 +234,7 @@ These are native XML attributes, not CSS declarations. Preserve source-pixel sli
 ## Rebuild the inventory
 
 ```sh
-python3 tools/assets/inventory_civilopedia.py --game-assets "<Civ6.app>/Contents/Assets"
+python3 -m tools.data.civ6.inventory_ui --game-assets "<Civ6.app>/Contents/Assets"
 ```
 
 Requires Python 3 standard library only and the existing extracted PNG manifests. No SDK, Java, DDS converter, or additional software is needed to use these PNGs.

@@ -17,13 +17,7 @@
   },
   "include": [
     "src",
-    "tools/prepare-runtime.ts",
-    "tools/prerender.ts",
-    "tools/verify-build.ts",
-    "tools/browser.ts",
-    "vite.config.ts",
-    "tools/build.ts",
-    "tools/deploy-assets.ts",
-    "tools/verify-targets.ts"
+    "tools/**/*.ts",
+    "vite.config.ts"
   ]
 }

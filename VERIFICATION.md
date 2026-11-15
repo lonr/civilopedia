@@ -11,6 +11,16 @@ Generated evidence lives under ignored `artifacts/solid/`:
 
 The source preserves native data/unit tests and Python snapshot/texture decoder tests. The removed Astro frontend has no compatibility test requirements.
 
+## Shared image optimization — 2026-11-15
+
+All three canonical datasets now use schema 2 with lossy WebP quality 85, lossless alpha, original-PNG provenance and optional higher per-source quality overrides. Optimization runs at import time; site builds consume prepared inputs. Original PNGs were retained privately and used to regenerate images without decoding and recompressing prior lossy output.
+
+Normalized artwork decreased from 148,825,252 to 31,110,620 bytes (79.1%). Decoded dimensions and alpha bytes were checked for all 863 source images; sprite geometry, profile content and locales were preserved. The combined output publishes 831 referenced images after deduplication.
+
+Validation passed: 65 Node tests, 20 extraction tests (two optional-Pillow skips), 21 snapshot tests, typechecking, combined and all three scoped builds with complete static verification, split/combined parity, and Chrome navigation/artwork/offline-restart tests for all four targets. Inventories remain 97,295 routes and 87 offline editions. The combined artifact has 99,642 files and 358 files of headroom under the configured 100,000 limit.
+
+Reports are under `artifacts/image-optimization/` and the matching `artifacts/solid/` target directories. No public deployment or dataset upload was performed. Normalized datasets and optimized images are now tracked in Git for direct remote-build input delivery.
+
 ## Verified replacement candidate — 2026-11-13
 
 Release input digest: `53f99f7b635fe5c4`. The complete production-settings build passed with all nine captured profiles/Ages: 97,296 HTML pages, 99,662 output files, 87 offline editions and 850 artwork files. The file-budget headroom is only 338 below the configured 100,000 Paid Worker limit. Raw output is approximately 3.78 GB; shared client JS is 30.0 KiB gzipped. Prerendering took 46.0 seconds; peak RSS was approximately 2861 MiB.

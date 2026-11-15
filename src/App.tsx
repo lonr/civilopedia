@@ -7,23 +7,12 @@ import EntryGroup from './app/EntryGroup';
 import { indexCatalog, searchCatalog, yieldToInput } from './app/search';
 import { installedPacks, installPacks, downloadRoutes, viiAges, removePack, type InstalledPack } from './offline/packs';
 import './app/style.css';
-import combatAtlas from '../public/images/game/FontIcons-6b01f6218eef.webp';
-import chapterAtlas from '../public/images/game/CivilopediaChapter32-aa643f015ab1.webp';
-
-const chapterCells: Record<string, number> = {
-  home: 15, concepts: 11, ages: 3, civilizations: 6, leaders: 7, citystates: 6, 'city-states': 6,
-  districts: 4, buildings: 12, wonders: 5, units: 14, unitpromotions: 8, promotions: 8,
-  greatpeople: 13, people: 13, technologies: 10, civics: 9, policies: 9, culture: 9,
-  governments: 2, government: 2, religions: 3, religion: 3, features: 16, terrain: 14,
-  map: 14, resources: 0, improvements: 1,
-};
-function ChapterIcon(props: { section: string; image?: Image }) {
-  const cell = () => chapterCells[props.section] ?? 11;
-  return <Show when={props.image} fallback={<Show when={props.section === 'units'} fallback={<svg class="chapter-icon" viewBox={`${cell() % 8 * 32} ${Math.floor(cell() / 8) * 32} 32 32`} aria-hidden="true"><image href={chapterAtlas} width="256" height="256" /></svg>}><svg class="chapter-icon combat-icon" viewBox="88 0 22 22" aria-hidden="true"><image href={combatAtlas} width="242" height="550" /></svg></Show>}><GameImage image={props.image!} class="chapter-icon chapter-native-icon" /></Show>;
-}
-
-function ChapterLink(props: { url: string; section: string; icon?: Image; label: string; current: boolean }) {
+function ChapterLink(props: { url: string; icon?: Image; label: string; current: boolean }) {
   const tooltipId = createUniqueId();
+  const icon = () => {
+    if (!props.icon) throw new Error(`Missing native chapter icon: ${props.url}`);
+    return props.icon;
+  };
   let link!: HTMLAnchorElement;
   function positionTooltip(event: ToggleEvent & { currentTarget: HTMLDivElement }) {
     if (event.newState !== 'open') return;
@@ -43,7 +32,7 @@ function ChapterLink(props: { url: string; section: string; icon?: Image; label:
       }
     });
   }
-  return <><a ref={link} href={props.url} aria-label={props.label} {...{ interestfor: tooltipId }} aria-current={props.current ? 'page' : undefined}><ChapterIcon section={props.section} image={props.icon} /></a><div id={tooltipId} class="chapter-tooltip" popover="hint" role="tooltip" onBeforeToggle={positionTooltip}>{props.label}</div></>;
+  return <><a ref={link} href={props.url} aria-label={props.label} {...{ interestfor: tooltipId }} aria-current={props.current ? 'page' : undefined}><GameImage image={icon()} class="chapter-icon chapter-native-icon" /></a><div id={tooltipId} class="chapter-tooltip" popover="hint" role="tooltip" onBeforeToggle={positionTooltip}>{props.label}</div></>;
 }
 
 function dismissChapterTooltips(except?: HTMLElement) {
@@ -259,7 +248,7 @@ export default function App() {
       <label class="sr-only" for="game">{ui('game')}</label><select class="header-select" id="game" name="game" value={route()!.game} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href(defaultRoute(select.value as Game)), location.href)); select.value = route()!.game; }}><For each={library().games}>{game => <option value={game.id}>{game.name}</option>}</For></select>
       <label class="sr-only" for="edition">{ui('edition')}</label><select class="header-select" id="edition" name="edition" value={route()!.profile} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(variantLink(select.value), location.href)); select.value = route()!.profile; }}><For each={library().games.find(game => game.id === route()!.game)?.profiles}>{edition => <option value={edition.id}>{edition.name}</option>}</For></select>
     </div></Show></div></div><div class="header-actions"><Show when={profile()}><label class="sr-only" for="language">{ui('language')}</label><select class="header-select language-select" id="language" name="language" value={route()!.locale} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href({ ...route()!, locale: select.value }), location.href)); select.value = route()!.locale; }}><For each={profile()!.locales}>{locale => <option value={locale.id} lang={locale.id}>{locale.name}</option>}</For></select></Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); void prepareDownload(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></header>
-    <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label="Chapters"><For each={primarySections()}>{section => <ChapterLink url={href({ ...route()!, section: section.id, id: '' })} section={section.id} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
+    <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label="Chapters"><For each={primarySections()}>{section => <ChapterLink url={href({ ...route()!, section: section.id, id: '' })} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
     <div class={route() && page().catalog ? 'workspace' : 'landing'}>
       <Show when={route() && page().catalog}><Rail>
         <search class="rail-search" aria-label={ui('search')}>

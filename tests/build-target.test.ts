@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { developmentPaths, targetPaths } from '../tools/build-target.ts';
+import { developmentPaths, targetPaths } from '../tools/build/target.ts';
 test('targets isolate inputs, compiled artifacts and verification evidence', () => {
   assert.equal(targetPaths('all').client, 'dist/client');
   const targets = ['all', '5', '6', '7'].map(targetPaths);

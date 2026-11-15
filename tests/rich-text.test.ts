@@ -11,7 +11,7 @@ const listAt = (blocks: TextBlock[], index = 0) => {
 };
 
 test('VII Gilgamesh uses three list items without indentation or extra breaks', () => {
-  const rows = JSON.parse(readFileSync('data/civ7-preview/AGE_ANTIQUITY/locales/en_US.json', 'utf8'));
+  const rows = JSON.parse(readFileSync('data/civ7/profiles/antiquity/locales/en-US.json', 'utf8'));
   const source = Object.values(rows).find((row: any) => row.Text?.includes('All basic Endeavors')) as { Text: string };
   const blocks = parseRichText(source.Text, '7');
   assert.equal(blocks.length, 1);

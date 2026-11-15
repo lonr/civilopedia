@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import type {ContentData} from '../src/lib/content-types.ts';
 import {isPriorityChapter} from '../src/lib/chapter-order.ts';
 
-const data:ContentData=JSON.parse(readFileSync('data/content.json','utf8'));
+const data:ContentData=JSON.parse(readFileSync('tests/fixtures/civ6/standard/content.json','utf8'));
 
 test('mobile priority covers descriptions, leaders, civilizations and both city-state abilities',()=>{
  for(const key of ['UNITS/UNIT_WARRIOR','LEADERS/LEADER_CATHERINE_DE_MEDICI','CIVILIZATIONS/CIVILIZATION_AMERICA','CITYSTATES/CIVILIZATION_VILNIUS']){

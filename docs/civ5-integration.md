@@ -28,7 +28,7 @@ The French, German, Italian and Spanish supplements fill only absent keys. Exist
 
 ## Composition and artwork
 
-`tools/civ5_content.py` follows the shipped Civilopedia handlers for concept summaries/extended information/design notes; game info, strategy and history panels; numbered civilization/leader headings and bodies; leader titles, dates, traits and factoids; religion/belief summaries; and league-project rewards. Building help identical to strategy is omitted once. Native tab indentation and the malformed shipped Robotics newline marker are normalized at rendering time; raw source text and hashes remain intact. The shared safe-text renderer recognizes explicit list markers exactly, so `[NEWLINE]` produces a line break without a bullet. Technology abilities include the native movement/yield templates and static embarkation/diplomacy/bridge flags. Unit free-promotion names, links and available icons are retained. Dynamic game-speed/player/league calculations remain outside this static reference export.
+`tools/data/civ5/content.py` follows the shipped Civilopedia handlers for concept summaries/extended information/design notes; game info, strategy and history panels; numbered civilization/leader headings and bodies; leader titles, dates, traits and factoids; religion/belief summaries; and league-project rewards. Building help identical to strategy is omitted once. Native tab indentation and the malformed shipped Robotics newline marker are normalized at rendering time; raw source text and hashes remain intact. The shared safe-text renderer recognizes explicit list markers exactly, so `[NEWLINE]` produces a line break without a bullet. Technology abilities include the native movement/yield templates and static embarkation/diplomacy/bridge flags. Unit free-promotion names, links and available icons are retained. Dynamic game-speed/player/league calculations remain outside this static reference export.
 
 The artwork extractor resolves the captured profile's atlas name, portrait index and largest available size up to 256 pixels. It searches local loose textures and DX9 FPKs, rejects conflicting same-name source bytes, reconstructs 2-, 4- and 8-pixel packed atlases, and validates trimmed index bounds. DDS, index and decoded portrait SHA-256 hashes remain in the private report. A source row without an artwork request is recorded separately and is not counted as a missing portrait.
 
@@ -36,12 +36,12 @@ There are 2,398 resolved artwork requests: 2,255 article portraits, five additio
 
 ### Native sidebar capture
 
-The generic V reference-field box is replaced by the shipped article handlers' actual visible narrow-column panels, ordered by each profile's native XML. `tools/civ5-panels.lua` records control text, visibility and linked buttons while the Lua 5.1 bridge executes `SelectArticle` with `Game` absent. This retains native static/menu formulas and filters without simulating live player state. It captures 2,143 / 2,597 / 3,039 visible panels (7,779 total), including resource yields, terrains/features and improvements; terrain movement/defense and resources; improvement yields and valid locations; unit combat/cost/abilities/requirements/upgrades; technology prerequisites and unlocks; building costs/yields/maintenance/specialists; policy requirements; civilization uniques and leader dates/titles. Empty native groups stay absent. Dates and titles move from prose into their native sidebar positions.
+The generic V reference-field box is replaced by the shipped article handlers' actual visible narrow-column panels, ordered by each profile's native XML. `tools/data/civ5/panels.lua` records control text, visibility and linked buttons while the Lua 5.1 bridge executes `SelectArticle` with `Game` absent. This retains native static/menu formulas and filters without simulating live player state. It captures 2,143 / 2,597 / 3,039 visible panels (7,779 total), including resource yields, terrains/features and improvements; terrain movement/defense and resources; improvement yields and valid locations; unit combat/cost/abilities/requirements/upgrades; technology prerequisites and unlocks; building costs/yields/maintenance/specialists; policy requirements; civilization uniques and leader dates/titles. Empty native groups stay absent. Dates and titles move from prose into their native sidebar positions.
 
-`tools/audit-civ5-panels.py` replays all 3,912 non-introduction articles and compares every exported sidebar and positional expression. Independent SQL checks cover all 105 resource articles. In each profile, Gems has +3 Gold; Jungle, Grassland, Plains, Desert, Tundra and Hill; and Mine. The website displays their native images, visible names and valid article links. Native inline glyphs come from captured `IconFontMapping` and shipped GGXML geometry, with explicit Base/shared/expansion font texture precedence and documented legacy aliases. Source fonts, DDS files and GGXML remain private; only raster artwork is published.
+`tools/data/civ5/audit_panels.py` replays all 3,912 non-introduction articles and compares every exported sidebar and positional expression. Independent SQL checks cover all 105 resource articles. In each profile, Gems has +3 Gold; Jungle, Grassland, Plains, Desert, Tundra and Hill; and Mine. The website displays their native images, visible names and valid article links. Native inline glyphs come from captured `IconFontMapping` and shipped GGXML geometry, with explicit Base/shared/expansion font texture precedence and documented legacy aliases. Source fonts, DDS files and GGXML remain private; only raster artwork is published.
 
 ```sh
-artifacts/civ5-venv/bin/python tools/audit-civ5-panels.py \
+artifacts/civ5-venv/bin/python -m tools.data.civ5.audit_panels \
   --assets '/absolute/path/to/Civilization V.app/Contents/Assets'
 ```
 
@@ -55,7 +55,7 @@ Archive each newly downloaded Steam Base pack after loading the Civilopedia and 
 
 ```sh
 pnpm snapshot capture --game civ5 --output artifacts/snapshots/civ5-<language>-<unique-id>
-python3 tools/civ5-localization.py \
+python3 -m tools.data.civ5.localization \
   --snapshot artifacts/snapshots/civ5-<language>-<unique-id> \
   --assets '/absolute/path/to/Civilization V.app/Contents/Assets' \
   --locale fr_FR \
@@ -65,7 +65,7 @@ python3 tools/civ5-localization.py \
 Use `de_DE`, `it_IT` or `es_ES` for subsequent languages. DLCs may remain enabled; loading an existing game and opening the Civilopedia is sufficient for the successful French capture. A new game or save is not required. The archive verifies and preserves the downloaded XML and captured Base rows independently of future Steam language switches.
 
 ```sh
-python3 tools/install-civ5-data.py \
+python3 -m tools.data.civ5.import_data \
   --base /path/to/base-candidate \
   --gods-and-kings /path/to/gods-candidate \
   --brave-new-world /path/to/bnw-candidate \
@@ -76,7 +76,7 @@ python3 tools/install-civ5-data.py \
 
 pnpm audit:civ5
 # Optional installed-file evidence and full sprite crop verification (Pillow):
-artifacts/civ5-venv/bin/python tools/audit-civ5.py \
+artifacts/civ5-venv/bin/python -m tools.data.civ5.audit \
   --assets '/absolute/path/to/Civilization V.app/Contents/Assets' \
   --decode-artwork
 
