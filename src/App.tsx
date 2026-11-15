@@ -1,10 +1,11 @@
-import { createSignal, createMemo, createDeferred, createUniqueId, isPending, until, onSettled, For, Show } from 'solid-js';
+import { createSignal, createMemo, createUniqueId, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
 import { href, parseRoute, profileFor, initialPage, contentBase, articlePath, packId, plain, type Route, type Page, type Catalog, type Article, type Game, type Pack, type Image } from './app/model';
 import RichText, { GameImage, RichTextBlocks } from './app/RichText';
+import ArticleNavigator from './app/ArticleNavigator';
 import Rail from './app/Rail';
-import EntryGroup from './app/EntryGroup';
-import { indexCatalog, searchCatalog, yieldToInput } from './app/search';
+import { createArticleNavigation } from './app/article-navigation';
+import Breadcrumb from './app/Breadcrumb';
 import { installedPacks, installPacks, downloadRoutes, viiAges, removePack, type InstalledPack } from './offline/packs';
 import './app/style.css';
 function ChapterLink(props: { url: string; icon?: Image; label: string; current: boolean }) {
@@ -49,13 +50,11 @@ async function json<T>(url: string): Promise<T> {
   }).catch(error => { requests.delete(url); throw error; }));
   return requests.get(url)!;
 }
-const english = { search: 'Search articles', chapter: 'Chapter', game: 'Game', language: 'Language', edition: 'Ruleset / Age', settings: 'Settings', close: 'Close', offline: 'Offline downloads', download: 'Save this edition', downloadGame: 'Save all three Ages', cancel: 'Cancel', remove: 'Remove', empty: 'No matching articles', browse: 'Browse chapters', ready: 'Saved for offline reading', unavailable: 'Article unavailable' };
-const chinese: typeof english = { search: '搜索词条', chapter: '章节', game: '游戏', language: '语言', edition: '规则 / 时代', settings: '设置', close: '关闭', offline: '离线下载', download: '保存当前版本', downloadGame: '保存全部三个时代', cancel: '取消', remove: '移除', empty: '没有匹配词条', browse: '浏览章节', ready: '已保存，可离线阅读', unavailable: '词条不可用' };
+const english = { search: 'Search articles', chapter: 'Chapter', entry: 'Entry', game: 'Game', language: 'Language', edition: 'Ruleset / Age', settings: 'Settings', close: 'Close', offline: 'Offline downloads', download: 'Save this edition', downloadGame: 'Save all three Ages', cancel: 'Cancel', remove: 'Remove', empty: 'No matching articles', ready: 'Saved for offline reading', unavailable: 'Article unavailable' };
+const chinese: typeof english = { search: '搜索词条', chapter: '章节', entry: '词条', game: '游戏', language: '语言', edition: '规则 / 时代', settings: '设置', close: '关闭', offline: '离线下载', download: '保存当前版本', downloadGame: '保存全部三个时代', cancel: '取消', remove: '移除', empty: '没有匹配词条', ready: '已保存，可离线阅读', unavailable: '词条不可用' };
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
 export default function App() {
   const [page, setPage] = createSignal(import.meta.env.SSR ? getRequestEvent()!.locals.page as Page : initialPage());
-  const [query, setQuery] = createSignal(''), [chapter, setChapter] = createSignal(page().route?.section ?? '');
-  const [searchQuery, setSearchQuery] = createSignal('');
   const [error, setError] = createSignal(''), [busy, setBusy] = createSignal(false), [hydrated, setHydrated] = createSignal(false);
   const [saved, setSaved] = createSignal<InstalledPack[]>([]), [download, setDownload] = createSignal(false), [progress, setProgress] = createSignal(0);
   const [shellReady, setShellReady] = createSignal(false), [online, setOnline] = createSignal(true);
@@ -68,18 +67,8 @@ export default function App() {
   const ui = (key: keyof typeof english) => (route()?.locale.startsWith('zh-') ? chinese : english)[key];
   const profile = () => route() ? profileFor(library(), route()!) : undefined;
   const catalog = createMemo(() => page().catalog);
-  const index = createMemo(() => indexCatalog(catalog()));
-  const items = () => index().items;
-  const current = () => items().find(item => item.path === (route() ? articlePath(route()!) : ''));
-  const results = createDeferred(() => {
-    const source = index(), term = searchQuery(), section = chapter();
-    const compute = () => searchCatalog(source, term, section);
-    // Initial SSR/hydration and clearing are synchronous. Subsequent searches
-    // yield a browser task; createDeferred keeps previous results visible and
-    // prevents an obsolete async answer from replacing a newer query.
-    return import.meta.env.SSR || !term.trim() ? compute() : yieldToInput().then(compute);
-  });
-  const groups = createMemo(() => [...results().groups.keys()]);
+  const navigation = createArticleNavigation({ route, catalog });
+  const current = navigation.current;
   // Catalog order comes from each game's extracted Civilopedia chapters.
   const primarySections = () => page().catalog?.sections ?? [];
   const title = () => page().status === 404 ? ui('unavailable') : page().article?.title ?? (route()?.section ? page().catalog?.sections.find(section => section.id === route()!.section)?.name : profile()?.name) ?? 'Knowledge shapes civilization.';
@@ -97,31 +86,6 @@ export default function App() {
   const itemLink = (path: string) => { const [section, id] = path.split('/'); return href({ ...route()!, section, id }); };
   // Chapter overview routes are reserved for future trees and other chapter tools.
   const chapterLink = (section: Catalog['sections'][number]) => section.items[0] ? itemLink(section.items[0].path) : href({ ...route()!, section: section.id, id: '' });
-  async function searchKey(event: KeyboardEvent) {
-    // IME confirmation and native editing/modifier shortcuts belong to the input.
-    if (event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const input = document.getElementById('search') as HTMLInputElement | null;
-    if (!input?.value.trim() || !['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)) return;
-    const target = event.target;
-    if (target !== input && !(target instanceof HTMLAnchorElement)) return;
-    if (event.key === 'Escape') { event.preventDefault(); input.focus({ preventScroll: true }); return; }
-    // Result links retain their native Enter behavior and browser link actions.
-    if (event.key === 'Enter' && target !== input) return;
-    event.preventDefault();
-    const value = input.value;
-    await until(results);
-    // Do not move focus or open an old result after further typing/navigation.
-    if (!input.isConnected || input.value !== value || document.activeElement !== target) return;
-    const links = [...document.querySelectorAll<HTMLAnchorElement>('#article-results a')].filter(link => link.checkVisibility());
-    if (!links.length) return;
-    if (event.key === 'Enter') { links[0].click(); return; }
-    const position = links.indexOf(target as HTMLAnchorElement);
-    if (event.key === 'ArrowUp' && position === 0) { input.focus({ preventScroll: true }); return; }
-    const next = position < 0 ? (event.key === 'ArrowDown' ? 0 : links.length - 1)
-      : Math.min(links.length - 1, position + (event.key === 'ArrowDown' ? 1 : -1));
-    links[next].focus({ preventScroll: true });
-    links[next].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-  }
   async function navigate(url: URL, mode: 'push' | 'pop' | 'replace' = 'push', scroll = 0) {
     dismissChapterTooltips();
     const next = parseRoute(url.pathname), request = ++ticket;
@@ -140,8 +104,7 @@ export default function App() {
       }
       if (request !== ticket) return;
       const same = next && route() && packId(next) === packId(route()!);
-      if (!same) { setQuery(''); setSearchQuery(''); setChapter(next?.section ?? ''); setDownloadStatus(''); }
-      else setChapter(next?.section ?? '');
+      if (!same) setDownloadStatus('');
       if (mode === 'push') { history.replaceState({ scroll: scrollY }, ''); history.pushState({ scroll: 0 }, '', url.pathname); }
       if (mode === 'replace') history.replaceState({ scroll: 0 }, '', url.pathname);
       setPage({ route: next, library: library(), catalog, article, status: 200 });
@@ -162,7 +125,11 @@ export default function App() {
         if (!robots) { robots = document.createElement('meta'); robots.name = 'robots'; document.head.append(robots); } robots.content = 'noindex';
       } else robots?.remove();
       document.querySelector('meta[name="description"]')?.setAttribute('content', article ? plain(article.chapters[0]?.paragraphs[0] ?? article.title).slice(0, 170) : 'Explore Civilization V, VI and VII.');
-      requestAnimationFrame(() => { document.getElementById('article-title')?.focus({ preventScroll: true }); window.scrollTo(0, scroll); });
+      requestAnimationFrame(() => {
+        document.getElementById('article-title')?.focus({ preventScroll: true });
+        if (mode === 'push' && next?.id && matchMedia('(max-width: 850px)').matches) document.querySelector('main')?.scrollIntoView({ block: 'start', behavior: 'instant' });
+        else window.scrollTo(0, scroll);
+      });
     } catch (failure) {
       if (request === ticket) {
         setError(failure instanceof Error ? failure.message : 'Content could not be loaded.');
@@ -230,26 +197,20 @@ export default function App() {
     }
     return () => { document.removeEventListener('click', click); removeEventListener('popstate', pop); removeEventListener('online', connection); removeEventListener('offline', connection); removeEventListener('scroll', dismissTooltips, true); removeEventListener('resize', dismissTooltips); controller?.abort(); history.scrollRestoration = 'auto'; };
   });
-  const EntryList = (props: { group: string }) => <ul><For each={results().groups.get(props.group) ?? []}>{item => <li><a href={itemLink(item.path)} aria-current={item.path === (route() ? articlePath(route()!) : '') ? 'page' : undefined}><span>{item.name}</span><small>{plain(item.section)}</small></a></li>}</For></ul>;
+  const LanguageSelect = (props: { id: string }) => <><label class={props.id === 'language' ? 'sr-only' : undefined} for={props.id}>{ui('language')}</label><select class="header-select language-select" id={props.id} name="language" value={route()!.locale} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href({ ...route()!, locale: select.value }), location.href)); select.value = route()!.locale; }}><For each={profile()!.locales}>{locale => <option value={locale.id} lang={locale.id}>{locale.name}</option>}</For></select></>;
   return <div class="app" data-game={route()?.game} data-hydrated={hydrated() ? 'true' : 'false'}>
     <a class="skip" href="#article-title">Skip to article</a>
     <header class="masthead"><div class="brand-group"><a class="brand-seal" href="/" aria-label="Civilopedia home"><img class="seal" src="/icons/icon-512.png" width="144" height="144" alt="" /></a><div class="brand-copy"><a class="brand" href="/">Civilopedia</a><Show when={route()} fallback={<small class="brand-subtitle">The Civilization Encyclopedia</small>}><div class="header-selectors">
       <label class="sr-only" for="game">{ui('game')}</label><select class="header-select" id="game" name="game" value={route()!.game} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href(defaultRoute(select.value as Game)), location.href)); select.value = route()!.game; }}><For each={library().games}>{game => <option value={game.id}>{game.name}</option>}</For></select>
       <label class="sr-only" for="edition">{ui('edition')}</label><select class="header-select" id="edition" name="edition" value={route()!.profile} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(variantLink(select.value), location.href)); select.value = route()!.profile; }}><For each={library().games.find(game => game.id === route()!.game)?.profiles}>{edition => <option value={edition.id}>{edition.name}</option>}</For></select>
-    </div></Show></div></div><div class="header-actions"><Show when={profile()}><label class="sr-only" for="language">{ui('language')}</label><select class="header-select language-select" id="language" name="language" value={route()!.locale} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href({ ...route()!, locale: select.value }), location.href)); select.value = route()!.locale; }}><For each={profile()!.locales}>{locale => <option value={locale.id} lang={locale.id}>{locale.name}</option>}</For></select></Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></header>
+    </div></Show></div></div><div class="header-actions"><Show when={profile()}><div class="header-language"><LanguageSelect id="language" /></div></Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></header>
     <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label="Chapters"><For each={primarySections()}>{section => <ChapterLink url={chapterLink(section)} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
     <div class={route() && page().catalog ? 'workspace' : 'landing'}>
-      <Show when={route() && page().catalog}><Rail>
-        <search class="rail-search" aria-label={ui('search')}>
-          <label class="sr-only" for="search">{ui('search')}</label>
-          <div class="search-field"><input id="search" name="q" type="search" placeholder={route()!.locale.startsWith('zh-') ? '搜索所有章节…' : 'Search all chapters…'} aria-controls="article-results" value={query()} spellcheck={false} autocapitalize="none" onKeyDown={searchKey} onInput={event => { setQuery(event.currentTarget.value); if (!event.isComposing) setSearchQuery(event.currentTarget.value); }} onCompositionEnd={event => { setQuery(event.currentTarget.value); setSearchQuery(event.currentTarget.value); }} /><span class="search-symbol" aria-hidden="true" /></div>
-          <p class="search-status" role="status">{results().term ? (route()!.locale.startsWith('zh-') ? `${results().items.length} 个匹配词条` : `${results().items.length} matching articles`) : ''}</p>
-        </search>
-        <nav id="article-results" class={results().term ? "article-list searching" : "article-list"} aria-label="Articles" aria-busy={isPending(results) ? 'true' : 'false'} onKeyDown={searchKey}><For each={groups()}>{group => <Show when={!!group && groups().length > 1} fallback={<EntryList group={group} />}><EntryGroup label={group} reveal={!!results().term || group === (current()?.group || current()?.section)}><EntryList group={group} /></EntryGroup></Show>}</For><Show when={!results().items.length}><p class="empty">{page().catalog!.full ? ui('empty') : 'Open a chapter to browse all entries.'}</p></Show></nav>
-      </Rail></Show>
+      <Show when={route() && page().catalog}><Rail><ArticleNavigator route={route()!} catalog={page().catalog!} navigation={navigation} mode="desktop" labels={{ search: ui('search'), close: ui('close'), empty: ui('empty') }} /></Rail></Show>
       <main aria-busy={busy() ? 'true' : 'false'}>
         <Show when={error() && !settingsOpen()}><p role="alert" class="error">{error()} <button onClick={() => void navigate(new URL(location.href), 'replace')}>Retry</button></p></Show>
-        <Show when={route()}><nav class="breadcrumb" aria-label="Breadcrumb"><span>{page().article?.section ?? profile()?.name}</span><Show when={page().article}><span aria-hidden="true">›</span><span>{plain(title())}</span></Show></nav></Show>
+        <Show when={route()}><Breadcrumb route={route()!} catalog={page().catalog} chapterLabel={page().article?.section ?? profile()?.name ?? ''} title={title()} labels={{ chapter: ui('chapter'), entry: ui('entry'), search: ui('search') }} searchOpen={navigation.expanded()} onSearch={() => navigation.setExpanded(value => !value)} /></Show>
+        <Show when={route() && page().catalog}><section id="breadcrumb-search-panel" class="breadcrumb-search-panel" hidden={!navigation.expanded()} aria-label={ui('search')}><Show when={navigation.expanded()}><ArticleNavigator route={route()!} catalog={page().catalog!} navigation={navigation} mode="mobile" labels={{ search: ui('search'), close: ui('close'), empty: ui('empty') }} /></Show></section></Show>
         <div class="article-heading"><p class="eyebrow">{route() ? `CIVILIZATION ${route()!.game} · ${route()!.locale}` : 'A REFERENCE ACROSS CIVILIZATIONS'}</p><h1 id="article-title" tabindex="-1">{plain(title())}</h1></div>
         <Show when={page().status === 404}><p>This article or edition is unavailable. Choose an installed edition or return to the library.</p><a href="/">Open library</a></Show>
         <Show when={!route()}><p class="intro">Explore the people, ideas and discoveries that shape a civilization. Choose an encyclopedia, then follow its stories across rulesets and Ages.</p><div class="game-grid"><For each={library().games}>{game => <section class="game-card"><span class="edition-numeral">{({ '5': 'V', '6': 'VI', '7': 'VII' })[game.id]}</span><h2>{game.name}</h2><For each={game.profiles}>{edition => <a href={href({ game: game.id, profile: edition.id, locale: 'en-US', section: '', id: '' })}><span>{edition.name}<small>{edition.articles.toLocaleString()} articles · {edition.locales.length} languages{edition.status === 'pilot' ? ' · data preview' : ''}</small></span><span aria-hidden="true">↗</span></a>}</For></section>}</For></div></Show>
@@ -265,6 +226,7 @@ export default function App() {
         <form method="dialog"><button class="settings-close" autofocus aria-label={ui('close')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></form>
       </header>
       <div class="settings-body">
+        <Show when={profile()}><div class="settings-language"><LanguageSelect id="settings-language" /></div></Show>
         <Show when={error() && settingsOpen()}><p role="alert" class="error">{error()}</p></Show>
         <section class="downloads" aria-labelledby="downloads-title">
           <h3 id="downloads-title">{ui('offline')}</h3>
