@@ -3,8 +3,6 @@ import { slug, plain, type Article, type Catalog, type Image } from '../../../sr
 import { readArtwork, nativeImage, datasetSources, type Dataset } from '../runtime.ts';
 import { loadCiv7, civ7Localizer, civ7Path } from '../../../src/lib/civ7.ts';
 import { civ7ArticleView, civ7BrowseView } from '../../../src/lib/civ7-view.ts';
-import { readableKey } from '../../../src/lib/civ-format.ts';
-const nice = (text: string) => readableKey(text.replace(/^(?:TXT_KEY_|LOC_)/, ''));
 
 export function loadCiv7Datasets(bundle: GameData): Dataset[] {
   const datasets: Dataset[] = [];
@@ -24,7 +22,9 @@ export function loadCiv7Datasets(bundle: GameData): Dataset[] {
       for (const entry of profile.pages) {
         const view = civ7ArticleView(profile, entry, t, locale.slug), path = civ7Path(entry);
         const article: Article = { path, identity: path, title: view.title, section: view.section, chapters: view.chapters,
-          facts: view.sidebar.map(box => ({ title: box.title, rows: box.rows.map(row => ({ kind: 'text', text: row.label + (row.icon ? ' · ' + nice(row.icon.replace(/^YIELD_/, '')) : ''), value: row.value, images: row.icon ? [inlineIcon(row.icon)].filter((icon): icon is Image => !!icon) : undefined })) })),
+          facts: view.sidebar.map(box => ({ title: box.title, rows: box.rows.map(row => row.icon
+            ? { kind: 'text', text: `${row.label} [icon:${row.icon}] ${row.value}` }
+            : { kind: 'text', text: row.label, value: row.value }) })),
           portrait: nativeImage(bundle, art.portraits[entry.key]),
           quotes: view.quote ? [view.quote] : [], icons: {}, notices: [],
         };

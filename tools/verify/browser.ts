@@ -204,6 +204,20 @@ try {
     assert.ok((await tab.request.get(origin + sprite)).ok());
     await tab.screenshot({ path: `${paths.reports}/civ7-native-inline-icons.png` });
     checks.push('VII inline gold and sidebar yields use native game sprites with original colors');
+    for (const age of ['antiquity', 'exploration', 'modern']) {
+      await tab.goto(origin + `/civilization/7/${age}/en-US/improvements/improvement-hawelt/`);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      const cost = tab.locator('.fact-row').filter({ hasText: 'Base Cost' });
+      assert.equal(await cost.count(), 1);
+      assert.equal((await cost.innerText()).replace(/\s+/g, ' ').trim(), 'Base Cost 40');
+      assert.equal(await cost.evaluate(row => {
+        const icon = row.querySelector('svg.inline-icon');
+        return icon?.parentElement === row.firstElementChild &&
+          icon.previousElementSibling?.textContent?.trim() === 'Base Cost' &&
+          icon.nextElementSibling?.textContent?.trim() === '40';
+      }), true, 'The production icon sits between Base Cost and 40 in one inline phrase');
+    }
+    checks.push('VII Hawelt cost places the native hammer between its label and amount in all three Ages');
     await tab.goto(origin + '/civilization/7/antiquity/en-US/leaders/leader-gilgamesh/');
     await tab.locator('[data-hydrated="true"]').waitFor();
     const trait = tab.locator('article section').first();

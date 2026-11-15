@@ -32,11 +32,19 @@ test('VII uses native font artwork for inline tokens and sidebar costs in every 
     }
     const warrior = articles.get('units/unit-warrior');
     if (warrior) {
-      const costs = warrior.facts.flatMap(box => box.rows).filter(row => row.images?.length);
+      const costs = warrior.facts.flatMap(box => box.rows).filter(row => /\[icon:YIELD_/.test(row.text));
       assert.ok(costs.length >= 2, 'Production and gold costs both have artwork');
-      assert.ok(costs.every(row => row.images!.every(icon => icon.cell === 64)));
-      assert.ok(new Set(costs.flatMap(row => row.images!.map(icon => `${icon.x},${icon.y}`))).size >= 2);
+      assert.ok(costs.every(row => row.value === undefined && !row.images?.length), 'Costs render as one inline phrase');
+      const icons = costs.map(row => warrior.icons[row.text.match(/\[(icon:YIELD_\w+)\]/)![1].toUpperCase()]);
+      assert.ok(icons.every(icon => icon.cell === 64));
+      assert.ok(new Set(icons.map(icon => `${icon.x},${icon.y}`)).size >= 2);
     }
+    const hawelt = articles.get('improvements/improvement-hawelt')!;
+    const cost = hawelt.facts.flatMap(box => box.rows).find(row => row.text.includes('[icon:YIELD_PRODUCTION]'))!;
+    assert.ok(cost, 'Hawelt has a production cost in every Age and locale');
+    assert.match(cost.text, /^.+ \[icon:YIELD_PRODUCTION\] 40$/);
+    assert.equal(cost.value, undefined);
+    assert.equal(cost.images, undefined, 'The hammer replaces the yield name at its inline position');
   }
   assert.ok(count > 50000, 'Check localized content coverage, including translated token aliases');
 });
