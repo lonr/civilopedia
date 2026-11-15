@@ -4,6 +4,8 @@ This project uses Solid 2 + Start Mode in `@solidjs/vite-plugin`. Do not reintro
 
 Start the local server in the background with `pnpm dev`. Manage it with `pnpm dev:status`, `pnpm dev:logs`, and `pnpm dev:stop`. The dev server uses port 4420. `pnpm preview` serves the built static artifact.
 
+The dev server automatically regenerates normalized application data when `data/`, extraction adapters, shared data libraries, public assets, or `tools/build/prepare.ts` change, then reloads the browser. Regeneration is validated and staged; failures retain the previous generation and appear in the browser error overlay and dev logs. Component and CSS edits use normal Vite hot reload.
+
 ## Architecture
 
 One application serves Civilization V, VI and VII. Keep game extraction adapters separate, preserve profile/Age article variants, and share navigation, safe text rendering and offline storage. No pnpm workspace is needed while there is one application.

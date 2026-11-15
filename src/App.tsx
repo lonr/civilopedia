@@ -87,7 +87,7 @@ export default function App() {
   const title = () => page().status === 404 ? ui('unavailable') : page().article?.title ?? (route()?.section ? page().catalog?.sections.find(section => section.id === route()!.section)?.name : profile()?.name) ?? 'Knowledge shapes civilization.';
   function defaultRoute(game: Game): Route {
     const target = library().games.find(row => row.id === game)!;
-    const preferred = target.profiles.at(-1)!;
+    const preferred = target.profiles[0];
     return { game, profile: preferred.id, locale: preferred.locales.some(locale => locale.id === route()?.locale) ? route()!.locale : 'en-US', section: '', id: '' };
   }
   function variantLink(profileId: string): string {

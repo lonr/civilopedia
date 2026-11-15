@@ -5,6 +5,9 @@ import { loadDatasets, media } from '../data/load.ts';
 import { href, type Library, type Route, type Asset, type Pack } from '../../src/app/model.ts';
 import { paths } from './target.ts';
 const start = performance.now();
+// Watch-mode preparation is published only after the complete dataset validates.
+const generated = process.argv.includes('--staging') ? `${paths.generated}/.next` : paths.generated;
+const publicDirectory = `${generated}/public`;
 const datasets = await loadDatasets(paths.target);
 const digest = createHash('sha256');
 for (const file of [...new Set(datasets.flatMap(dataset => dataset.sources)), 'pnpm-lock.yaml', 'tools/data/load.ts', 'tools/build/prepare.ts', 'tools/build/target.ts'].sort()) digest.update(file).update(readFileSync(file));
@@ -19,9 +22,11 @@ digest.update(JSON.stringify({ target: paths.target, site: site?.origin ?? null,
 const version = digest.digest('hex').slice(0, 16);
 const library: Library = { version, site: site?.origin ?? null, noindex, games: ['7', '6', '5'].flatMap(id => {
   const games = datasets.filter(dataset => dataset.game === id);
+  // Expansions are newest first; VII Ages retain their progression order.
+  if (id !== '7') games.reverse();
   return games.length ? [{ id: games[0].game, name: 'Civilization ' + ({ '5': 'V', '6': 'VI', '7': 'VII' }[id]), profiles: games.map(dataset => dataset.profile) }] : [];
 }) };
-const root = resolve(paths.public); rmSync(root, { recursive: true, force: true }); mkdirSync(root, { recursive: true });
+const root = resolve(publicDirectory); rmSync(root, { recursive: true, force: true }); mkdirSync(root, { recursive: true });
 function json(path: string, value: unknown): Asset {
   const bytes = Buffer.from(JSON.stringify(value)); const file = resolve(root, '.' + path); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes);
   return { url: path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
@@ -58,9 +63,9 @@ for (const file of media.values()) { const output = resolve(root, '.' + file.url
 for (const name of ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) { mkdirSync(resolve(root, 'icons'), { recursive: true }); copyFileSync('public/images/icons/' + name, resolve(root, 'icons', name)); }
 json('/manifest.webmanifest', { id: '/', name: 'Civilopedia', short_name: 'Civilopedia', start_url: '/', scope: '/', display: 'standalone', background_color: '#101c22', theme_color: '#14232a', icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] });
 writeFileSync(resolve(root, '_headers'), `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n${noindex ? '  X-Robots-Tag: noindex\n' : ''}${library.games.some(game => game.id === '5') ? '/civilization/5/*\n  X-Robots-Tag: noindex\n' : ''}/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/media/*\n  Cache-Control: public, max-age=31536000, immutable\n/content/*\n  Cache-Control: public, max-age=31536000, immutable\n/sw.js\n  Cache-Control: no-cache\n`);
-mkdirSync(paths.generated, { recursive: true });
-writeFileSync(`${paths.generated}/library.json`, JSON.stringify(library));
-writeFileSync(`${paths.generated}/routes.json`, JSON.stringify(routes));
-writeFileSync(`${paths.generated}/packs.json`, JSON.stringify(packs));
-writeFileSync(`${paths.generated}/inventory.json`, JSON.stringify(inventories));
+mkdirSync(generated, { recursive: true });
+writeFileSync(`${generated}/library.json`, JSON.stringify(library));
+writeFileSync(`${generated}/routes.json`, JSON.stringify(routes));
+writeFileSync(`${generated}/packs.json`, JSON.stringify(packs));
+writeFileSync(`${generated}/inventory.json`, JSON.stringify(inventories));
 console.log(`Prepared ${routes.length} routes, ${packs.length} offline editions and ${media.size} images in ${((performance.now() - start) / 1000).toFixed(1)}s.`);
