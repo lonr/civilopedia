@@ -58,8 +58,9 @@ Checked-in V/VII extraction manifests under `data/civ<game>/manifests/` retain n
 
 ## Validation
 
-`pnpm typecheck` covers all TypeScript tools. Node tests are in `tests/`, native
-extraction tests in `tests/assets/`, and snapshot/localization tests in
+`pnpm typecheck` covers all TypeScript tools. Node tests are grouped under
+`tests/app/`, `tests/data/` and `tests/tooling/` (see the [test guide](../tests/README.md)).
+Native extraction tests are in `tests/assets/`, and snapshot/localization tests in
 `tests/snapshots/`. Browser tests run against the corresponding built preview and
 exercise offline restart behavior. Verify combined/per-game parity after changing
 adapter or build boundaries. Documentation contains the current module paths;

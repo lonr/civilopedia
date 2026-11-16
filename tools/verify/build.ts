@@ -86,7 +86,7 @@ for (const pack of packs) {
     bytes: selected.reduce((sum, pack) => sum + pack.bytes, 0),
   }, `Incorrect build-time download summary: ${pack.id}`);
 }
-assert.ok(files.every(file => !/\.(?:astro|tsx?|map|sqlite|db)$/.test(file)), 'Build-only content is deployed');
+assert.ok(files.every(file => !/\.(?:tsx?|map|sqlite|db)$/.test(file)), 'Build-only content is deployed');
 assert.ok(!files.some(file => file.includes('/server/')));
 const js = files.filter(file => file.endsWith('.js') && !file.endsWith('/sw.js'));
 const limit = Number(process.env.ASSET_FILE_LIMIT ?? 100000); assert.ok([20000, 100000].includes(limit));

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import type {ContentData} from '../src/lib/content-types.ts';
-import {isPriorityChapter} from '../src/lib/chapter-order.ts';
+import type {ContentData} from '../../src/lib/content-types.ts';
+import {isPriorityChapter} from '../../src/lib/chapter-order.ts';
 
 const data:ContentData=JSON.parse(readFileSync('tests/fixtures/civ6/standard/content.json','utf8'));
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import type {ContentData} from '../src/lib/content-types.ts';
+import type {ContentData} from '../../src/lib/content-types.ts';
 const content:ContentData=JSON.parse(readFileSync('tests/fixtures/civ6/standard/content.json','utf8'));
 const report: {pageCount:number;prerequisiteLinks:number;progressionLinks:number;mismatches:unknown[];pages:Array<{key:string;required:string[];leadsTo:string[]}>}=JSON.parse(readFileSync('docs/audits/civ6/research-facts-audit.json','utf8'));
 function links(key:string,box:string){

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadGameData, readJSON, profileFile, type Artwork } from '../src/lib/game-data.ts';
+import { loadGameData, readJSON, profileFile, type Artwork } from '../../src/lib/game-data.ts';
 
 const data = loadGameData('6');
 const art = readJSON<Artwork>(profileFile(data, 'standard', 'artwork.json'));

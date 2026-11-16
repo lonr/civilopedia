@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import {makeLocalizer} from '../src/lib/civ-format.ts';
+import {makeLocalizer} from '../../src/lib/civ-format.ts';
 import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {spawnSync} from 'node:child_process';
-import {auditResearchFacts} from '../tools/data/civ6/research-facts.ts';
-import type {GameEntry} from '../src/lib/content-types.ts';
+import {auditResearchFacts} from '../../tools/data/civ6/research-facts.ts';
+import type {GameEntry} from '../../src/lib/content-types.ts';
 
 test('random prerequisites are hidden without suppressing real relationship errors',()=>{
  const db=new DatabaseSync(':memory:');

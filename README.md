@@ -1,6 +1,6 @@
 # Civilopedia
 
-A multilingual reference for Civilization V, VI and VII, built with **Solid 2 + Start Mode**. One application provides persistent client navigation, localized chapter data, prerendered article HTML and independent offline editions. The Astro frontend has been removed.
+A multilingual reference for Civilization V, VI and VII, built with **Solid 2 + Start Mode**. One application provides persistent client navigation, localized chapter data, prerendered article HTML and independent offline editions.
 
 ## Development
 
@@ -49,7 +49,7 @@ V now includes composed native prose, numbered leader/civilization histories, ne
 
 `public/` holds shared application icons and site assets. Game artwork is stored exclusively in normalized datasets; native exporters write private export directories. Vite uses `generated/public/` as its public directory. Only the selected client directory (`dist/client/` or `dist/civ<game>/client/`) is deployed; `dist/server/` is used to prerender and is not uploaded. No raw translations, game UI source, fonts or databases are published.
 
-See [game artwork management](docs/game-assets.md) for checksum inventories, profile-specific artwork, and removal of retired VI interface textures.
+See [game artwork management](docs/game-assets.md) for checksum inventories and profile-specific artwork.
 
 ## Production candidate
 
@@ -63,7 +63,9 @@ pnpm exec wrangler deploy --config wrangler.jsonc --dry-run
 
 The default build is noindex. An indexable build requires an explicit `SITE_URL`. The build generates canonical/language alternate links and bounded sitemap files, verifies every route and cross-profile destination, validates offline pack checksums, and measures output files and bytes. It warns above 90,000 files and enforces `ASSET_FILE_LIMIT` (default 100,000, the Paid Worker budget; set 20,000 for Free).
 
-`pnpm deploy:assets` reruns the complete verifier and uploads the existing selected client artifact. Confirm the target account and hostname before a public release. No deployment is performed by normal build or browser checks. For details see [Cloudflare builds](docs/cloudflare-builds.md) and the [replacement plan](docs/solid-production-migration.md).
+`pnpm deploy:assets` reruns the complete verifier and uploads the existing selected client artifact. Confirm the target account and hostname before a public release. No deployment is performed by normal build or browser checks. For details see [Cloudflare builds](docs/cloudflare-builds.md).
+
+See the [documentation index](docs/README.md) and [test guide](tests/README.md) for maintained workflows and suite responsibilities.
 
 ## Data audits
 
@@ -72,7 +74,7 @@ python3 -m unittest discover -s tests/assets -v
 pnpm test:snapshots
 ```
 
-Keep the native capture, localization, fact ordering and artwork audit tests when changing adapters. Retired Astro DOM/style assertions have been replaced by browser tests of the Solid application and offline-pack transaction tests.
+Keep the native capture, localization, fact ordering and artwork audit tests when changing adapters. Browser tests cover the Solid application; unit tests cover offline-pack transactions.
 
 Game content and artwork belong to Firaxis Games, 2K, Take-Two Interactive and their respective owners. This is an unofficial fan project.
 

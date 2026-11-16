@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadDatasets, media } from '../tools/data/load.ts';
+import { loadDatasets, media } from '../../tools/data/load.ts';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadGameData, readJSON, type Artwork } from '../src/lib/game-data.ts';
+import { loadGameData, readJSON, type Artwork } from '../../src/lib/game-data.ts';
 
 test('VI navigation uses the verified HD sheet in every profile without replacing native inline artwork', () => {
   const mappingPath = 'tools/data/civ6/manifests/chapter-icons.json';

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { loadGameData, gameProfiles } from '../src/lib/game-data.ts';
+import { loadGameData, gameProfiles } from '../../src/lib/game-data.ts';
 
 function fixture(root: string, game: '5' | '6' | '7') {
   const directory = join(root, 'civ' + game);

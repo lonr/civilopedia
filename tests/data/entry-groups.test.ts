@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {orderedEntryGroups} from '../src/lib/entry-groups.ts';
-import type {ContentData,GameEntry} from '../src/lib/content-types.ts';
+import {orderedEntryGroups} from '../../src/lib/entry-groups.ts';
+import type {ContentData,GameEntry} from '../../src/lib/content-types.ts';
 
 test('native group order is preserved independently of page order',()=>{
  const data:ContentData=JSON.parse(readFileSync('tests/fixtures/civ6/standard/content.json','utf8'));

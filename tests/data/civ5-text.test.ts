@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { civ5Localizer } from '../tools/data/civ5/text.ts';
+import { civ5Localizer } from '../../tools/data/civ5/text.ts';
 import { readFileSync } from 'node:fs';
-import { parseRichText } from '../src/lib/rich-text.ts';
+import { parseRichText } from '../../src/lib/rich-text.ts';
 
 test('V Bogotá history preserves two paragraph breaks without the redundant XML newline', () => {
   const rows = JSON.parse(readFileSync('data/civ5/profiles/brave-new-world/locales/en-US.json', 'utf8'));

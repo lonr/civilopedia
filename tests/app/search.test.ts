@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { indexCatalog, searchCatalog } from '../src/app/search.ts';
-import type { Catalog } from '../src/app/model.ts';
+import { indexCatalog, searchCatalog } from '../../src/app/search.ts';
+import type { Catalog } from '../../src/app/model.ts';
 
 const catalog: Catalog = {
   game: '6', profile: 'standard', locale: 'en-US', full: true,

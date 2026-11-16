@@ -1,6 +1,6 @@
 ## Development
 
-This project uses Solid 2 + Start Mode in `@solidjs/vite-plugin`. Do not reintroduce Astro or compatibility layers for the retired frontend.
+This project uses Solid 2 + Start Mode in `@solidjs/vite-plugin`.
 
 Start the local server in the background with `pnpm dev`. Manage it with `pnpm dev:status`, `pnpm dev:logs`, and `pnpm dev:stop`. The dev server uses port 4420. `pnpm preview` serves the built static artifact.
 

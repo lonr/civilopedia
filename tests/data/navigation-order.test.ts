@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadDatasets } from '../tools/data/load.ts';
-import { indexCatalog, searchCatalog } from '../src/app/search.ts';
+import { loadDatasets } from '../../tools/data/load.ts';
+import { indexCatalog, searchCatalog } from '../../src/app/search.ts';
 
 test('native chapter order and standalone introductions survive all catalog adapters and locales', async () => {
   for (const dataset of await loadDatasets()) for (const catalog of dataset.catalogs) {

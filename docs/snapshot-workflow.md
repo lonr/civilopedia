@@ -1,6 +1,6 @@
-# Snapshot capture and expansion candidates
+# Native capture and dataset workflow
 
-The production snapshot remains Standard. Expansion imports currently produce private experimental candidates only. These candidates are for comparing captured data and auditing localization, prose and artwork before publication.
+All three games build from complete normalized datasets under `data/civ<game>/`. Native captures and extraction candidates are private inputs to those datasets, never build fallbacks. Use this guide when refreshing native inputs; ordinary builds need no installed games. See the [dataset contract and complete import flags](../data/README.md).
 
 ## Preserve a working baseline
 
@@ -29,7 +29,7 @@ Each capture contains:
 - `manifest.json`: schema version, game/build, hashes, source paths, modification times, observed profile and explicit limitations.
 - `cache/`: copied databases; never use these as public website assets.
 - `component-evidence.json`: VI's final target-package/application sequence, where available.
-- `inventory.json`: query-derived VI/VII article identities, active sections, rejected rows and limitations. V explicitly reports that a Lua adapter is still needed.
+- `inventory.json`: query-derived VI/VII article identities, active sections, rejected rows and limitations. The generic V snapshot inventory does not enumerate articles; run V's separate Lua capture adapter below.
 - `localization-report.json`: per-locale record counts and missing article-name keys. This is not a full prose/grammar coverage audit.
 
 VII binds the single active Age from the database. A capture with zero or multiple active Ages fails. VI ruleset inference requires both a gameplay marker and completed component log evidence; the configuration table's list of available rulesets is not treated as the active setting. Modes and scenario remain unknown until separately established. All captured profiles are `observed-not-certified`.
@@ -45,10 +45,10 @@ pnpm snapshot compare \
 
 Comparison counts route additions/removals and identifies unambiguous entity moves using layout/type identity. Generic introductory pages are not considered stable entities. It does not compare prose or facts and does not attribute changes to a DLC package.
 
-## Extract a private VI expansion candidate
+## Extract a private VI candidate
 
 ```sh
-pnpm import -- \
+pnpm capture:civ6 -- \
   --cache artifacts/snapshots/civ6-session/cache \
   --snapshot artifacts/snapshots/civ6-session \
   --assets '/absolute/path/to/Civ6.app/Contents/Assets' \
@@ -57,355 +57,99 @@ pnpm import -- \
   --output artifacts/candidates/civ6-gathering-storm
 ```
 
-Use a new output directory for every attempt. Expansion imports require a checksum-verified capture whose observed ruleset matches the requested ruleset. They cannot default to writing production data. `rise-and-fall` uses the same mechanism but has not yet been exercised against a real captured Rise and Fall session.
+Use a new output directory for every attempt. Expansion imports require a checksum-verified capture whose observed ruleset matches the requested ruleset. The capture command writes a private candidate; `pnpm data:import 6` installs the complete normalized game separately. Repeat for `standard`, `rise-and-fall` and `gathering-storm` with matching captures. All three profiles are required by the normalized VI importer.
 
 Native fact sources resolve in Expansion2 → Expansion1 → Base order for Gathering Storm, and Expansion1 → Base for Rise and Fall. Selected source paths and hashes are recorded in `data/capture-provenance.json`. Mode and third-party UI overrides are not supported. This explicit overlay is provisional until verified against each profile's applied import actions.
 
-`candidate-status.json` starts as `incomplete` and changes to `extracted-unverified` only after the exporter finishes. Both states have `publishable: false`. Failed attempts may retain partial data alongside the incomplete marker; never consume them as complete snapshots. The candidate contains normalized articles, translations, catalogs, captured native facts and a research relationship audit. Its artwork evidence points to local extraction output.
+`candidate-status.json` starts as `incomplete` and changes to `extracted-unverified` only after the exporter finishes. Both states have `publishable: false`. Failed attempts may retain partial data alongside the incomplete marker; never consume them as complete snapshots. The candidate contains native-schema articles, translations, catalogs, captured native facts and a research relationship audit. Its artwork evidence points to local extraction output.
 
 The independent technology/civic audit checks direct prerequisite/progression edges. XP2 `RandomPrereqs` suppresses displayed prerequisites as the native layouts do; it does not suppress progression checks or unrelated missing edges. This is static reference capture, not a simulation of hidden live-player research trees.
 
-## First execution results — 2026-11-06
+## Prepare VI artwork and localization
 
-Local outputs:
-
-- Baseline: `artifacts/baselines/pre-expansion-2026-11-06/`.
-- Captures: `artifacts/snapshots/civ5-observed-2026-11-06/`, `civ6-observed-2026-11-06/`, `civ7-observed-2026-11-06/`.
-- Completed experimental candidate: `artifacts/candidates/civ6-gs-03/`.
-- Comparison: `artifacts/research/civ6-profile-diff-2026-11-06.json`.
-
-VI reproduces 1,776 entries in 18 sections, with 699 added route identities, 44 removed route identities and 21 unambiguous moved leader identities relative to the current 1,121-entry snapshot. VII reproduces 591 database candidates for Antiquity, before runtime filtering. V's page inventory remains unimplemented rather than estimating from table counts.
-
-The first candidate lacked 677 names in each language because the localization cache was incomplete for the active expansion.
-
-## Gathering Storm localization and prose replay
-
-The current candidate is `artifacts/candidates/civ6-gs-official-01/`, built from the live official-pack session. The same expansion import command now replays `UpdateText` files in the order recorded in the final completed gameplay component sequence. It resolves each relative path through the matching in-game action in a targeted package's `.modinfo`. This picks Gathering Storm's bundled versions of inherited Rise and Fall files. Pre-configuration loads are outside this replay.
-
-`data/localization-replay.json` records package owners, source hashes, order and per-file outcomes. The replay supports English table aliases, localized replacements and deletion by tag or language. Row inserts preserve an existing row and report differing values. Unsupported files are reported and skipped as a unit. In the observed capture, 239 files replayed and 19 were skipped because the game logged failed loads. Those failures include China-specific XML and other absent paths. The replay is a reconstruction over the captured cache. It still needs comparison against a matched in-game localization database.
-
-The replay resolved all 677 previously missing article names per locale. `data/localization-coverage.json` reports 9,016 direct and embedded text keys, including native expression dependencies with complete coverage in all twelve locales. This count excludes structural prefixes. The audit cannot see paragraphs omitted before export or validate grammatical formatting.
-
-The candidate matches the captured inventory of 1,776 pages. A cross-check against the gameplay database confirmed description chapters on all 8 Governors, 48 Governor Promotions and 150 Historic Moments. The existing native fact and research relationship checks still pass.
-
-## Audit expansion artwork
-
-Native candidates are extraction inputs, not build-ready datasets. The audit is tied to the candidate content hash. Run it first, then publish decoded artwork as shown below.
-
-The expansion import records the portrait requests made by the native page layouts in `data/native-portraits.json`. Audit them together with the chapter and sidebar icons using the existing BLP extraction:
+Extract UI packages with the [BLP tools](blp-extraction.md), then audit and publish artwork for each candidate:
 
 ```sh
 python3 -m tools.data.civ6.audit_artwork \
-  --snapshot artifacts/snapshots/civ6-gs-official-2026-11-06 \
-  --candidate artifacts/candidates/civ6-gs-official-01 \
+  --snapshot artifacts/snapshots/civ6-session \
+  --candidate artifacts/candidates/civ6-gathering-storm \
   --assets '/absolute/path/to/Civ6.app/Contents/Assets' \
   --extracted artifacts/blp \
-  --output artifacts/candidates/civ6-gs-official-01/data/artwork-audit.json
-```
-
-Publish the audited images without generating a preview frontend:
-
-```sh
+  --output artifacts/candidates/civ6-gathering-storm/data/artwork-audit.json
 python3 -m tools.data.civ6.artwork \
-  --candidate artifacts/candidates/civ6-gs-official-01 --extracted artifacts/blp
-```
-
-Publication rejects unresolved images and records its provenance. Repeat the audit/publication for each VI ruleset before running `pnpm data:import 6`.
-
-VI navigation uses the reviewed AI-generated `design/CivilopediaChapter128.png`
-sheet instead of the native 32px chapter atlas. The 1024 × 384 PNG contains
-128px cells in the same eight-column order. Its checksum and explicit section
-coordinates live in `tools/data/civ6/manifests/chapter-icons.json`. The sheet
-contains all 19 symbols: Improvements, Governors and Historic Moments occupy
-the first three cells of the third row. Each profile selects its own chapters;
-all navigation icons use the HD sheet. Update the manifest when replacing the
-sheet. The VI importer verifies the source checksum,
-dimensions and complete section coverage, encodes the sheet through the shared
-image publisher, and records `chapterArtwork` provenance for all three rulesets.
-Only `artwork.chapters` uses this replacement; native icons and portraits retain
-their audited artwork. The normalized WebP and manifests are build inputs;
-the design PNG is not published directly.
-
-The audit loads the base XML and the logged gameplay `UpdateIcons` files, tracks source ownership, follows aliases and validates atlas bounds and selected PNG hashes. It resolved 1,413 of 1,420 native portrait requests and all 18 chapter icons against 167 extracted textures. Five portrait requests have competing same-size atlas cells. Two unit layouts request icons that lack an exact definition. The audit records both gaps and five unavailable Julius Caesar XML paths. Texture ownership and cell size are used to propose matches, so the unresolved cases still need inspection in game.
-
-Inline artwork is checked across every normalized runtime dictionary. The audit's
-`inlineIcons` mappings recognize unprefixed names and baseline-bearing atlases,
-including definitions outside `FontIcons.xml` (for example, Gathering Storm's
-`FAVOR` in `Expansion2_Icons_Yields.xml`). Before installing a regenerated VI
-candidate, complete missing inline mappings using its matching capture:
-
-```sh
+  --candidate artifacts/candidates/civ6-gathering-storm --extracted artifacts/blp
 python3 -m tools.data.civ6.inline_icons \
-  --candidate artifacts/candidates/civ6-gs-official-01 \
-  --snapshot artifacts/snapshots/civ6-gs-official-2026-11-06 \
+  --candidate artifacts/candidates/civ6-gathering-storm \
+  --snapshot artifacts/snapshots/civ6-session \
   --assets '/absolute/path/to/Civ6.app/Contents/Assets' \
   --extracted artifacts/blp
 ```
 
-The command replays the captured icon loads, verifies extracted texture checksums,
-and writes content-hashed WebP assets under the profile's `artwork/` directory.
-`inline-artwork.json` records the native definitions, atlas cells and source hashes;
-the common dataset importer normalizes these assets and records their provenance. Apply corrections to the native candidate before importing; build-ready datasets are regenerated as complete units. Builds and static verification reject any unresolved inline
-token in V, VI or VII instead of silently rendering a substitute symbol.
+The audit resolves captured native icon requests and records source hashes, atlas geometry and unresolved cases. Resolve gaps against the matching game session before importing. Native candidates keep artwork under their own `data/artwork/` directory. The common importer normalizes the complete result; builds reject unresolved inline tokens.
 
-## Compare against a fresh Gathering Storm cache
+VI chapter navigation uses the reviewed `design/CivilopediaChapter128.png` sheet and the source checksum/section coordinates in `tools/data/civ6/manifests/chapter-icons.json`. The importer verifies the sheet and records `chapterArtwork` provenance. Native portraits and inline icons retain their separate mappings. See [artwork management](game-assets.md).
 
-In Civilization VI, choose Single Player, Create Game, and Advanced Setup. Select Gathering Storm, leave optional game modes off, and start the game. Open the Civilopedia once the map is visible. Capture under a new directory while the game is stable, and record the ruleset and mode settings observed for the session. If the capture tool detects cache writes during backup, wait for the game to settle and retry.
+Expansion text replay follows the completed gameplay component sequence and records sources and coverage under the candidate's `data/` directory. A cache may lack text applied later in the game session. Compare a candidate with a fresh matching capture rather than treating key coverage as proof of visual or grammatical parity:
 
 ```sh
-pnpm snapshot capture --game civ6 --output artifacts/snapshots/civ6-gs-fresh
 python3 -m tools.data.civ6.compare_localization \
-  --candidate artifacts/candidates/civ6-gs-09 \
-  --snapshot artifacts/snapshots/civ6-gs-fresh \
-  --output artifacts/research/civ6-gs-localization-comparison.json
-```
-
-The comparison reports missing cache keys and field differences for text, gender, and plurality, along with page inventory differences and whether the localization source bytes changed. The report also lists changed localization components and source database timestamps. A newer capture can still contain localization from before the game loaded its active profile.
-
-On 2026-11-06, the first live capture applied Gathering Storm alone and yielded 1,545 articles. The second capture targeted 25 distinct official packages and yielded 1,776 articles. It reproduced the earlier export's normalized articles, all 12 translation files and artwork audit exactly. The live captures differ by 231 added articles and 156 shared articles with changes in exported fields. The page and field comparison is in `artifacts/research/civ6-gs-live-profile-comparison.json`.
-
-The game wrote its debug localization database before loading the official-pack session. The resulting file lacks 3,889 of the 9,016 audited keys per locale, even though the active game applies the corresponding text actions. The XML replay supplied all audited keys in the candidate. Both Coal Power Plant and Giant Death Robot were visible in the Simplified Chinese Civilopedia during the expansion-only session. The comparison does not validate every replayed string against the live UI.
-
-## Clean Standard control
-
-The Standard session captured after disabling official packs had only `RULESET_STANDARD` in the configuration database, no expansion gameplay tables, and a completed gameplay load with no active mods. The log also printed actions from the preceding session. The snapshot reader now limits package parsing to the target list itself.
-
-`artifacts/snapshots/civ6-standard-clean-2026-11-06` and `artifacts/candidates/civ6-standard-clean-01` preserve this control. The candidate has 1,115 articles and resolves all 5,295 audited keys in 12 locales. Use the expansion import command with `--ruleset standard`, the clean snapshot, and a new candidate directory to reproduce it.
-
-| Profile on Steam build 15296837 | Articles | Net change from clean Standard |
-|---|---:|---:|
-| Standard with no active mods | 1,115 | 0 |
-| Rise and Fall alone | 1,405 | +290 |
-| Gathering Storm alone | 1,545 | +430 |
-| Gathering Storm with applicable official packs | 1,776 | +661 |
-
-The official-pack comparison found 703 added and 42 removed routes, including 19 moved entities. Comparing 1,092 matched articles by route or unambiguous entity move found changes in exported fields on 521 articles. These include changed links and layout output. The comparison files are `artifacts/research/civ6-standard-vs-gs-official-inventory.json` and `artifacts/research/civ6-standard-vs-gs-official-fields.json`.
-
-## Rise and Fall control
-
-The game log targets Rise and Fall alone in `artifacts/snapshots/civ6-rf-live-2026-11-06`. The export at `artifacts/candidates/civ6-rf-live-02` matches the 1,405-page inventory. All 6,431 audited text keys resolve in each of the 12 locales, and the artwork audit mapped all 1,088 native portrait requests and 18 chapter icons. The replay records three text file loads that the game logged as failed.
-
-Compare normalized article fields and shared localization keys between candidates captured on the same game build:
-
-```sh
+  --candidate artifacts/candidates/civ6-gathering-storm \
+  --snapshot artifacts/snapshots/civ6-session \
+  --output artifacts/research/civ6-localization-comparison.json
 python3 -m tools.data.civ6.compare_candidates \
-  --before artifacts/candidates/civ6-standard-clean-01 \
-  --after artifacts/candidates/civ6-rf-live-01 \
-  --output artifacts/research/civ6-standard-vs-rf-fields.json
+  --before artifacts/candidates/civ6-standard \
+  --after artifacts/candidates/civ6-gathering-storm \
+  --output artifacts/research/civ6-profile-fields.json
 ```
 
-The Standard to Rise and Fall comparison found changes on 164 of 1,106 matched articles. The Rise and Fall to Gathering Storm comparison found changes on 547 of 1,337 matched articles. These counts include structural changes in the exports. The in-game Simplified Chinese check confirmed that 规划委员 grants +20% Production when building districts and 首次海难遗址挖掘 awards 2 Era Score.
+## Extract V and VII
 
-## Local Rise and Fall preview
+V runs the installed Civilopedia Lua population functions using Lua 5.1 through Lupa. Capture Base, Gods & Kings and Brave New World separately, then export their portraits and static panels. V supports five Mac languages; VI and VII support twelve. The [V integration audit](civ5-integration.md) documents the matching capture, artwork, archived language-pack and import commands, along with the remaining acceptance checks. V remains a data preview and noindex.
 
-The local prototype at `artifacts/previews/rise-and-fall-local-01` stages one profile under `/rise-and-fall/` in a separate copy of the Astro application. It uses the audited atlas mappings and governor textures and includes all 12 locales. The build verifier counted 17,091 HTML routes and 17,243 files totaling 663.2 MiB. The report is in the staged copy's `artifacts/build-report.json`.
-
-Browser checks confirmed localized governor names, promotion group headings and search navigation. The runtime dictionary now includes compound names and the localization formatter resolves the single-argument templates used by governor groups.
-
-To restart the static preview on this machine:
-
-```sh
-cd artifacts/previews/rise-and-fall-local-01
-pnpm exec astro preview --host 127.0.0.1 --port 4391
-```
-
-## Local Gathering Storm preview
-
-The official-pack preview is staged at `artifacts/previews/gathering-storm-local-05`. The export includes 1,776 articles and resolves all 9,017 audited text keys in each of 12 locales. The preview uses 187 verified source textures, including the native power glyphs on the Coal Power Plant article. All 1,420 native portrait requests have preview artwork. The in-game review selected the Sukiennice asset. Four visually near-identical pairs use option A. The portrait audit reads the enabled DLC icon reference files for unit symbols that lack XML atlas definitions. Those references identify the standalone white textures for Oromo Cavalry and Hul’che. The Oromo Cavalry texture matches the in-game screenshot. The review is recorded in `artifacts/review/gathering-storm-portrait-decisions.json` and can be reapplied with `--portrait-review` when running the artwork audit. The artwork audit also records two expansion font glyphs whose atlas cells fall outside their extracted textures.
-
-Unit promotion imports record preceding and following tree links from `UnitPromotionPrereqs` after capturing the native sidebar. The existing Requirements rows link directly to the preceding promotions, and a separate group links to following promotions. To add those links to an older normalized profile, run this command with the gameplay database from the matching capture:
-
-```sh
-node tools/data/civ6/promotion-links.ts artifacts/candidates/civ6-gs-official-01/data/content.json /path/to/capture/cache/DebugGameplay.sqlite
-```
-
-The backfill checks the captured database hash against the normalized snapshot and refreshes the installed profile's content checksum. The resulting profile can build independently of the game and raw capture.
-
-The in-game check confirmed 1 oil per turn for the Tank and 1 coal converting to 4 power for the Coal Power Plant. The isolated build passed route, reference, catalog, and offline manifest checks. Its 21,543 HTML pages and 21,857 total files occupy 910.3 MiB. The build used the 100,000-file verification setting and exceeds the repository's default 20,000-file threshold. The measurement covers the official-pack Gathering Storm profile alone.
-
-The local static preview uses port 4392:
-
-```sh
-cd artifacts/previews/gathering-storm-local-05
-pnpm exec astro preview --host 127.0.0.1 --port 4392
-```
-
-## Combined local ruleset preview
-
-The preview at `http://127.0.0.1:4395/` combines clean Standard, Rise and Fall, and Gathering Storm with official packs. The ruleset menu keeps the language and opens the same article when available. It also follows unambiguous article moves between sections. If an article is absent, the menu opens the corresponding section or ruleset overview.
-
-The assembled output contains 52,228 HTML pages and 52,615 files totaling about 2.03 GiB. Its 36 offline manifests and search catalogs are keyed by ruleset and locale. The preview verifies every switch destination and checks the route inventory and file sizes in each manifest. The browser check exercised the ruleset switch, a Gathering Storm search, and the offline download estimate.
-
-Build from the local captured artifacts and serve the result:
-
-```sh
-python3 artifacts/previews/build-combined.py artifacts/previews/civ6-combined-local-02
-python3 -m http.server 4395 --bind 127.0.0.1 --directory artifacts/previews/civ6-combined-local-02/dist
-```
-
-## Civilization V native pilot
-
-The pilot runs the installed Civilopedia screen's Lua population functions using Lua 5.1. The SQLite-backed bridge preserves the native filters and groups. It maps the selected rows to stable database `Type` keys and exports source text fields, selected static facts, and unit promotion links. Group indices come from Lua. Within-group alphabetical order uses text keys. The export does not reproduce every native article handler or live-player calculation.
-
-| Observed profile on Steam build 4390913 | Articles | Categories | Added vs. Base | Removed vs. Base |
-|---|---:|---:|---:|---:|
-| Base with the expansions disabled | 1,080 | 14 | — | — |
-| Gods & Kings | 1,315 | 15 | 246 | 11 |
-| Brave New World | 1,562 | 16 | 513 | 31 |
-
-The totals include category introductions. Brave New World adds 270 routes and removes 23 relative to Gods & Kings. These are comparisons of the observed sessions, which retain other enabled packs. The DLC screen and the presence of religion and Archaeologist gameplay records distinguish the controls.
-
-The Mac release supports English, French, Italian, German and Spanish only, as confirmed by the user from the platform availability notice. These five languages are the intended V extraction scope; VI and VII each target twelve. Missing V translations must be measured within these five languages, not against a twelve-language target.
-
-The initial pilot English Brave New World export resolved 3,395 of 3,438 referenced keys. German, Spanish, French, and Italian each resolve 1,574. The merged cache supplies the translations with their gender and plurality fields. Each locale's unresolved keys are listed separately. Leader records account for the English gaps because their Civilopedia field can be a prefix for numbered native paragraphs. Additional installed files for the supported languages and native paragraph expansion require a separate coverage pass.
-
-The live English Civilopedia showed the Caravan at 75 Production and 1 Movement and the Archaeologist at 200 Production and 4 Movement. Both had Game Info, Strategy, and Historical Info, and the screenshots showed the Caravan's ability icon. The exported units link to Animal Husbandry and Archaeology, respectively. The matching 256px portraits come from the Expansion2 FPK. Its companion DDS indexes the packed texture's 4×4 tiles. The artwork report records both DDS hashes and the reconstructed PNG hashes.
-
-Reproduce the private exports from a verified capture and an installed game. The `--assets` argument points to the app's outer `Contents/Assets` directory. Use `base` or `gods-and-kings` with the corresponding snapshot to reproduce the controls.
-
-```sh
-python3 -m venv artifacts/civ5-venv
-artifacts/civ5-venv/bin/pip install lupa==2.8 Pillow==11.3.0
-assets='/absolute/path/to/Civilization V.app/Contents/Assets'
-capture=artifacts/snapshots/civ5-observed-2026-11-06
-candidate=artifacts/candidates/civ5-bnw-reproduced
-artifacts/civ5-venv/bin/python -m tools.data.civ5.capture \
-  --snapshot "$capture" --assets "$assets" --profile brave-new-world --output "$candidate"
-artifacts/civ5-venv/bin/python -m tools.data.civ5.artwork \
-  --snapshot "$capture" --candidate "$candidate" --assets "$assets" \
-  --output artifacts/research/civ5-bnw-artwork-reproduced
-```
-
-The measured controls are `artifacts/snapshots/civ5-base-2026-11-06` and `artifacts/snapshots/civ5-gods-and-kings-2026-11-06`. Compare the candidate `inventory.json` files with `pnpm snapshot compare`.
-
-
-### V integration follow-up — 2026-11-13
-
-The [V integration audit](civ5-integration.md) supersedes the initial text/artwork coverage measurements above. It records composed native chapters, numbered histories, nested references, all three profile portrait exports, the archived French/German/Italian/Spanish supplements that close the five-language key-coverage gaps, and the commands for installing multiple artwork reports and validating every emitted article. V stays a preview and noindex until its acceptance checks pass. Historical Astro preview commands elsewhere in this document are evidence for retired previews; use the root Solid commands for current builds.
-
-## Civilization VII Age pilot
-
-The pilot verifies the snapshot checksums and checks the last completed game load against the active Age. It runs the installed Civilopedia JavaScript against the read-only gameplay cache. The engine bridge supplies SQLite results, English text-key availability and both SSO settings. The model selects article groups, chapters, titles and unit tier labels. Within-group locale collation and engine search are outside the export.
-
-| Observed Age on Steam build 25516395 | Database articles | With SSO | Without SSO | Audited text keys |
-|---|---:|---:|---:|---:|
-| Antiquity | 591 | 590 | 586 | 2,855 |
-| Exploration | 703 | 702 | 698 | 3,219 |
-| Modern | 754 | 753 | 749 | 3,505 |
-
-The model excludes the Mementos concept when SSO is available and the five Legends concepts when it is unavailable. Repeated unit names retain their distinct unit IDs and get the native tier label where applicable. The combined inventory uses section and page IDs. It contains 1,215 distinct articles with SSO, including 371 present in all three Ages. There are 26 shared articles with changes in the exported fields. The comparison checks keys and structured fields. Translated text remains in each Age's locale files.
-
-The exporter replays shipped `UpdateText` actions in the completed in-game order from each snapshot. It retains observed cache values where present and records replay and cache differences. It skips platform and ecosystem alternatives for consoles, iOS, and Game Center. All audited text keys resolve in each of the 12 locales. The audit covers the titles, groups, chapters and quotes selected by the model plus its tier-label template and unit requirement names.
-
-The sidebars include the native component sequence, quote references and selected unit facts. The captured image database resolves icon aliases and artwork references for 357 Antiquity, 496 Exploration and 548 Modern pages with SSO. The references include BLP entries and direct game paths. The Mac UI packages store these textures in external CIVBIG files. The extractor uses BLP Studio's parser for the package metadata and Pillow to decode the top mip. It verifies payload lengths, refuses conflicting same-name assets, and records source and image checksums. All 678 distinct exported portrait references resolved. [BLP Studio](https://github.com/ghost-ng/blp-studio)
-
-The Simplified Chinese screenshots match the visible article text and decoded portrait symbols for Warrior, Alim, and tier 2 Abambowa. The sidebar check covered their production costs of 30, 130, and 340 and maintenance of 0, 0, and 6. It also covered movement and sight, Alim's Abbasid requirement, and the adjacent unit upgrades shown for Warrior and Abambowa. The Modern screenshot begins at the summary and confirms the tier there and through its adjacent upgrades. The site export also includes civilization traits, building yields and adjacencies, building costs and requirements, and resource classes. The original screenshots are in `artifacts/research/civ7-live-comparison`.
-
-Reproduce the private export with the installed game and the three snapshots.
+VII needs one verified capture per Age. Its capture adapter runs the shipped Civilopedia model against the read-only caches:
 
 ```sh
 assets='/absolute/path/to/CivilizationVII.app/Contents/Resources'
 python3 -m tools.data.civ7.capture --assets "$assets" \
-  --output artifacts/candidates/civ7-three-ages-verified \
-  artifacts/snapshots/civ7-observed-2026-11-06 \
-  artifacts/snapshots/civ7-exploration-2026-11-06 \
-  artifacts/snapshots/civ7-modern-2026-11-06
+  --output artifacts/candidates/civ7-three-ages \
+  artifacts/snapshots/civ7-antiquity \
+  artifacts/snapshots/civ7-exploration \
+  artifacts/snapshots/civ7-modern
 ```
 
-
-After installing the repository's Node dependencies and Pillow, run the portrait export from a local checkout of BLP Studio. The audited parser revision was `396f1a08d628bf649f7082d228e278978519772e`.
+Export portraits, chapter icons and inline glyphs with the installed assets and a local BLP Studio checkout. Use explicit private output directories:
 
 ```sh
 python3 -m tools.data.civ7.portraits \
   --assets "$assets" --blp-studio /absolute/path/to/blp-studio \
-  --candidate artifacts/candidates/civ7-three-ages-verified \
-  --output artifacts/research/civ7-portrait-export
-```
-
-
-VII's 13 chapter icons are extracted separately from the boot-shell `UI.blp` package. The exporter reads each section's `Icon` from the shipped `civilopedia.xml`, decodes its 64px BC7 CIVBIG texture with the portrait decoder, and writes an original PNG sprite plus source, package, parser and image checksums. Builds validate the sprite checksum and match each captured section's icon reference; the sprite is included in each Age/language offline pack.
-
-```sh
+  --candidate artifacts/candidates/civ7-three-ages \
+  --output artifacts/research/civ7-portraits
 python3 -m tools.data.civ7.chapters \
   --assets "$assets" --blp-studio /absolute/path/to/blp-studio \
-  --output artifacts/research/civ7-chapter-export
-```
-
-The exporter writes `chapter-icons.json` and `images/civ7-chapters-*.png` inside its selected output directory. Supply these explicit files to the common importer; the build publishes the normalized image only.
-
-VI image mappings and publication provenance are written inside each native candidate's `data/` directory. The common importer normalizes profile-specific cells and decoded images into the same `artwork.json` and content-addressed `images/` schema as V and VII. These extraction manifests and checked-in fixtures are never build fallbacks. See the [normalized dataset contract](../data/README.md).
-
-Inline and sidebar icons use a separate original PNG sprite exported from the installed icon definitions. The exporter prefers the native `FONTICON` context, resolves textures through the Mac UI packages, and records source and output checksums. The legacy `DIPLOMACY` token in some translations aliases the influence icon (`YIELD_DIPLOMACY`).
-
-```sh
+  --output artifacts/research/civ7-chapters
 python3 -m tools.data.civ7.inline_icons \
   --assets "$assets" --blp-studio /absolute/path/to/blp-studio \
-  --candidate artifacts/candidates/civ7-three-ages-verified \
-  --output artifacts/research/civ7-inline-export
+  --candidate artifacts/candidates/civ7-three-ages \
+  --output artifacts/research/civ7-inline
 ```
 
-The exporter writes `inline-icons.json` and `images/civ7-inline-*.png` inside its selected output directory. The adapter includes only each article's referenced icons, validates the sprite checksum, and includes the sprite in offline packs. Raw textures and definition sources remain outside the deployed artifact.
+The audited BLP Studio parser revision was `396f1a08d628bf649f7082d228e278978519772e`. Source files, SQLite databases and original PNGs stay private. Supply the explicit portrait/chapter/inline manifests and images to `pnpm data:import 7` using the [import flags](../data/README.md).
 
-## Civilization VII site preview
+## Import and verify
 
-Import the verified native candidate and matching artwork through `pnpm data:import 7`, supplying its chapter and inline sprite manifests/images. The importer writes canonical Age profiles under `data/civ7/profiles/`; the build reads only the validated normalized dataset. See the [import commands](../data/README.md).
+`pnpm data:import 5|6|7` validates and stages a complete normalized game, preserving the previous dataset on failure. Importers encode artwork through the shared WebP policy and record original/output checksums. Do not edit normalized payloads without regenerating their manifests.
+
+Run the [test suites](../tests/README.md), then build and verify the selected target. For example, after importing all three VII Ages:
 
 ```sh
-# Import the native capture and matching portrait/chapter/inline exports first;
-# the complete flags are documented in data/README.md.
 BUILD_GAME=7 pnpm build
+BUILD_GAME=7 pnpm typecheck
+BUILD_GAME=7 pnpm verify:build
 BUILD_GAME=7 pnpm preview
+# In another terminal:
+BUILD_GAME=7 pnpm test:browser
 ```
 
-Open the preview at `/civilization/7/antiquity/en-US/`. Age/language selection and
-full-edition offline downloads use the same shared application as V and VI.
+Preview defaults to <http://127.0.0.1:4421>. Open `/civilization/7/antiquity/en-US/`. The shared application handles profile/Age and language navigation and offline downloads. Retain the same `BUILD_GAME` throughout verification and deployment. See the [release guide](cloudflare-builds.md).
 
-
-
-### Headless data audit
-
-Headless Chrome checked representative unit, civilization, leader, building and resource pages with stylesheets disabled. The unit checks compared Simplified Chinese text, production, maintenance, movement, sight, combat strength and portrait bytes with the snapshots, screenshot evidence and extraction report. Search and Age and language switches passed. The separate static scan covered 24,540 localized article files and found zero visible unresolved localization tokens. The 84 Age entries without prose are civic entries for which the native model returned no chapter body.
-
-The audit added nested localization dependencies and the ability and unlock text that the native screen inserts outside its chapter model. The new export resolves 3,255 Antiquity, 3,615 Exploration and 3,890 Modern keys in all 12 locales. Unlock descriptions are static reference text. The preview does not simulate a player's unlock progress. The audit script and results are in `artifacts/research/civ7-data-audit`.
-
-
-The VII route uses headless article and browse components in `src/lib/civ7-view.ts`. They produce localized text, chapter and sidebar rows, and index entries as plain data for the shared application adapter. Run the data checks directly without starting a browser or applying styles.
-
-```sh
-node --input-type=module -e "import {loadGameData} from './src/lib/game-data.ts'; loadGameData('7');"
-node tools/verify/civ7-data.ts \
-  artifacts/snapshots/civ7-observed-2026-11-06 \
-  artifacts/snapshots/civ7-exploration-2026-11-06 \
-  artifacts/snapshots/civ7-modern-2026-11-06
-```
-
-The check covers route and index membership and localized article values across all 24,540 article variants. It independently compares 322 unit entries, 474 building cost panels and 180 resource classifications with the captured SQLite databases.
-
-
-For the native panel comparison, pass `--assets "$assets"` to the same verifier, where `assets` points to the installed VII app's `Contents/Resources`. The verifier reads the raw yield, adjacency, ability and unlock rows and compares them with the bundle. It invokes the installed adjacency formatter for the captured rules. Across the three Ages it matched 424 base-yield rows, 448 adjacency rows, 117 civilization ability entries, 96 leader ability entries and 774 static unlock descriptions. Counts include entries repeated across Ages.
-
-All 84 prose-free entries belong to Test of Time civic trees, with 28 per Age. They have a title and a progression node, and the native Gameplay layout specifies only a History chapter. The nodes have no descriptions, chapter overrides, content queries or matching History body or first-paragraph keys in the 12 replayed locales. The audit is recorded in `artifacts/research/civ7-data-audit/native-panels.json` and `test-of-time-prose.json`.
-
-
-### Isolated build check
-
-An isolated copy of the current source built with the tracked VI Standard data and the 717-file VII bundle. The build and verifier ran with file reads denied for the original workspace, the Steam game installations, and the local game capture directories. The verified output contained 24,576 VII HTML routes and 678 VII portraits. The full output contained 38,247 HTML routes and 39,078 files.
-
-Headless Chrome passed the home link, localized title search and empty results, direct article reload, language switching, both Age switch paths, and portrait loading with a matching bundle checksum. Reports and the browser smoke script are in `artifacts/research/civ7-release-check`.
-
-The current shared dataset validator verifies every game's file list and SHA-256 checksums, and preparation includes the normalized manifest in the runtime version. The isolated candidate with all three VI presets uses the production canonical origin, keeps VII out of search indexes, and records its source and bundle digests, build verification, HTTP and browser checks, Wrangler dry run, and output checksums in `artifacts/releases/civ7-combined`.
-
-
-## Validation
-
-```sh
-pnpm test:snapshots
-pnpm test
-pnpm typecheck
-pnpm build
-pnpm verify:build
-```
-
-Snapshot fixture tests require only Python's standard library, never installed games. Workers CI runs them before building. Native Lua import remains a separate local extraction step.
-
-Final optimization runs during normalized dataset import for all games: original PNG sprites and portraits become lossy WebP at quality 85. Builds consume the prepared datasets without encoding again.
+For deeper VII source comparisons, run `node tools/verify/civ7-data.ts` with one snapshot directory per Age; optional `--assets` adds native panel comparisons. These checks require private captures and are separate from checkout-only regression tests.

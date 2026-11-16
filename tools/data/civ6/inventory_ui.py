@@ -11,7 +11,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--game-assets', type=Path, required=True)
     parser.add_argument('--extracted', type=Path, default=Path('artifacts/blp'))
-    parser.add_argument('--output', type=Path, default=Path('docs/native-civilopedia-assets'))
+    parser.add_argument('--output', type=Path, default=Path('docs/reference/native-civilopedia-assets'))
     args = parser.parse_args()
     game = args.game_assets.resolve()
     ui = game / 'Base/Assets/UI'
@@ -67,6 +67,7 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.with_suffix('.json').write_text(json.dumps(report, indent=2) + '\n')
     md = ['# Native Civilopedia asset inventory', '',
+          'This inventories native game sources; it is not the application publication manifest. See `docs/game-assets.md` for the normalized artwork workflow.', '',
           'Generated only from the installed game XML and local BLP extraction manifests. No third-party repository code or images are included.', '',
           f'- Native screen layout: `{screen.relative_to(game)}`',
           f'- Native shared styles: `{styles_file.relative_to(game)}`',

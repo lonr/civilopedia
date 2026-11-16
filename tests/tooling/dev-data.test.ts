@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ViteDevServer } from 'vite';
-import { dataPlugin } from '../tools/dev/data-plugin.ts';
-import { paths } from '../tools/build/target.ts';
+import { dataPlugin } from '../../tools/dev/data-plugin.ts';
+import { paths } from '../../tools/build/target.ts';
 
 test('dev data publishes complete generations, queues edits and recovers from failures', async () => {
   const root = mkdtempSync(join(tmpdir(), 'civilopedia-watch-'));

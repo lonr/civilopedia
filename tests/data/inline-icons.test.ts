@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import { loadDatasets } from '../tools/data/load.ts';
-import { assertInlineIcons } from '../tools/data/inline-icons.ts';
-import type { Article } from '../src/app/model.ts';
+import { loadDatasets } from '../../tools/data/load.ts';
+import { assertInlineIcons } from '../../tools/data/inline-icons.ts';
+import type { Article } from '../../src/app/model.ts';
 
 test('V, VI and VII resolve every localized inline token to native artwork', async () => {
   const datasets = await loadDatasets('all');

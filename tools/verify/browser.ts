@@ -121,7 +121,7 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
     const destination = await sibling.getAttribute('href');
     await sibling.click(); await tab.waitForURL(origin + destination!);
     await tab.waitForFunction(() => !document.querySelector('.entry-picker')?.matches(':popover-open'));
-    assert.equal(await tab.locator('.breadcrumb-entry span').innerText(), await tab.locator('h1').innerText());
+    assert.equal(await tab.locator('.breadcrumb-entry > span:not([aria-hidden="true"])').innerText(), await tab.locator('h1').innerText());
     await chapterButton.click();
     const otherChapter = tab.locator('.chapter-picker a:not([aria-current])').first();
     const chapterDestination = await otherChapter.getAttribute('href');

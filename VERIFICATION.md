@@ -9,7 +9,7 @@ Generated evidence lives under ignored `artifacts/solid/`:
 - `browser-report.json`: three-game interactive checks and offline browser restart/removal.
 - `desktop.png`, `mobile.png`: visual review.
 
-The source preserves native data/unit tests and Python snapshot/texture decoder tests. The removed Astro frontend has no compatibility test requirements.
+The source preserves native data/unit tests and Python snapshot/texture decoder tests.
 
 ## Shared image optimization — 2026-11-15
 
@@ -21,7 +21,7 @@ Validation passed: 65 Node tests, 20 extraction tests (two optional-Pillow skips
 
 Reports are under `artifacts/image-optimization/` and the matching `artifacts/solid/` target directories. No public deployment or dataset upload was performed. Normalized datasets and optimized images are now tracked in Git for direct remote-build input delivery.
 
-## Verified replacement candidate — 2026-11-13
+## Verified Solid candidate — 2026-11-13
 
 Release input digest: `53f99f7b635fe5c4`. The complete production-settings build passed with all nine captured profiles/Ages: 97,296 HTML pages, 99,662 output files, 87 offline editions and 850 artwork files. The file-budget headroom is only 338 below the configured 100,000 Paid Worker limit. Raw output is approximately 3.78 GB; shared client JS is 30.0 KiB gzipped. Prerendering took 46.0 seconds; peak RSS was approximately 2861 MiB.
 
@@ -31,7 +31,7 @@ The normal static preview runs at <http://127.0.0.1:4420/>. Public deployment wa
 
 ## Deployment headroom verified — 2026-11-13
 
-The new release measurements are in [Cloudflare builds](docs/cloudflare-builds.md#measured-headroom--2026-11-13). The combined candidate is now `3d41d46fb8b79879`; the historical replacement measurement above remains as the baseline.
+The new release measurements are in [Cloudflare builds](docs/cloudflare-builds.md#measured-headroom--2026-11-13). The combined candidate is now `3d41d46fb8b79879`; the historical Solid measurement above remains as the baseline.
 
 - Full production builds and static verifiers passed for `BUILD_GAME=all`, `5`, `6` and `7`. Scoped file counts are 20,297 / 53,182 / 26,213, leaving 79,703 / 46,818 / 73,787 files under the Paid limit; the combined candidate remains 99,662 files.
 - `pnpm verify:targets` passed: exact union of 97,295 routes, all nine profile/Age inventories, 87 editions, and equal catalog/chapter/artwork SHA-256 hashes and sizes. Target isolation checks reject other-game routes/data/media. Every locale has an offline pack.

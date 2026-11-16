@@ -12,7 +12,7 @@ The verifier checks every HTML route against the source inventory, locale and em
 
 ## Getting datasets into Workers Builds
 
-Workers Builds starts with the connected Git checkout. It cannot read the developer's local ignored `data/` or `artifacts/` directories. Provide prepared normalized data, optimized WebP images and their manifests together before invoking tests/build.
+Workers Builds starts with the connected Git checkout. It cannot read the developer's private captures or ignored `artifacts/` directory. Provide prepared normalized data, optimized WebP images and their manifests together before invoking tests/build.
 
 Dataset delivery uses Git: complete `data/civ5/`, `data/civ6/` and `data/civ7/` directories, including their optimized images and matching manifests, are tracked in the repository. The checkout therefore supplies build inputs directly; no private archive restore step or download credentials are required. The full test suite currently requires all three datasets even for a scoped release. Do not commit extraction captures or the whole `artifacts/` tree.
 
@@ -65,7 +65,7 @@ We evaluated keeping one combined Worker, independent game origins, and path-bas
 
 ## Measured headroom — 2026-11-13
 
-The table below preserves the original deployment-headroom baseline. After the [V integration audit](civ5-integration.md), the verified combined artifact has **99,693 files (307 free)** and V has **20,328 files (79,672 free)**, including 33 V sprite sheets rather than two sample images. Article inventories, route counts and offline edition counts are unchanged. V still exceeds the Free file limit, now by 328. The current build/browser evidence is documented in [VERIFICATION.md](../VERIFICATION.md#v-data-integration-candidate--2026-11-13); the historical dry-run and cross-target-comparison results below were not rerun for the V data update.
+The table below preserves the original deployment-headroom baseline. After the [V integration audit](civ5-integration.md), the 2026-11-13 verified combined artifact had **99,693 files (307 free)** and V had **20,328 files (79,672 free)**, including 33 V sprite sheets rather than two sample images. Article inventories, route counts and offline edition counts are unchanged. That V candidate exceeded the Free file limit by 328. The corresponding build/browser evidence is documented in [VERIFICATION.md](../VERIFICATION.md#v-data-integration-candidate--2026-11-13); the historical dry-run and cross-target-comparison results below were not rerun for the V data update.
 
 Production settings (`SITE_NOINDEX=0`, combined origin `https://civilopedia.app`, scoped example origins `https://civ<game>.civilopedia.app`); all installed bundles, full prerender, complete verification:
 
@@ -84,6 +84,6 @@ Production settings (`SITE_NOINDEX=0`, combined origin `https://civilopedia.app`
 
 ⁴ Wall time for preparation, compilation, prerender and verification, recorded in `build-timing.json`; excludes dependency installation, browser tests and upload. Local warm-cache runs; V and VI overlapped, so these are observations rather than a controlled performance benchmark.
 
-The [current Workers limits](https://developers.cloudflare.com/workers/platform/limits/) are 20,000 static files on Free and 100,000 on Paid, with a 25 MiB per-file ceiling. No measured target fits Free: even V exceeds it by 297 files. `ASSET_FILE_LIMIT=20000` correctly rejects V. Warnings start at 90% of the selected limit. Do not count directory traversal entries in Wrangler's “Read … files” log as upload assets; the verifier measures actual regular files conservatively, including `_headers`.
+This baseline used file budgets of 20,000 static files on Free and 100,000 on Paid, with a 25 MiB per-file ceiling; consult the [Workers limits reference](https://developers.cloudflare.com/workers/platform/limits/) when preparing a release. No target in this historical baseline fits Free: V exceeded it by 297 files before the V integration update (328 afterward). Rerun verification for the candidate being released. `ASSET_FILE_LIMIT=20000` correctly rejects V. Warnings start at 90% of the selected limit. Do not count directory traversal entries in Wrangler's “Read … files” log as upload assets; the verifier measures actual regular files conservatively, including `_headers`.
 
 `pnpm verify:targets`, after building all four, writes `target-comparison.json` and checks route union, profile counts, edition inventory and exact asset checksums/sizes after normalizing version prefixes. Individual verifiers additionally check all route identities, native fact/variant links, edition completeness, SHA-256 integrity, output scope and file budgets. Browser reports and screenshots live in each target's report directory. Worker upload dry runs passed for all three scoped targets and the combined artifact; public publishing was not performed.

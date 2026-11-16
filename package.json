@@ -13,7 +13,7 @@
     "prepare:data": "node tools/build/prepare.ts",
     "build": "node tools/build/build.ts",
     "preview": "node tools/dev/preview.ts",
-    "test": "node --test tests/*.test.ts",
+    "test": "node --test tests/app/*.test.ts tests/data/*.test.ts tests/tooling/*.test.ts",
     "test:browser": "node tools/verify/browser.ts",
     "test:snapshots": "python3 -m unittest discover -s tests/snapshots -v",
     "snapshot": "python3 -m tools.data.capture.snapshots",

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import {loadGameData, profileFile, readJSON, type Artwork} from '../src/lib/game-data.ts';
-import { loadDatasets } from '../tools/data/load.ts';
+import {loadGameData, profileFile, readJSON, type Artwork} from '../../src/lib/game-data.ts';
+import { loadDatasets } from '../../tools/data/load.ts';
 
 test('VII uses native font artwork for inline tokens and sidebar costs in every Age and locale', async () => {
   const report = JSON.parse(readFileSync('tools/data/civ7/manifests/inline-icons.json', 'utf8'));

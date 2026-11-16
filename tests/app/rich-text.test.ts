@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseRichText, type TextBlock } from '../src/lib/rich-text.ts';
+import { parseRichText, type TextBlock } from '../../src/lib/rich-text.ts';
 
 const visible = (blocks: TextBlock[]): string => blocks.map(block => block.kind === 'list' ? block.items.map(visible).join('|') : block.children.map(node => node.kind === 'text' ? node.text : node.kind === 'break' ? '\n' : `[${node.name}]`).join('')).join('');
 const listAt = (blocks: TextBlock[], index = 0) => {

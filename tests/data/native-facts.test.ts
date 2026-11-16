@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {nativeFactText} from '../src/lib/native-fact-text.ts';
-import type {ContentData,NativeFact} from '../src/lib/content-types.ts';
+import {nativeFactText} from '../../src/lib/native-fact-text.ts';
+import type {ContentData,NativeFact} from '../../src/lib/content-types.ts';
 const data:ContentData=JSON.parse(readFileSync('tests/fixtures/civ6/standard/content.json','utf8'));
 const runtime:Record<string,string>=JSON.parse(readFileSync('tests/fixtures/civ6/runtime/en_US.json','utf8'));
 const entry=(id:string)=>data.entries.find(e=>e.id===id)!;

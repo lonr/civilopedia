@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { href, parseRoute, variantPath, type Pack, type Article, type Library } from '../src/app/model.ts';
-import { installPack, installPacks, downloadRoutes, installedPacks, removePack } from '../src/offline/packs.ts';
+import { href, parseRoute, variantPath, type Pack, type Article, type Library } from '../../src/app/model.ts';
+import { installPack, installPacks, downloadRoutes, installedPacks, removePack } from '../../src/offline/packs.ts';
 
 test('routes retain game, profile, locale, section and article identity', () => {
   for (const game of ['5', '6', '7'] as const) {

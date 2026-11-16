@@ -33,7 +33,7 @@ python3 -m tools.data.shared.extract_blp \
 
 Use `--only Units256 --only FontIcons` to select named textures. A selected export writes `extraction-selected.json`, preserving any previous complete report.
 
-The current extraction produced **5,458 PNGs from all 179 UI packages**, with no unsupported named texture records and no package errors. Empty UI packages produce no images. Non-UI packages containing 3D models or material data are outside this batch.
+The recorded local extraction produced **5,458 PNGs from all 179 UI packages**, with no unsupported named texture records and no package errors. Empty UI packages produce no images. Non-UI packages containing 3D models or material data are outside this batch.
 
 Verify source packages and every exported PNG:
 
@@ -55,4 +55,4 @@ The decoder checks the CIVBLP signature/version, declared file size, metadata/pa
 
 Tests cover synthetic packages, known name hashes, tile placement, partial edges, 16-bit indices, corrupt indices/alignment, RGBA page regions, and unsupported formats. Several real atlases were visually inspected, including units, resources, chapter icons, and inline font icons. Extraction does not automatically prove complete visual parity for every animation or specialized game widget.
 
-The extracted tree is ignored by Git and is not automatically copied into the Worker’s Static Assets. Only artwork selected for website rendering should be published there. Original game files are never modified. No third-party website images are used in these extracted outputs.
+The extracted tree is ignored by Git and is not automatically copied into the Worker’s Static Assets. Import selected artwork through the [normalized dataset pipeline](game-assets.md); builds publish only the registered normalized images. Original game files are never modified. No third-party website images are used in these extracted outputs.

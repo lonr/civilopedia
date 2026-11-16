@@ -1,5 +1,7 @@
 # Native Civilopedia asset inventory
 
+This inventories native game sources; it is not the application publication manifest. See `docs/game-assets.md` for the normalized artwork workflow.
+
 Generated only from the installed game XML and local BLP extraction manifests. No third-party repository code or images are included.
 
 - Native screen layout: `Base/Assets/UI/Civilopedia/CivilopediaScreen.xml`

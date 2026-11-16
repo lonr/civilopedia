@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {makeLocalizer, plainCivText, entryText} from '../src/lib/civ-format.ts';
-import type {ContentData, TranslationData, TranslationRow} from '../src/lib/content-types.ts';
+import {makeLocalizer, plainCivText, entryText} from '../../src/lib/civ-format.ts';
+import type {ContentData, TranslationData, TranslationRow} from '../../src/lib/content-types.ts';
 const content:ContentData=JSON.parse(readFileSync('tests/fixtures/civ6/standard/content.json','utf8'));
 test('snapshot identities and relationship targets are complete',()=>{
  const keys=new Set(content.entries.map(e=>e.key)); assert.equal(keys.size,content.entries.length);
