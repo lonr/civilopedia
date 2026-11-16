@@ -77,9 +77,10 @@ body {
 .entry-group summary::-webkit-details-marker { display: none; }
 .entry-group summary::before { content: ''; flex: 0 0 16px; inline-size: 16px; block-size: 16px; background: #f5bc58; clip-path: polygon(30% 0, 80% 50%, 30% 100%, 20% 90%, 60% 50%, 20% 10%); transform-origin: center; rotate: 0deg; }
 .entry-group[open] summary::before { rotate: 90deg; }
-.article-list ul { margin-inline-start: 33px; padding-block: 3px 8px; border-inline-start: 1px solid #9b8b5720; }
-.article-list > ul { margin-inline-start: 14px; }
-.article-list a { padding: 5px 18px 5px 14px; font-size: 21px; }
+/* The guide meets the center of the 16px arrow after its 8px inset. */
+.article-list ul { margin-inline-start: 16px; padding-block: 3px 8px; border-inline-start: 1px solid #9b8b5720; }
+/* Include the 1px guide and 2px link border when aligning with summary text. */
+.article-list a { padding-block: 5px; padding-inline: 17px 18px; font-size: 21px; }
 .article-list small { display: none; }
 .article-list a[aria-current] { background: #22465a55; border-color: var(--gold); }
 main { padding: 0 33px 0 28px; }
