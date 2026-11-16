@@ -397,13 +397,14 @@ html:has(.settings-dialog[open]) { overflow: hidden; }
 .breadcrumb { flex-wrap: nowrap; padding-block: 8px; gap: 8px; }
 .breadcrumb > ol { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-inline-size: 0; margin: 0; padding: 0; list-style: none; }
 .breadcrumb > ol > li { display: flex; align-items: center; min-inline-size: 0; max-inline-size: 100%; }
-.breadcrumb > ol > li + li::before { content: ''; flex: 0 0 7px; inline-size: 7px; block-size: 7px; margin-inline-end: 10px; border-block-start: 2px solid #e4ae56; border-inline-end: 2px solid #e4ae56; rotate: 45deg; }
+.breadcrumb > ol > li + li::before, .breadcrumb-chevron { flex: 0 0 7px; inline-size: 7px; block-size: 7px; border-block-start: 2px solid #e4ae56; border-inline-end: 2px solid #e4ae56; }
+.breadcrumb > ol > li + li::before { content: ''; margin-inline-end: 10px; rotate: 45deg; }
 .breadcrumb-choice { display: inline-flex; align-items: center; gap: 7px; min-inline-size: 0; min-block-size: 44px; padding: 6px 4px; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; }
 .breadcrumb-choice > span { overflow-wrap: anywhere; }
 .breadcrumb-choice:hover:enabled { color: var(--gold); text-decoration: underline; text-underline-offset: 4px; }
 .breadcrumb-entry { font-weight: bold; }
-.breadcrumb-chevron { flex: 0 0 13px; inline-size: 13px; block-size: 13px; fill: none; stroke: var(--gold); stroke-width: 1.5; }
-.breadcrumb-choice[aria-expanded="true"] .breadcrumb-chevron { rotate: 180deg; }
+.breadcrumb-chevron { rotate: 135deg; }
+.breadcrumb-choice[aria-expanded="true"] .breadcrumb-chevron { rotate: 315deg; }
 .breadcrumb-search { display: none; place-items: center; flex: 0 0 44px; inline-size: 44px; block-size: 44px; min-block-size: 44px; padding: 10px; margin-inline-start: auto; border: 0; background: transparent; color: var(--gold); }
 .breadcrumb-search:hover { background: #f3cd7e12; }
 .breadcrumb-search svg { inline-size: 24px; block-size: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -430,7 +431,7 @@ html:has(.settings-dialog[open]) { overflow: hidden; }
 @media (forced-colors: active) {
   .breadcrumb-picker { border-color: CanvasText; }
   .breadcrumb-picker a[aria-current] { border-color: Highlight; text-decoration: underline; }
-  .breadcrumb-chevron { stroke: ButtonText; }
+  .breadcrumb-chevron { border-color: ButtonText; }
 }
 
 /* Mobile search opens in flow immediately below the breadcrumb. */

@@ -59,7 +59,7 @@ export default function Breadcrumb(props: {
     close(chapterPanel); close(entryPanel);
     props.onSearch();
   }
-  const Chevron = () => <svg class="breadcrumb-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>;
+  const Chevron = () => <span class="breadcrumb-chevron" aria-hidden="true" />;
   return <nav class="breadcrumb" aria-label="Breadcrumb">
     <ol>
       <li>
