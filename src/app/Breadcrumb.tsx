@@ -61,17 +61,20 @@ export default function Breadcrumb(props: {
       close(chapterPanel); close(entryPanel);
     };
     addEventListener('scroll', dismiss, true); addEventListener('resize', dismiss);
-    return () => { removeEventListener('scroll', dismiss, true); removeEventListener('resize', dismiss); };
+    return () => {
+      removeEventListener('scroll', dismiss, true);
+      removeEventListener('resize', dismiss);
+    };
   });
   function search() {
     close(chapterPanel); close(entryPanel);
     props.onSearch();
   }
-  const Chevron = () => <svg class="breadcrumb-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 5.5 5 5 5-5" /></svg>;
+  const Chevron = () => <span class="breadcrumb-chevron" aria-hidden="true">{'\u2060'}</span>; // Keep the icon with the preceding text.
   return <div class="breadcrumb-region"><nav class={["breadcrumb", { searching: props.searchOpen }]} aria-label="Breadcrumb">
     <ol>
       <li>
-        <button ref={chapterButton} class="breadcrumb-choice breadcrumb-chapter" type="button" disabled={!props.catalog} popovertarget={chaptersId} aria-controls={chaptersId} aria-expanded={chaptersOpen() ? 'true' : 'false'} aria-label={`${props.labels.chapter}: ${plain(section()?.name ?? props.chapterLabel)}`}><span>{plain(section()?.name ?? props.chapterLabel)}</span></button>
+        <button ref={chapterButton} class="breadcrumb-choice breadcrumb-chapter" type="button" disabled={!props.catalog} popovertarget={chaptersId} aria-controls={chaptersId} aria-expanded={chaptersOpen() ? 'true' : 'false'} aria-label={`${props.labels.chapter}: ${plain(section()?.name ?? props.chapterLabel)}`}><span>{plain(section()?.name ?? props.chapterLabel)}</span><Chevron /></button>
         <div ref={chapterPanel} id={chaptersId} class="breadcrumb-picker chapter-picker" popover="auto" onToggle={event => { setChaptersOpen(event.newState === 'open'); const panel = event.currentTarget; onSettled(() => position(panel, event.newState === 'open', chapterButton)); }}>
           <Show when={chaptersOpen()}><div class="breadcrumb-picker-scroll">
             <h2>{props.labels.chapter}</h2>

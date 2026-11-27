@@ -127,9 +127,12 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
     const chapterDestination = await otherChapter.getAttribute('href');
     await otherChapter.click(); await tab.waitForURL(origin + chapterDestination!);
     await tab.waitForFunction(() => !document.querySelector('.chapter-picker')?.matches(':popover-open'));
-    assert.equal(await tab.locator('.breadcrumb-chapter .breadcrumb-chevron').count(), 0, 'Chapter switching does not need a visible dropdown arrow');
+    assert.equal(await tab.locator('.breadcrumb-chapter .breadcrumb-chevron').count(), 1, 'The chapter picker has a visible dropdown indicator');
     if (width <= 850) {
       assert.equal(await entryButton.evaluate(element => getComputedStyle(element).fontWeight), '400');
+      const chapterBounds = (await chapterButton.boundingBox())!;
+      const searchBounds = (await tab.locator('.breadcrumb-search').boundingBox())!;
+      assert.ok(Math.abs(searchBounds.y - chapterBounds.y) < 3, 'Search aligns with the first breadcrumb row');
       const pageLayout = () => tab.locator('.article-heading').evaluate(heading => ({
         articleTop: heading.getBoundingClientRect().top + scrollY,
         pageHeight: document.documentElement.scrollHeight,
@@ -147,10 +150,10 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
       const alignment = await tab.locator('.breadcrumb #mobile-search').evaluate(input => {
         const bar = input.closest('.breadcrumb')!.getBoundingClientRect(), field = input.getBoundingClientRect();
         const panel = document.getElementById('breadcrumb-search-panel')!.getBoundingClientRect();
-        return field.top >= bar.top && field.bottom <= bar.bottom && field.left >= bar.left && field.right <= bar.right
-          && panel.top >= bar.bottom && panel.top - bar.bottom <= 12;
+        return Math.abs(field.top - bar.top) < 1 && field.left >= bar.left && field.right <= bar.right
+          && Math.abs(panel.top - field.bottom - 4) < 1;
       });
-      assert.equal(alignment, true, 'The search field is inside the breadcrumb and results start below it');
+      assert.equal(alignment, true, 'Search starts on the first breadcrumb row and results start just below the field');
       assert.deepEqual(await pageLayout(), closedLayout, 'Expanded search preserves article position and page height');
     } else {
       assert.equal(await tab.locator('.breadcrumb-search').isVisible(), false);
@@ -165,6 +168,48 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
   assert.equal(await tab.locator('.breadcrumb-search').getAttribute('aria-expanded'), 'false', 'Returning from home leaves mobile search closed');
   await tab.setViewportSize(viewport); await tab.goto(startingURL); await tab.locator('[data-hydrated="true"]').waitFor();
   checks.push('Breadcrumb pickers preserve native chapter order and fit 320px/390px/desktop, and mobile search replaces the breadcrumb row with results extending to the bottom of the viewport');
+}
+async function checkWrappedBreadcrumb(tab: import('playwright-core').Page) {
+  const startingURL = tab.url(), viewport = tab.viewportSize()!;
+  await tab.setViewportSize({ width: 320, height: 844 });
+  await tab.goto(origin + '/civilization/6/gathering-storm/en-US/civilizations/leader-harald-alt/');
+  const trail = tab.locator('.breadcrumb > ol');
+  const geometry = await trail.evaluate(list => {
+    const chapter = list.querySelector('.breadcrumb-chapter')!.getBoundingClientRect();
+    const entry = list.querySelector('.breadcrumb-entry')!.getBoundingClientRect();
+    const separator = getComputedStyle(list.lastElementChild!, '::before');
+    const icons = [...list.querySelectorAll('.breadcrumb-chevron')];
+    const iconsFollowText = icons.every(icon => {
+      const iconBox = icon.getBoundingClientRect();
+      const lastLine = [...icon.previousElementSibling!.getClientRects()].at(-1)!;
+      return Math.abs(iconBox.left - lastLine.right) < 1 && Math.abs(iconBox.top - lastLine.top) < 2 && iconBox.width > 0;
+    });
+    const editionIcon = getComputedStyle(document.querySelector('#edition')!, '::picker-icon').maskImage;
+    const iconsMatch = editionIcon.startsWith('url(') && icons.every(icon => getComputedStyle(icon, '::after').maskImage === editionIcon);
+    return { entryWraps: entry.top >= chapter.bottom, iconsFollowText, iconsMatch, separatorAbsent: separator.content === 'none' };
+  });
+  assert.deepEqual(geometry, { entryWraps: true, iconsFollowText: true, iconsMatch: true, separatorAbsent: true });
+  await tab.locator('.breadcrumb-chapter .breadcrumb-chevron').click();
+  await tab.locator('.chapter-picker:popover-open').waitFor();
+  await tab.keyboard.press('Escape');
+  await tab.locator('.breadcrumb-entry .breadcrumb-chevron').click();
+  await tab.locator('.entry-picker:popover-open').waitFor();
+  await tab.keyboard.press('Escape');
+  await tab.locator('.breadcrumb-search').click();
+  const searchRow = await tab.locator('#mobile-search').boundingBox();
+  const results = await tab.locator('#breadcrumb-search-panel').boundingBox();
+  const bar = await tab.locator('.breadcrumb').boundingBox();
+  assert.ok(searchRow && results && bar && searchRow.y === bar.y && results.y < bar.y + bar.height, 'Search and its results occupy the space of the wrapped rows');
+  await tab.locator('.search-close').click();
+  await tab.setViewportSize({ width: 580, height: 844 });
+  const singleRow = await trail.evaluate(list => {
+    const [chapter, entry] = list.children;
+    return chapter.getBoundingClientRect().top === entry.getBoundingClientRect().top
+      && getComputedStyle(entry, '::before').content === 'none';
+  });
+  assert.ok(singleRow, 'Both pickers share a row when they fit, with no separator');
+  await tab.setViewportSize(viewport); await tab.goto(startingURL); await tab.locator('[data-hydrated="true"]').waitFor();
+  checks.push('Breadcrumb labels keep matching chevrons across single and wrapped rows, and search opens directly below the first row');
 }
 const game = paths.target === 'all' ? '7' : paths.target;
 const profiles = { '5': ['brave-new-world', 'base'], '6': ['gathering-storm', 'standard'], '7': ['antiquity', 'exploration'] }[game];
@@ -248,6 +293,7 @@ try {
   checks.push('Header game and edition dropdowns navigate and stay synchronized with browser history');
   await checkChapterOrder(tab, game);
   await checkBreadcrumbNavigation(tab);
+  if (paths.target === 'all' || game === '6') await checkWrappedBreadcrumb(tab);
   if (paths.target === 'all' || game === '7') {
     for (const age of ['antiquity', 'exploration', 'modern']) {
       await tab.goto(origin + `/civilization/7/${age}/en-US/concepts/intro/`);
@@ -794,11 +840,11 @@ try {
       const selectors = [...document.querySelectorAll<HTMLElement>('.header-selectors select')];
       return { fits: document.documentElement.scrollWidth <= innerWidth, navPadding: getComputedStyle(nav).paddingInline,
         button: [button.width, button.height], gear: gear.width,
-        selectorsFit: selectors.every(select => { const box = select.getBoundingClientRect(); return box.left >= crest.right && box.right <= button.left && box.height >= 44 && getComputedStyle(select).borderWidth === '0px'; }),
+        selectorsFit: selectors.every(select => { const box = select.getBoundingClientRect(); return box.left >= crest.right && box.right <= button.left && box.top === button.top && box.height === 44 && getComputedStyle(select).borderWidth === '0px'; }),
         links: [...nav.querySelectorAll('a')].map(link => link.getBoundingClientRect().height) };
     });
     assert.equal(chrome.fits, true);
-    assert.equal(chrome.selectorsFit, true, 'Borderless switching controls fit between the crest and Settings');
+    assert.equal(chrome.selectorsFit, true, 'Borderless switching controls fit in one row between the crest and Settings');
     assert.equal(chrome.navPadding, '0px');
     assert.deepEqual(chrome.button, [44, 44]);
     assert.equal(chrome.gear, 22);
@@ -806,6 +852,10 @@ try {
   }
   await tab.setViewportSize({ width: 320, height: 568 });
   await tab.locator('.settings-link').click();
+  assert.equal(await tab.locator('#settings-language').evaluate(select => {
+    const icon = getComputedStyle(select, '::picker-icon').maskImage;
+    return icon.startsWith('url(') && icon === getComputedStyle(document.querySelector('#edition')!, '::picker-icon').maskImage;
+  }), true, 'Settings language uses the edition chevron');
   await tab.locator('#settings-language').selectOption(translatedLocale);
   await tab.waitForURL(new RegExp(translatedLocale));
   assert.equal(await tab.locator('#language').inputValue(), translatedLocale);
@@ -825,6 +875,10 @@ try {
   assert.equal(await tab.locator('.settings-link').evaluate(element => element === document.activeElement), true);
   await tab.setViewportSize({ width: 1440, height: 1000 });
   assert.equal(await tab.locator('#language').isVisible(), true);
+  assert.equal(await tab.locator('#language').evaluate(select => {
+    const icon = getComputedStyle(select, '::picker-icon').maskImage;
+    return icon.startsWith('url(') && icon === getComputedStyle(document.querySelector('#edition')!, '::picker-icon').maskImage;
+  }), true, 'Header language uses the edition chevron');
   assert.equal(await tab.locator('.brand').isVisible(), true);
   checks.push('Compact 44px mobile chapter targets without side padding, mobile Settings language switching, short landscape dialog and desktop language control');
   checks.push('Keyboard skip link and responsive layout');
