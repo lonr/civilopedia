@@ -227,8 +227,10 @@ article .text-list .text-list { font: inherit; margin: .25em 0; }
   background: linear-gradient(180deg var(--gradient-space), transparent 5%, #d9b35812 65%, #d5ad5266);
   box-shadow: inset 0 -1px #ffe4a8, 0 3px 9px #0003;
 }
+.breadcrumb-picker a:where(:hover) { color: inherit; }
 @media (hover: hover) {
-  .chapter-nav a:hover:not([aria-current]), :is(.article-list, .breadcrumb-picker) a:hover:not([aria-current]) {
+  .breadcrumb-picker a[data-pointer-hover]:not([aria-current]) { color: var(--gold); }
+  .chapter-nav a:hover:not([aria-current]), .article-list a:hover:not([aria-current]), .breadcrumb-picker a[data-pointer-hover]:not([aria-current]) {
     background: linear-gradient(90deg var(--gradient-space), #54738b40, #29496118);
   }
   .settings-link:hover { border-color: #ffe4a8; background-color: #25445a; }
@@ -435,7 +437,7 @@ html:has(.settings-dialog[open]) { overflow: hidden; }
   --breadcrumb-picker-width: min(360px, calc(100% - 24px));
   position: fixed;
   inset-block: 12px;
-  inset-inline: var(--picker-inline-start, calc((100% - var(--breadcrumb-picker-width)) / 2)) auto;
+  inset-inline: clamp(12px, calc(var(--picker-anchor-end, 50%) + 6px), calc(100% - var(--breadcrumb-picker-width) - 12px)) auto;
   margin: 0;
   inline-size: var(--breadcrumb-picker-width);
   max-inline-size: none;
@@ -452,12 +454,6 @@ html:has(.settings-dialog[open]) { overflow: hidden; }
 .breadcrumb-picker ul { margin: 0; padding: 0; list-style: none; }
 .breadcrumb .breadcrumb-picker a { display: flex; align-items: center; gap: 12px; min-block-size: 44px; overflow-wrap: anywhere; }
 .breadcrumb-icon { flex: 0 0 27px; inline-size: 27px; block-size: 27px; }
-@supports (inset-inline-start: anchor(end)) {
-  .breadcrumb-picker {
-    position-anchor: auto;
-    inset-inline-start: clamp(12px, calc(anchor(end, 50%) + 6px), calc(100% - var(--breadcrumb-picker-width) - 12px));
-  }
-}
 @media (max-width: 580px) {
   .breadcrumb { padding-inline: 10px; font-size: 17px; }
   .breadcrumb > ol { column-gap: 12px; }
@@ -469,12 +465,12 @@ html:has(.settings-dialog[open]) { overflow: hidden; }
 }
 
 .breadcrumb .rail-search, .breadcrumb-search-panel { display: none; }
-.search-close { display: grid; place-items: center; flex: 0 0 44px; inline-size: 44px; min-block-size: 44px; padding: 10px; border: 0; background: transparent; color: var(--gold); }
+.search-close { display: grid; place-items: center; inline-size: 44px; min-block-size: 44px; padding: 10px; border: 0; background: transparent; color: var(--gold); }
 .search-close svg { inline-size: 24px; block-size: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 @media (max-width: 850px) {
   .workspace { padding-block-start: 10px; }
   .breadcrumb-region { --breadcrumb-row-size: 44px; position: relative; }
-  .breadcrumb { position: relative; min-block-size: var(--breadcrumb-row-size); padding-block: 0; align-items: flex-start; gap: 4px; }
+  .breadcrumb { min-block-size: var(--breadcrumb-row-size); padding-block: 0; align-items: flex-start; gap: 4px; }
   .breadcrumb > ol { row-gap: 0; }
   .breadcrumb-choice { padding-block: 4px; }
   .breadcrumb-search { display: grid; align-self: flex-start; }
@@ -482,13 +478,15 @@ html:has(.settings-dialog[open]) { overflow: hidden; }
   .breadcrumb.searching > :is(ol, .breadcrumb-search) { visibility: hidden; }
   .breadcrumb .rail-search {
     position: absolute;
-    inset: 0 0 auto;
-    display: flex;
-    flex-direction: column;
+    inset-block-start: 0;
+    inset-inline: 0;
+    display: block;
     block-size: var(--breadcrumb-row-size);
     padding: 0;
-    padding-inline: inherit;
   }
+  .breadcrumb .search-field input { padding-inline: 42px 44px; }
+  .breadcrumb .search-symbol { inset-inline: 13px auto; }
+  .breadcrumb .search-close { position: absolute; inset-block-start: 0; inset-inline-end: 0; }
   .breadcrumb-search-panel {
     position: absolute;
     z-index: 2;

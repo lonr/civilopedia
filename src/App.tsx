@@ -86,7 +86,7 @@ export default function App() {
   const itemLink = (path: string) => { const [section, id] = path.split('/'); return href({ ...route()!, section, id }); };
   // Chapter overview routes are reserved for future trees and other chapter tools.
   const chapterLink = (section: Catalog['sections'][number]) => section.items[0] ? itemLink(section.items[0].path) : href({ ...route()!, section: section.id, id: '' });
-  async function navigate(url: URL, mode: 'push' | 'pop' | 'replace' = 'push', scroll = 0) {
+  async function navigate(url: URL, mode: 'push' | 'pop' | 'replace' = 'push', scroll: number | 'preserve' = 0) {
     dismissChapterTooltips();
     const next = parseRoute(url.pathname), request = ++ticket;
     setBusy(true); setError('');
@@ -126,7 +126,9 @@ export default function App() {
       } else robots?.remove();
       document.querySelector('meta[name="description"]')?.setAttribute('content', article ? plain(article.chapters[0]?.paragraphs[0] ?? article.title).slice(0, 170) : 'Explore Civilization V, VI and VII.');
       requestAnimationFrame(() => {
+        if (request !== ticket) return;
         document.getElementById('article-title')?.focus({ preventScroll: true });
+        if (scroll === 'preserve') return;
         if (mode === 'push' && next?.id && matchMedia('(max-width: 850px)').matches) document.querySelector('main')?.scrollIntoView({ block: 'start', behavior: 'instant' });
         else window.scrollTo(0, scroll);
       });
@@ -169,7 +171,8 @@ export default function App() {
       if (!anchor || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || anchor.target || anchor.download) return;
       const url = new URL(anchor.href);
       if (url.origin !== location.origin || url.hash || !(url.pathname === '/' || parseRoute(url.pathname))) return;
-      event.preventDefault(); void navigate(url);
+      event.preventDefault();
+      void navigate(url, 'push', anchor.closest('.breadcrumb-picker') ? 'preserve' : 0);
     };
     const pop = (event: PopStateEvent) => void navigate(new URL(location.href), 'pop', event.state?.scroll ?? 0);
     document.addEventListener('click', click); addEventListener('popstate', pop); history.scrollRestoration = 'manual';

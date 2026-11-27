@@ -100,7 +100,14 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
   for (const width of [320, 390, 1440]) {
     await tab.setViewportSize({ width, height: 844 });
     await tab.goto(startingURL); await tab.locator('[data-hydrated="true"]').waitFor();
+    await tab.evaluate(() => window.scrollTo(0, 24));
+    await tab.evaluate(() => new Promise(requestAnimationFrame));
     const chapterButton = tab.locator('.breadcrumb-chapter'), entryButton = tab.locator('.breadcrumb-entry');
+    const checkSelectionScroll = async (before: number) => {
+      await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const { top, max } = await tab.evaluate(() => ({ top: scrollY, max: document.documentElement.scrollHeight - innerHeight }));
+      assert.equal(top, Math.min(before, Math.max(0, max)), 'Breadcrumb selection preserves the page scroll position');
+    };
     await chapterButton.click();
     await tab.locator('.chapter-picker a').first().waitFor();
     const chapters = await tab.locator('.chapter-picker a').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname));
@@ -119,14 +126,18 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
     assert.equal(await tab.locator('.entry-picker a[aria-current="page"]').count(), 1);
     const sibling = tab.locator('.entry-picker a:not([aria-current])').first();
     const destination = await sibling.getAttribute('href');
+    const entryScroll = await tab.evaluate(() => scrollY);
     await sibling.click(); await tab.waitForURL(origin + destination!);
     await tab.waitForFunction(() => !document.querySelector('.entry-picker')?.matches(':popover-open'));
+    await checkSelectionScroll(entryScroll);
     assert.equal(await tab.locator('.breadcrumb-entry > span:not([aria-hidden="true"])').innerText(), await tab.locator('h1').innerText());
     await chapterButton.click();
     const otherChapter = tab.locator('.chapter-picker a:not([aria-current])').first();
     const chapterDestination = await otherChapter.getAttribute('href');
+    const chapterScroll = await tab.evaluate(() => scrollY);
     await otherChapter.click(); await tab.waitForURL(origin + chapterDestination!);
     await tab.waitForFunction(() => !document.querySelector('.chapter-picker')?.matches(':popover-open'));
+    await checkSelectionScroll(chapterScroll);
     assert.equal(await tab.locator('.breadcrumb-chapter .breadcrumb-chevron').count(), 1, 'The chapter picker has a visible dropdown indicator');
     if (width <= 850) {
       assert.equal(await entryButton.evaluate(element => getComputedStyle(element).fontWeight), '400');
@@ -150,10 +161,12 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
       const alignment = await tab.locator('.breadcrumb #mobile-search').evaluate(input => {
         const bar = input.closest('.breadcrumb')!.getBoundingClientRect(), field = input.getBoundingClientRect();
         const panel = document.getElementById('breadcrumb-search-panel')!.getBoundingClientRect();
-        return Math.abs(field.top - bar.top) < 1 && field.left >= bar.left && field.right <= bar.right
-          && Math.abs(panel.top - field.bottom - 4) < 1;
+        const close = input.closest('.rail-controls')!.querySelector('.search-close')!.getBoundingClientRect();
+        return Math.abs(field.top - bar.top) < 1 && Math.abs(panel.top - field.bottom - 4) < 1
+          && Math.abs(field.left - panel.left) < 1 && Math.abs(field.right - panel.right) < 1
+          && Math.abs(close.right - field.right) < 1 && close.width >= 44;
       });
-      assert.equal(alignment, true, 'Search starts on the first breadcrumb row and results start just below the field');
+      assert.equal(alignment, true, 'The search field and results panel share their side edges, with the close button inside the field outline');
       assert.deepEqual(await pageLayout(), closedLayout, 'Expanded search preserves article position and page height');
     } else {
       assert.equal(await tab.locator('.breadcrumb-search').isVisible(), false);
@@ -167,7 +180,7 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
   await tab.locator('.breadcrumb-search').waitFor();
   assert.equal(await tab.locator('.breadcrumb-search').getAttribute('aria-expanded'), 'false', 'Returning from home leaves mobile search closed');
   await tab.setViewportSize(viewport); await tab.goto(startingURL); await tab.locator('[data-hydrated="true"]').waitFor();
-  checks.push('Breadcrumb pickers preserve native chapter order and fit 320px/390px/desktop, and mobile search replaces the breadcrumb row with results extending to the bottom of the viewport');
+  checks.push('Breadcrumb pickers preserve native chapter order and page scroll at 320px/390px/desktop, and mobile search replaces the breadcrumb row with results extending to the bottom of the viewport');
 }
 async function checkWrappedBreadcrumb(tab: import('playwright-core').Page) {
   const startingURL = tab.url(), viewport = tab.viewportSize()!;
@@ -471,6 +484,57 @@ try {
   await tab.waitForURL(new RegExp(translatedLocale)); assert.equal(await tab.locator('html').getAttribute('lang'), translatedLocale); if (game !== '5') assert.ok(!(await tab.title()).startsWith('Settler'));
   checks.push('Target game libraries; hydrated persistent shell, search, history and language switching');
   if (paths.target === 'all' || game === '6') {
+    const promotions = origin + '/civilization/6/rise-and-fall/en-US/unitpromotions/';
+    const viewport = tab.viewportSize()!;
+    await tab.setViewportSize({ width: 579, height: 844 });
+    await tab.goto(promotions + 'promotion-tactical-maintenance/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    await tab.mouse.move(32, 500);
+    await tab.mouse.wheel(0, 132);
+    await tab.waitForFunction(() => scrollY === 132);
+    const entryButton = tab.locator('.breadcrumb-entry');
+    const picker = tab.locator('.entry-picker');
+    for (const [title, id] of [['Long Range', 'promotion-long-range'], ['Tactical Maintenance', 'promotion-tactical-maintenance']]) {
+      await entryButton.click();
+      const row = picker.getByRole('link', { name: title, exact: true });
+      await row.waitFor();
+      assert.equal((await picker.boundingBox())!.y, 12, 'The reopened picker is positioned from the viewport');
+      const bounds = (await row.boundingBox())!;
+      await tab.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+      await row.and(picker.locator('[data-pointer-hover]')).waitFor();
+      await tab.mouse.down();
+      await tab.mouse.up();
+      await tab.waitForURL(promotions + id + '/');
+      await picker.waitFor({ state: 'hidden' });
+    }
+    await tab.setViewportSize(viewport);
+    checks.push('VI promotion picker follows the pointer when reopened on a scrolled article');
+
+    await tab.goto(origin + '/civilization/6/gathering-storm/en-US/greatpeople/great-person-individual-francis-drake/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    await tab.locator('.breadcrumb-entry').click();
+    const entryPicker = tab.locator('.entry-picker');
+    const grace = entryPicker.getByRole('link', { name: 'Grace Hopper', exact: true });
+    const joaquim = entryPicker.getByRole('link', { name: 'Joaquim Marques Lisboa', exact: true });
+    const point = await grace.evaluate(link => {
+      const scroller = link.closest('.breadcrumb-picker-scroll')!;
+      const row = link.getBoundingClientRect(), view = scroller.getBoundingClientRect();
+      scroller.scrollTop += row.top + row.height / 2 - (view.top + view.height / 2);
+      const { left, top, width, height } = link.getBoundingClientRect();
+      return { x: left + width / 2, y: top + height / 2 };
+    });
+    const distance = (await joaquim.boundingBox())!.y - (await grace.boundingBox())!.y;
+    const destination = await joaquim.getAttribute('href');
+    await tab.mouse.move(point.x, point.y);
+    const hoveredEntry = entryPicker.locator('a[data-pointer-hover]');
+    await hoveredEntry.and(grace).waitFor();
+    await tab.mouse.wheel(0, distance);
+    await hoveredEntry.and(joaquim).waitFor();
+    await tab.mouse.down();
+    await tab.mouse.up();
+    await tab.waitForURL(origin + destination!);
+    checks.push('VI breadcrumb entry hover and click both follow the visible row when it scrolls under a stationary pointer');
+
     for (const [profile, path, token] of [
       ['rise-and-fall', 'buildings/building-gov-science', 'ICON_GOVERNOR'],
       ['gathering-storm', 'buildings/building-gov-citystates', 'ICON_FAVOR'],
