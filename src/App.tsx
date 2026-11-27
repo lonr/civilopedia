@@ -100,6 +100,7 @@ const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
 export default function App() {
   const [page, setPage] = createSignal(import.meta.env.SSR ? getRequestEvent()!.locals.page as Page : initialPage());
   const [error, setError] = createSignal(''), [busy, setBusy] = createSignal(false), [hydrated, setHydrated] = createSignal(false);
+  const [showLoading, setShowLoading] = createSignal(false);
   const [saved, setSaved] = createSignal<InstalledPack[]>([]), [download, setDownload] = createSignal(false), [progress, setProgress] = createSignal(0);
   const [shellReady, setShellReady] = createSignal(false), [online, setOnline] = createSignal(true);
   const [downloadStatus, setDownloadStatus] = createSignal('');
@@ -132,6 +133,7 @@ export default function App() {
     return { body, history };
   });
   const ui = (key: keyof typeof english) => (route()?.locale.startsWith('zh-') ? chinese : english)[key];
+  const loadingText = () => showLoading() ? (route()?.locale.startsWith('zh-') ? '正在加载内容…' : 'Loading content…') : '';
   const profile = () => route() ? profileFor(library(), route()!) : undefined;
   const catalog = createMemo(() => page().catalog);
   const navigation = createArticleNavigation({ route, catalog });
@@ -158,7 +160,10 @@ export default function App() {
     const next = parseRoute(url.pathname), request = ++ticket;
     const focusArticle = !settingsDialog?.open;
     retryNavigation = undefined;
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setShowLoading(false);
+    const loadingTimer = setTimeout(() => {
+      if (request === ticket) setShowLoading(true);
+    }, 500);
     try {
       let catalog: Catalog | null = null, article: Article | null = null;
       if (url.pathname !== '/') {
@@ -218,7 +223,10 @@ export default function App() {
           });
         }
       }
-    } finally { if (request === ticket) setBusy(false); }
+    } finally {
+      clearTimeout(loadingTimer);
+      if (request === ticket) { setBusy(false); setShowLoading(false); }
+    }
   }
   const downloadSummary = () => route() ? library().downloads[packId(route()!)] : undefined;
   const allAgesSaved = () => route()?.game === '7' && viiAges.every(age => saved().some(pack => pack.id === `7/${age}/${route()!.locale}`));
@@ -333,10 +341,18 @@ export default function App() {
     select.value = current;
     void navigate(new URL(path, location.href));
   }
+  function skipToChapter(event: MouseEvent) {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    const target = document.getElementById('breadcrumb-chapter');
+    if (!target) return;
+    event.preventDefault();
+    target.focus();
+  }
   const LanguageSelect = (props: { id: string }) => <><label class={props.id === 'language' ? 'sr-only' : undefined} for={props.id}>{ui('language')}</label><select class="header-select language-select" id={props.id} name="language" value={route()!.locale} onChange={event => navigateFromSelect(event.currentTarget, route()!.locale, href({ ...route()!, locale: event.currentTarget.value }))}><For each={profile()!.locales}>{locale => <option value={locale.id} lang={locale.id}>{locale.name}</option>}</For></select></>;
   const NavigationError = () => <p role="alert" class="error">{error()} <button onClick={() => retryNavigation?.()}>Retry</button></p>;
   return <div class="app" data-game={route()?.game} data-hydrated={hydrated() ? 'true' : 'false'}>
     <a class="skip" href="#article-title">Skip to article</a>
+    <Show when={route() && page().catalog}><a class="skip skip-chapter" href="#breadcrumb-chapter" onClick={skipToChapter}>Skip to chapter controls</a></Show>
     <header class="masthead"><div class="brand-group"><a class="brand-seal" href="/" aria-label="Civilopedia home"><img class="seal" src="/icons/icon-512.png" width="144" height="144" alt="" /></a><div class="brand-copy"><a class="brand" href="/">Civilopedia</a><Show when={route()} fallback={<small class="brand-subtitle">The Civilization Encyclopedia</small>}><div class="header-selectors">
       <label class="sr-only" for="game">{ui('game')}</label><select class="header-select" id="game" name="game" value={route()!.game} onChange={event => navigateFromSelect(event.currentTarget, route()!.game, href(defaultRoute(event.currentTarget.value as Game)))}><For each={library().games}>{game => <option value={game.id}>{game.name}</option>}</For></select>
       <label class="sr-only" for="edition">{ui('edition')}</label><select class="header-select" id="edition" name="edition" value={route()!.profile} onChange={event => navigateFromSelect(event.currentTarget, route()!.profile, variantLink(event.currentTarget.value))}><button type="button"><selectedcontent /></button><For each={library().games.find(game => game.id === route()!.game)?.profiles}>{edition => <option value={edition.id}>{edition.name}</option>}</For></select>
@@ -344,7 +360,8 @@ export default function App() {
     <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label="Chapters"><For each={primarySections()}>{section => <ChapterLink url={chapterLink(section)} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
     <div class={route() && page().catalog ? 'workspace' : 'landing'}>
       <Show when={route() && page().catalog}><Rail><ArticleNavigator route={route()!} catalog={page().catalog!} navigation={navigation} labels={{ search: ui('search'), close: ui('close'), empty: ui('empty') }} /></Rail></Show>
-      <main aria-busy={busy() ? 'true' : 'false'}>
+      <main>
+        <p class="navigation-status" role="status">{settingsOpen() ? '' : loadingText()}</p>
         <Show when={error() && !settingsOpen()}><NavigationError /></Show>
         <Show when={route()}>
           <ArticleNavigator route={route()!} catalog={page().catalog} navigation={navigation} labels={{ search: ui('search'), close: ui('close'), empty: ui('empty') }}
@@ -352,27 +369,29 @@ export default function App() {
               labels={{ chapter: ui('chapter'), entry: ui('entry'), search: ui('search') }} searchOpen={navigation.expanded()} onSearch={() => navigation.setExpanded(true)}
               searchInput={input} searchResults={results} />} />
         </Show>
-        <div class="article-heading"><p class="eyebrow">{route() ? `CIVILIZATION ${route()!.game} · ${route()!.locale}` : 'A REFERENCE ACROSS CIVILIZATIONS'}</p><h1 id="article-title" tabindex="-1">{plain(title())}</h1>
-          <Show when={page().article?.portrait}>{portrait => <figure class="article-portrait"><GameImage image={portrait()} label={plain(title())} class="portrait" /></figure>}</Show>
+        <div aria-busy={busy() ? 'true' : 'false'}>
+          <div class="article-heading"><p class="eyebrow">{route() ? `CIVILIZATION ${route()!.game} · ${route()!.locale}` : 'A REFERENCE ACROSS CIVILIZATIONS'}</p><h1 id="article-title" tabindex="-1">{plain(title())}</h1>
+            <Show when={page().article?.portrait}>{portrait => <figure class="article-portrait"><GameImage image={portrait()} label={plain(title())} class="portrait" /></figure>}</Show>
+          </div>
+          <Show when={page().status === 404}><p>This article or edition is unavailable. Choose an installed edition or return to the library.</p><a href="/">Open library</a></Show>
+          <Show when={!route()}><p class="intro">Explore the people, ideas and discoveries that shape a civilization. Choose an encyclopedia, then follow its stories across rulesets and Ages.</p><div class="game-grid"><For each={library().games}>{game => <section class="game-card"><span class="edition-numeral">{({ '5': 'V', '6': 'VI', '7': 'VII' })[game.id]}</span><h2>{game.name}</h2><For each={game.profiles}>{edition => <a href={href({ game: game.id, profile: edition.id, locale: 'en-US', section: '', id: '' })}><span>{edition.name}<small>{edition.articles.toLocaleString()} articles · {edition.locales.length} languages{edition.status === 'pilot' ? ' · data preview' : ''}</small></span><span aria-hidden="true">↗</span></a>}</For></section>}</For></div></Show>
+          <Show when={route() && page().catalog && !page().article && page().status === 200}><div class="chapter-grid"><For each={page().catalog!.sections.filter(section => !route()!.section || section.id === route()!.section)}>{section => <section><h2><a href={chapterLink(section)}>{plain(section.name)}</a></h2><p>{section.count} articles</p><ul><For each={section.items.slice(0, route()!.section ? undefined : 4)}>{item => <li><a href={itemLink(item.path)}>{item.name}</a></li>}</For></ul><a href={chapterLink(section)}>Browse chapter ↗</a></section>}</For></div></Show>
+          <Show when={page().article}>{article => <article class={['article-layout', { 'has-portrait': !!article().portrait }]}>
+            <Show when={articleChapters().body.length || article().notices.length || !article().chapters.length}>
+              <div class="article-copy article-body">
+                <For each={article().notices}>{notice => <p class="notice">{notice}</p>}</For>
+                <ArticleChapters chapters={articleChapters().body} game={route()!.game} icons={article().icons} />
+                <Show when={!article().chapters.length}><p>This entry is represented by its native title and reference values.</p></Show>
+              </div>
+            </Show>
+            <aside class="facts" aria-label="Article facts" aria-hidden={!article().facts.length && !article().quotes.length ? 'true' : undefined} hidden={!article().portrait && !article().facts.length && !article().quotes.length}><div class="facts-panel"><For each={article().facts}>{box => <section><h2>{plain(box.title)}</h2><For each={box.rows}>{row => row.kind === 'separator' ? <hr /> : row.kind === 'header' ? <h3><RichText text={row.text} icons={article().icons} /></h3> : <div class={row.kind === 'icons' ? 'fact-row icon-group' : 'fact-row'}><For each={row.links}>{link => <div class="fact-link"><Show when={link.image}><GameImage image={link.image!} /></Show><div><Show when={link.target} fallback={<RichText text={link.text} icons={article().icons} />}><a href={itemLink(link.target!)}><RichText text={link.text} icons={article().icons} /></a></Show><Show when={link.detail}><small><RichText text={link.detail!} icons={article().icons} /></small></Show></div></div>}</For><For each={row.images}>{image => <GameImage image={image} />}</For><Show when={row.target} fallback={<span><RichText text={row.text} icons={article().icons} /></span>}><a href={itemLink(row.target!)}><RichText text={row.text} icons={article().icons} /></a></Show><Show when={row.value !== undefined}><span class="fact-value"><RichText text={row.value!} icons={article().icons} /></span></Show></div>}</For></section>}</For></div><For each={article().quotes}>{quote => <blockquote><RichText text={quote.text} icons={article().icons} /><Show when={quote.author}><footer>{quote.author}</footer></Show></blockquote>}</For></aside>
+            <Show when={articleChapters().history.length}>
+              <div class="article-copy article-history">
+                <ArticleChapters chapters={articleChapters().history} game={route()!.game} icons={article().icons} />
+              </div>
+            </Show>
+          </article>}</Show>
         </div>
-        <Show when={page().status === 404}><p>This article or edition is unavailable. Choose an installed edition or return to the library.</p><a href="/">Open library</a></Show>
-        <Show when={!route()}><p class="intro">Explore the people, ideas and discoveries that shape a civilization. Choose an encyclopedia, then follow its stories across rulesets and Ages.</p><div class="game-grid"><For each={library().games}>{game => <section class="game-card"><span class="edition-numeral">{({ '5': 'V', '6': 'VI', '7': 'VII' })[game.id]}</span><h2>{game.name}</h2><For each={game.profiles}>{edition => <a href={href({ game: game.id, profile: edition.id, locale: 'en-US', section: '', id: '' })}><span>{edition.name}<small>{edition.articles.toLocaleString()} articles · {edition.locales.length} languages{edition.status === 'pilot' ? ' · data preview' : ''}</small></span><span aria-hidden="true">↗</span></a>}</For></section>}</For></div></Show>
-        <Show when={route() && page().catalog && !page().article && page().status === 200}><div class="chapter-grid"><For each={page().catalog!.sections.filter(section => !route()!.section || section.id === route()!.section)}>{section => <section><h2><a href={chapterLink(section)}>{plain(section.name)}</a></h2><p>{section.count} articles</p><ul><For each={section.items.slice(0, route()!.section ? undefined : 4)}>{item => <li><a href={itemLink(item.path)}>{item.name}</a></li>}</For></ul><a href={chapterLink(section)}>Browse chapter ↗</a></section>}</For></div></Show>
-        <Show when={page().article}>{article => <article class={['article-layout', { 'has-portrait': !!article().portrait }]}>
-          <Show when={articleChapters().body.length || article().notices.length || !article().chapters.length}>
-            <div class="article-copy article-body">
-              <For each={article().notices}>{notice => <p class="notice">{notice}</p>}</For>
-              <ArticleChapters chapters={articleChapters().body} game={route()!.game} icons={article().icons} />
-              <Show when={!article().chapters.length}><p>This entry is represented by its native title and reference values.</p></Show>
-            </div>
-          </Show>
-          <aside class="facts" aria-label="Article facts" aria-hidden={!article().facts.length && !article().quotes.length ? 'true' : undefined} hidden={!article().portrait && !article().facts.length && !article().quotes.length}><div class="facts-panel"><For each={article().facts}>{box => <section><h2>{plain(box.title)}</h2><For each={box.rows}>{row => row.kind === 'separator' ? <hr /> : row.kind === 'header' ? <h3><RichText text={row.text} icons={article().icons} /></h3> : <div class={row.kind === 'icons' ? 'fact-row icon-group' : 'fact-row'}><For each={row.links}>{link => <div class="fact-link"><Show when={link.image}><GameImage image={link.image!} /></Show><div><Show when={link.target} fallback={<RichText text={link.text} icons={article().icons} />}><a href={itemLink(link.target!)}><RichText text={link.text} icons={article().icons} /></a></Show><Show when={link.detail}><small><RichText text={link.detail!} icons={article().icons} /></small></Show></div></div>}</For><For each={row.images}>{image => <GameImage image={image} />}</For><Show when={row.target} fallback={<span><RichText text={row.text} icons={article().icons} /></span>}><a href={itemLink(row.target!)}><RichText text={row.text} icons={article().icons} /></a></Show><Show when={row.value !== undefined}><span class="fact-value"><RichText text={row.value!} icons={article().icons} /></span></Show></div>}</For></section>}</For></div><For each={article().quotes}>{quote => <blockquote><RichText text={quote.text} icons={article().icons} /><Show when={quote.author}><footer>{quote.author}</footer></Show></blockquote>}</For></aside>
-          <Show when={articleChapters().history.length}>
-            <div class="article-copy article-history">
-              <ArticleChapters chapters={articleChapters().history} game={route()!.game} icons={article().icons} />
-            </div>
-          </Show>
-        </article>}</Show>
         <footer class="page-footer">An independent fan reference. Game text and artwork belong to their respective owners.<span>Release {library().version.slice(0, 8)}</span></footer>
       </main>
     </div>
@@ -382,6 +401,7 @@ export default function App() {
         <form method="dialog"><button class="settings-close" autofocus aria-label={ui('close')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></form>
       </header>
       <div class="settings-body">
+        <p class="navigation-status" role="status">{settingsOpen() ? loadingText() : ''}</p>
         <Show when={profile()}><div class="settings-language"><LanguageSelect id="settings-language" /></div></Show>
         <Show when={error() && settingsOpen()}><NavigationError /></Show>
         <Show when={setupError() && settingsOpen()}><p role="alert" class="error">{setupError()} <button disabled={!online()} onClick={() => void prepareOffline()}>Retry offline setup</button></p></Show>
@@ -402,7 +422,7 @@ export default function App() {
           </div>
         </section>
       </div>
-      <footer class="settings-footer"><p class="settings-status"><span class={online() ? 'connection-dot' : 'connection-dot is-offline'} aria-hidden="true" />{online() ? 'Online' : 'Offline reading'}</p><form method="dialog"><button class="settings-done">{route()?.locale.startsWith('zh-') ? '完成' : 'Done'}</button></form></footer>
+      <footer class="settings-footer"><p class="settings-status" role="status"><span class={online() ? 'connection-dot' : 'connection-dot is-offline'} aria-hidden="true" />{online() ? 'Online' : 'Offline reading'}</p><form method="dialog"><button class="settings-done">{route()?.locale.startsWith('zh-') ? '完成' : 'Done'}</button></form></footer>
     </dialog>
   </div>;
 }

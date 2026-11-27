@@ -910,6 +910,14 @@ try {
   await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
   await tab.keyboard.press('Tab'); await tab.keyboard.press('Enter');
   assert.equal(await tab.locator('#article-title').evaluate(element => element === document.activeElement), true);
+  await tab.evaluate(() => history.replaceState(history.state, '', location.pathname));
+  await tab.reload(); await tab.locator('[data-hydrated="true"]').waitFor();
+  await tab.keyboard.press('Tab'); await tab.keyboard.press('Tab'); await tab.keyboard.press('Enter');
+  await tab.waitForFunction(() => document.activeElement?.id === 'breadcrumb-chapter');
+  assert.equal(await tab.locator('.breadcrumb-chapter').evaluate(button => button.matches(':focus-visible')), true);
+  await tab.keyboard.press('Tab');
+  assert.equal(await tab.locator('.breadcrumb-entry').evaluate(button => button === document.activeElement), true);
+  await tab.reload(); await tab.locator('[data-hydrated="true"]').waitFor();
   await tab.locator('#article-title').evaluate((element: HTMLElement) => element.blur());
   await tab.evaluate(() => { history.replaceState(history.state, '', location.pathname); window.scrollTo(0, 0); });
   await tab.screenshot({ path: `${paths.reports}/desktop.png`, fullPage: true });
@@ -1018,14 +1026,20 @@ try {
       const selectors = [...document.querySelectorAll<HTMLElement>('.header-selectors select')];
       return { fits: document.documentElement.scrollWidth <= innerWidth, navPadding: getComputedStyle(nav).paddingInline,
         button: [button.width, button.height], gear: gear.width,
-        selectorsFit: selectors.every(select => { const box = select.getBoundingClientRect(); return box.left >= crest.right && box.right <= button.left && box.top === button.top && box.height === 44 && getComputedStyle(select).borderWidth === '0px'; }),
+        selectorsFit: selectors.every(select => {
+          const box = select.getBoundingClientRect();
+          const selected = select.querySelector('selectedcontent');
+          return box.left >= crest.right && box.right <= button.left && box.top >= button.top &&
+            box.height >= 44 && getComputedStyle(select).borderWidth === '0px' &&
+            (!selected || selected.scrollWidth <= selected.clientWidth);
+        }),
         links: [...nav.querySelectorAll('a')].map(link => link.getBoundingClientRect().height) };
     });
     assert.equal(chrome.fits, true);
-    assert.equal(chrome.selectorsFit, true, 'Borderless switching controls fit in one row between the crest and Settings');
+    assert.equal(chrome.selectorsFit, true, 'Borderless switching controls show their full values between the crest and Settings');
     assert.equal(chrome.navPadding, '0px');
     assert.deepEqual(chrome.button, [44, 44]);
-    assert.equal(chrome.gear, 22);
+    assert.equal(chrome.gear, 18);
     assert.ok(chrome.links.every(height => height === 44));
   }
   await tab.setViewportSize({ width: 320, height: 568 });

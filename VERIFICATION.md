@@ -11,6 +11,32 @@ Generated evidence lives under ignored `artifacts/solid/`:
 
 The source preserves native data/unit tests and Python snapshot/texture decoder tests.
 
+## Dedicated accessibility review — 2026-11-28
+
+Reviewed the combined release `34a16142c84959f3` in Chrome 158 on macOS. The review used keyboard walkthroughs in isolated browser sessions, visual inspection of screenshots, Chrome accessibility-tree inspection, and controlled network failures. It sampled the library, settings, and representative Civilization V, VI, and VII pages.
+
+| Area | Observed behavior |
+| --- | --- |
+| Keyboard | The skip link was first and moved focus to the article heading. Settings received focus on Close, kept page controls out of its Tab loop, and restored focus to Settings on Escape. Mobile search focused its input and returned focus to its trigger when closed from the input. Successful navigation moved focus to the new heading. |
+| Semantics | Chrome exposed the article title as H1, the article and facts section headings as H2/H3, and named controls for Game, Ruleset / Age, Language, Search articles, and Settings. The article DOM order was description, reference facts, then history. Search counts exposed a polite status and failures exposed an assertive alert. |
+| Contrast and layout | Sampled minimum rendered contrast was 13.39:1 for the title, 13.60:1 for description text, 12.82:1 for the search placeholder, 8.11:1 for the current rail entry, and 5.74:1 for muted Settings text. The Settings icon and breadcrumb focus outline measured 9.58:1 and 9.73:1. Sampled phone and short landscape layouts had no page-wide horizontal scroll. A long German article heading wrapped within its container at 320 CSS px, and the same page had no horizontal scroll at 200% and 400% Chrome page zoom. The language samples included Polish, German, Simplified Chinese, and Japanese. |
+| Loading, empty, error, and offline | A held article request set `aria-busy`. A query with no matches showed both a zero count and an empty message. A forced 503 exposed Retry, which loaded the destination and focused its heading. Settings on the library explained how to choose an edition to download. A saved edition opened fully offline. An unsaved language exposed an unavailable page and a retry alert. The browser suite separately passed its offline restart and recovery checks. |
+
+Findings to reproduce:
+
+1. At 390 × 640 on the Civ VI Gathering Storm Warrior article, open mobile search, type `zzzz-no-match`, then press Tab twice. Focus passes Close and lands on Eagle Warrior behind the search panel. Escape from the covered link leaves the panel open. This hides the focus indicator and makes the next keyboard action difficult to predict.
+2. At 1280 × 1024 on the same article, it took 119 forward Tab presses from a fresh load to reach the first control inside the main landmark without taking the skip link. The skip link bypasses the rail, but it also bypasses the breadcrumb chapter and entry controls. Keyboard users who want those controls must cross the expanded rail or backtrack from the article heading.
+3. Hold a chapter request and inspect the previous article while waiting. The main landmark becomes busy, but there is no visible loading message or dedicated loading announcement. Settings also changes its Online/Offline reading text without a live region.
+4. At 320 CSS px, the era or ruleset name in the compact header truncates, including `Brave…` and `Gath…` in the sampled pages. The Polish Warrior title also breaks within the word `Wojownicy` beside its portrait. The full edition name is available in the opened selector.
+
+VoiceOver was launched, but the macOS session did not return VoiceOver cursor or speech output. VoiceOver reading order, rotor navigation, and spoken announcements remain unverified. The browser-tree observations above record what Chrome exposed to assistive technology.
+
+Generated keyboard traces, screenshots, and contrast samples are under `artifacts/solid/accessibility/`. The combined build, 71 Node tests, typecheck, and browser suite passed.
+
+The follow-up adds a desktop skip link to the chapter controls and closes mobile search when focus moves to the surrounding page. Slow navigation now shows a loading status after 500 ms, and Settings exposes connection changes as a live status. At 320 CSS px, the header selectors can wrap onto separate rows while retaining their full values. The Polish Warrior title fits beside the smaller portrait on one line. The German article still reflows at 200% and 400% Chrome page zoom. The browser suite includes regression checks for these keyboard, loading, offline, and narrow-layout behaviors.
+
+The combined follow-up build `c6f8ea7a5a49e43f` passed full static verification, the Chrome browser suite, 71 Node tests, and typechecking.
+
 ## Shared image optimization — 2026-11-15
 
 All three canonical datasets now use schema 2 with lossy WebP quality 85, lossless alpha, original-PNG provenance and optional higher per-source quality overrides. Optimization runs at import time; site builds consume prepared inputs. Original PNGs were retained privately and used to regenerate images without decoding and recompressing prior lossy output.

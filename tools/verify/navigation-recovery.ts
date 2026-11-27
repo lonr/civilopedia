@@ -25,9 +25,21 @@ export async function checkNavigationRecovery(browser: Browser, origin: string) 
     await open(warrior);
     const technology = tab.locator('.chapter-nav a[href*="/technologies/"]').first();
     const destination = await technology.getAttribute('href');
-    await tab.route('**/content/**/technologies.json', route => route.fulfill({ status: 503 }), { times: 1 });
+    let releaseTechnology!: () => void;
+    const heldTechnology = new Promise<void>(resolve => { releaseTechnology = resolve; });
+    await tab.route('**/content/**/technologies.json', async route => {
+      await heldTechnology;
+      await route.fulfill({ status: 503 });
+    }, { times: 1 });
     await technology.click();
+    const loading = tab.locator('main').getByRole('status').filter({ hasText: 'Loading content…' });
+    try {
+      await loading.waitFor();
+      assert.equal(await tab.locator('main > [aria-busy="true"]').count(), 1);
+      await heading('Warrior').waitFor();
+    } finally { releaseTechnology(); }
     await retry.waitFor();
+    await loading.waitFor({ state: 'hidden' });
     assert.equal(tab.url(), origin + warrior);
     await retry.click();
     await tab.waitForURL(origin + destination);
@@ -110,19 +122,54 @@ export async function checkNavigationRecovery(browser: Browser, origin: string) 
     await tab.locator(`#article-results a[href="${warrior}"]`).click();
     await tab.locator('svg.portrait[viewBox$="256 256"]').waitFor();
 
-    await tab.setViewportSize({ width: 390, height: 253 });
+    await tab.setViewportSize({ width: 390, height: 640 });
     await open(warrior);
     const searchButton = tab.locator('.breadcrumb-search');
     await searchButton.click();
     const mobileSearch = tab.locator('#mobile-search');
-    await mobileSearch.fill('Warrior');
     const panel = tab.locator('#mobile-article-results');
+    await mobileSearch.fill('zzzz-no-match');
+    await tab.locator('#breadcrumb-search-panel').getByRole('status').filter({ hasText: '0 matching articles' }).waitFor();
+    await tab.keyboard.press('Tab');
+    assert.equal(await tab.locator('.search-close').evaluate(button => button === document.activeElement), true);
+    await tab.keyboard.press('Tab');
+    await panel.waitFor({ state: 'hidden' });
+    assert.equal(await tab.evaluate(() => {
+      const focused = document.activeElement;
+      if (!focused?.closest('.article-layout') || !focused.matches(':focus-visible')) return false;
+      const box = focused.getBoundingClientRect();
+      return focused.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    }), true, 'Tab dismisses search and reveals keyboard focus on the article link');
+
+    await tab.setViewportSize({ width: 390, height: 253 });
+    await searchButton.click();
+    await mobileSearch.fill('Warrior');
     await panel.locator(`a[href="${warrior}"]`).waitFor();
     const shortHeight = await panel.evaluate(list => list.clientHeight);
     await tab.setViewportSize({ width: 390, height: 750 });
     await tab.waitForFunction(height => document.getElementById('mobile-article-results')!.clientHeight > height, shortHeight);
     await mobileSearch.press('Escape');
     await tab.waitForFunction(() => document.activeElement?.matches('.breadcrumb-search'));
+
+    await tab.setViewportSize({ width: 320, height: 640 });
+    await open(base + 'en-US/');
+    assert.equal(await tab.locator('.masthead').evaluate(header => {
+      const game = header.querySelector<HTMLSelectElement>('#game')!;
+      const edition = header.querySelector<HTMLSelectElement>('#edition')!;
+      const gameBounds = game.getBoundingClientRect(), editionBounds = edition.getBoundingClientRect();
+      const selected = edition.querySelector('selectedcontent');
+      return gameBounds.top === editionBounds.top && gameBounds.right <= editionBounds.left &&
+        game.selectedOptions[0].textContent === 'Civilization VI' &&
+        edition.selectedOptions[0].textContent === 'Gathering Storm' &&
+        !!selected && selected.scrollWidth <= selected.clientWidth;
+    }), true, 'The full Gathering Storm header selectors share a row at 320 px');
+
+    await open(base + 'pl-PL/units/unit-warrior/');
+    assert.equal(await heading('Wojownicy').evaluate(title => {
+      const line = document.createRange();
+      line.selectNodeContents(title);
+      return line.getClientRects().length;
+    }), 1, 'The Polish title fits beside its portrait without breaking the word');
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 }

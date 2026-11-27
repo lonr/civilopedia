@@ -33,6 +33,7 @@ export function createArticleNavigation(source: { route: () => Route | null; cat
       if (document.querySelector('.rail')?.contains(target)) focusedLayout = 'desktop';
       else if (target.closest('.breadcrumb .rail-search, #breadcrumb-search-panel')) focusedLayout = 'mobile';
       else focusedLayout = undefined;
+      if (mobile.matches && expanded() && focusedLayout !== 'mobile') setExpanded(false);
     };
     const resize = () => {
       const active = document.activeElement;

@@ -68,7 +68,10 @@ export async function checkOfflineRecovery(browser: Browser, upstream: string, v
     await save.click();
     await tab.getByText('Saved for offline reading', { exact: true }).waitFor({ timeout: 120000 });
 
+    const connection = tab.locator('.settings-footer').getByRole('status');
+    assert.equal(await connection.innerText(), 'Online');
     await context.setOffline(true);
+    await connection.filter({ hasText: 'Offline reading' }).waitFor();
     await tab.goto(warrior);
     await title.waitFor();
     await context.setOffline(false);

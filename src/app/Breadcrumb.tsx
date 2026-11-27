@@ -117,7 +117,7 @@ export default function Breadcrumb(props: {
   return <div class="breadcrumb-region"><nav class={["breadcrumb", { searching: props.searchOpen }]} aria-label="Breadcrumb">
     <ol>
       <li>
-        <button ref={chapterButton} class="breadcrumb-choice breadcrumb-chapter" type="button" disabled={!props.catalog} popovertarget={chaptersId} aria-controls={chaptersId} aria-expanded={chaptersOpen() ? 'true' : 'false'} aria-label={`${props.labels.chapter}: ${plain(section()?.name ?? props.chapterLabel)}`}><span>{plain(section()?.name ?? props.chapterLabel)}</span><Chevron /></button>
+        <button ref={chapterButton} id="breadcrumb-chapter" class="breadcrumb-choice breadcrumb-chapter" type="button" disabled={!props.catalog} popovertarget={chaptersId} aria-controls={chaptersId} aria-expanded={chaptersOpen() ? 'true' : 'false'} aria-label={`${props.labels.chapter}: ${plain(section()?.name ?? props.chapterLabel)}`}><span>{plain(section()?.name ?? props.chapterLabel)}</span><Chevron /></button>
         <div ref={chapterPanel} id={chaptersId} class="breadcrumb-picker chapter-picker" popover="auto"
           onBeforeToggle={event => position(event.currentTarget, event.newState, chapterButton)}
           onToggle={event => setChaptersOpen(event.newState === 'open')}>
@@ -141,7 +141,7 @@ export default function Breadcrumb(props: {
         <For each={groups()}>{([group, items]) => <section><Show when={group}><h3>{plain(group)}</h3></Show><ul><For each={items}>{item => <li><a href={itemLink(item.path)} aria-current={item.path === articlePath(props.route) ? 'page' : undefined}>{item.name}</a></li>}</For></ul></section>}</For>
       </PickerScroll></Show>
     </div>
-    <button class="breadcrumb-search" type="button" disabled={!props.catalog} aria-label={props.labels.search} aria-expanded={props.searchOpen ? 'true' : 'false'} onClick={search}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg></button>
+    <button class="breadcrumb-search" type="button" disabled={!props.catalog} aria-label={props.labels.search} aria-expanded={props.searchOpen ? 'true' : 'false'} aria-controls={props.searchOpen ? 'breadcrumb-search-panel' : undefined} onClick={search}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg></button>
     <Show when={props.searchOpen}>{props.searchInput()}</Show>
   </nav>
   <Show when={props.searchOpen}><SearchPanel label={props.labels.search}>{props.searchResults()}</SearchPanel></Show></div>;
