@@ -9,6 +9,7 @@
 /* Encyclopedia chrome: shared by all games, rulesets and Ages. */
 :root {
   font-family: system-ui, sans-serif;
+  scrollbar-gutter: stable;
   color: #f5f1e8;
   background: #00172b;
   --gold: #f3cd7e;
@@ -326,7 +327,7 @@ article .text-list .text-list { font: inherit; margin: .25em 0; }
 .settings-dialog button:focus-visible { outline: 2px solid #f1d5a1; outline-offset: 3px; }
 .settings-dialog .settings-close { display: grid; place-items: center; inline-size: 44px; padding: 10px; border-color: transparent; border-radius: 50%; color: #c6b995; }
 .settings-close svg { inline-size: 24px; block-size: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.settings-body { flex: 1 1 auto; min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 28px 30px 32px; }
+.settings-body { flex: 1 1 auto; min-block-size: 0; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; padding: 28px 30px 32px; }
 .settings-body > .error { margin-block: 0 24px; }
 .settings-dialog .downloads { margin: 0; padding: 0; border: 0; background: transparent; font-size: 16px; }
 .settings-dialog .downloads h3 { margin: 0; color: var(--settings-text); font: 500 22px/1.35 system-ui, sans-serif; }
@@ -446,7 +447,7 @@ html:has(.settings-dialog[open]) { overflow: hidden; }
   background: #04182b linear-gradient(115deg var(--gradient-space), #0c2339, #04182b 65%, #10283c);
   color: inherit;
 }
-.breadcrumb-picker-scroll { block-size: 100%; overflow: auto; }
+.breadcrumb-picker-scroll { block-size: 100%; overflow: auto; scrollbar-gutter: stable; }
 .breadcrumb-picker h2 { margin: 0; padding: 0 5px 12px; border-block-end: 1px solid var(--line); color: var(--gold); font: bold 21px/1.3 system-ui, sans-serif; }
 .breadcrumb-picker h3 { margin: 0; font-weight: normal; }
 .breadcrumb-picker ul { margin: 0; padding: 0; list-style: none; }
