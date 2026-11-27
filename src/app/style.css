@@ -11,7 +11,16 @@
   font-family: system-ui, sans-serif;
   scrollbar-gutter: stable;
   color: #f5f1e8;
-  background: #00172b;
+  --scrollbar-thumb: #7e704b;
+  --scrollbar-track: #061a2d;
+  --page-background:
+    repeating-linear-gradient(128deg, #b4c6cf04 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(38deg, #0000000a 0 1px, transparent 1px 7px),
+    radial-gradient(ellipse at 88% 72% var(--gradient-space), #52708655, transparent 52%),
+    radial-gradient(ellipse at 46% 28% var(--gradient-space), #21466066, transparent 62%),
+    linear-gradient(110deg var(--gradient-space), #031425, #0c253c 65%, #07192a);
+  background-color: var(--scrollbar-track);
+  background-image: var(--page-background);
   --gold: #f3cd7e;
   --line: #92744180;
   --muted: #d0d3cf;
@@ -21,6 +30,13 @@
   --metal-edge: linear-gradient(125deg var(--gradient-space), #f6dea0, #9c7944 24%, #504835 47%, #b89a62 76%, #edd39a);
   --rule: linear-gradient(90deg var(--gradient-space), #bda47380, #d7c69b52 36%, #8c9dac24 78%, transparent);
 }
+@media (width > 850px) {
+  :root {
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    /* The viewport gutter can paint the base color without the background images. */
+    background-image: linear-gradient(to right, transparent calc(100% - 48px), var(--scrollbar-track)), var(--page-background);
+  }
+}
 @supports (background: linear-gradient(90deg in oklab, white, black)) {
   :root { --gradient-space: in oklab; }
 }
@@ -28,14 +44,10 @@ body {
   min-block-size: 100dvh;
   text-shadow: 0 1px 2px #000b;
 }
-body, .settings-dialog {
-  background-color: #061a2d;
-  background-image:
-    repeating-linear-gradient(128deg, #b4c6cf04 0 1px, transparent 1px 5px),
-    repeating-linear-gradient(38deg, #0000000a 0 1px, transparent 1px 7px),
-    radial-gradient(ellipse at 88% 72% var(--gradient-space), #52708655, transparent 52%),
-    radial-gradient(ellipse at 46% 28% var(--gradient-space), #21466066, transparent 62%),
-    linear-gradient(110deg var(--gradient-space), #031425, #0c253c 65%, #07192a);
+.settings-dialog {
+  scrollbar-color: auto;
+  background-color: var(--scrollbar-track);
+  background-image: var(--page-background);
   background-size: auto, auto, 100% 100%, 100% 100%, auto;
   background-repeat: repeat, repeat, no-repeat, no-repeat, repeat;
 }
