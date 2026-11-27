@@ -129,17 +129,29 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
     await tab.waitForFunction(() => !document.querySelector('.chapter-picker')?.matches(':popover-open'));
     assert.equal(await tab.locator('.breadcrumb-chapter .breadcrumb-chevron').count(), 0, 'Chapter switching does not need a visible dropdown arrow');
     if (width <= 850) {
+      assert.equal(await entryButton.evaluate(element => getComputedStyle(element).fontWeight), '400');
+      const pageLayout = () => tab.locator('.article-heading').evaluate(heading => ({
+        articleTop: heading.getBoundingClientRect().top + scrollY,
+        pageHeight: document.documentElement.scrollHeight,
+      }));
+      const closedLayout = await pageLayout();
       await tab.locator('.breadcrumb-search').click();
       await tab.waitForFunction(() => document.activeElement?.id === 'mobile-search');
       assert.equal(await tab.locator('.rail').isVisible(), false);
       assert.equal(await tab.locator('#mobile-article-results').isVisible(), true);
-      const alignment = await tab.locator('.breadcrumb').evaluate(nav => {
-        const bar = nav.getBoundingClientRect(), search = nav.querySelector('.breadcrumb-search')!.getBoundingClientRect();
+      assert.equal(await chapterButton.isVisible(), false, 'Search occupies the breadcrumb row');
+      await tab.waitForFunction(() => {
         const panel = document.getElementById('breadcrumb-search-panel')!.getBoundingClientRect();
-        return search.right <= bar.right && search.width >= 44 && search.height >= 44 && bar.right - search.right <= 30
+        return Math.abs(panel.bottom - (innerHeight - 16)) < 2;
+      });
+      const alignment = await tab.locator('.breadcrumb #mobile-search').evaluate(input => {
+        const bar = input.closest('.breadcrumb')!.getBoundingClientRect(), field = input.getBoundingClientRect();
+        const panel = document.getElementById('breadcrumb-search-panel')!.getBoundingClientRect();
+        return field.top >= bar.top && field.bottom <= bar.bottom && field.left >= bar.left && field.right <= bar.right
           && panel.top >= bar.bottom && panel.top - bar.bottom <= 12;
       });
-      assert.equal(alignment, true, 'Mobile search opens below its breadcrumb action');
+      assert.equal(alignment, true, 'The search field is inside the breadcrumb and results start below it');
+      assert.deepEqual(await pageLayout(), closedLayout, 'Expanded search preserves article position and page height');
     } else {
       assert.equal(await tab.locator('.breadcrumb-search').isVisible(), false);
       assert.equal(await tab.locator('.rail').isVisible(), true);
@@ -152,7 +164,7 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
   await tab.locator('.breadcrumb-search').waitFor();
   assert.equal(await tab.locator('.breadcrumb-search').getAttribute('aria-expanded'), 'false', 'Returning from home leaves mobile search closed');
   await tab.setViewportSize(viewport); await tab.goto(startingURL); await tab.locator('[data-hydrated="true"]').waitFor();
-  checks.push('Breadcrumb chapter and entry pickers switch articles, preserve native chapter order, dismiss with Escape, fit 320px/390px/desktop, and open mobile search below the breadcrumb while retaining the desktop rail');
+  checks.push('Breadcrumb pickers preserve native chapter order and fit 320px/390px/desktop, and mobile search replaces the breadcrumb row with results extending to the bottom of the viewport');
 }
 const game = paths.target === 'all' ? '7' : paths.target;
 const profiles = { '5': ['brave-new-world', 'base'], '6': ['gathering-storm', 'standard'], '7': ['antiquity', 'exploration'] }[game];
@@ -692,6 +704,25 @@ try {
   await tab.waitForFunction(() => document.activeElement?.id === 'mobile-search');
   assert.equal(await tab.locator('#mobile-article-results').isVisible(), true);
   assert.ok(await tab.locator('#mobile-article-results a:visible').count() > 0);
+  const searchPanel = tab.locator('#breadcrumb-search-panel');
+  const expandedHeight = (await searchPanel.boundingBox())!.height;
+  const scrollPosition = await tab.evaluate(() => scrollY);
+  await tab.evaluate(() => window.scrollTo(0, scrollY > 0 ? 0 : 80));
+  await tab.waitForFunction(previous => scrollY !== previous, scrollPosition);
+  await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal((await searchPanel.boundingBox())!.height, expandedHeight, 'Page scrolling preserves the expanded search height');
+  await tab.evaluate(previous => window.scrollTo(0, previous), scrollPosition);
+  await tab.locator('#mobile-search').fill('a');
+  await tab.waitForFunction(() => {
+    const results = document.getElementById('mobile-article-results')!;
+    return results.classList.contains('searching') && results.scrollHeight > results.clientHeight;
+  });
+  assert.equal(await tab.locator('#mobile-article-results').evaluate(results => {
+    results.scrollTop = 100;
+    return results.scrollTop > 0;
+  }), true, 'Overflowing mobile results scroll inside their panel');
+  assert.equal((await searchPanel.boundingBox())!.height, expandedHeight, 'Results scrolling preserves the expanded search height');
+  await tab.locator('#mobile-search').fill('');
   await tab.screenshot({ path: `${paths.reports}/mobile-browse.png` });
   await tab.locator('.search-close').click();
   assert.equal(await tab.locator('#breadcrumb-search-panel').isVisible(), false);

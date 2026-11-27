@@ -1,6 +1,19 @@
 import { createEffect, createMemo, createSignal, createUniqueId, onSettled, For, Show } from 'solid-js';
+import type { JSX } from '@solidjs/web';
 import { articlePath, href, plain, type Catalog, type Route } from './model';
 import { GameImage } from './RichText';
+
+function SearchPanel(props: { label: string; children: JSX.Element }) {
+  let panel!: HTMLElement;
+  onSettled(() => {
+    const viewport = window.visualViewport;
+    const viewportTop = viewport?.offsetTop ?? 0;
+    const top = Math.max(viewportTop, panel.getBoundingClientRect().top);
+    const available = viewportTop + (viewport?.height ?? innerHeight) - top;
+    panel.style.setProperty('--search-available-height', `${available}px`);
+  });
+  return <section ref={panel} id="breadcrumb-search-panel" class="breadcrumb-search-panel" aria-label={props.label}>{props.children}</section>;
+}
 
 export default function Breadcrumb(props: {
   route: Route;
@@ -10,6 +23,8 @@ export default function Breadcrumb(props: {
   labels: { chapter: string; entry: string; search: string };
   searchOpen: boolean;
   onSearch: () => void;
+  searchInput: () => JSX.Element;
+  searchResults: () => JSX.Element;
 }) {
   const chaptersId = createUniqueId(), entriesId = createUniqueId();
   const [chaptersOpen, setChaptersOpen] = createSignal(false), [entriesOpen, setEntriesOpen] = createSignal(false);
@@ -32,19 +47,12 @@ export default function Breadcrumb(props: {
   createEffect(() => props.route, () => { close(chapterPanel); close(entryPanel); });
 
   function position(panel: HTMLDivElement, open: boolean, trigger: HTMLButtonElement) {
-    for (const property of ['position-area', 'left', 'top', 'margin', 'max-block-size']) panel.style.removeProperty(property);
-    if (!open || !panel.matches(':is(:popover-open, .\\:popover-open)')) return;
-    const bounds = panel.getBoundingClientRect();
-    // Prefer CSS anchors; clamp when no native placement fits (or anchors are absent).
-    if (CSS.supports('position-area: block-end') && bounds.left >= 12 && bounds.right <= innerWidth - 12 && bounds.top >= 12 && bounds.bottom <= innerHeight - 12) return;
+    if (!open || CSS.supports('inset-inline-start: anchor(end)') || !panel.matches(':is(:popover-open, .\\:popover-open)')) return;
+    const viewportWidth = document.documentElement.clientWidth;
     const anchor = trigger.getBoundingClientRect();
-    const below = innerHeight - anchor.bottom - 18, above = anchor.top - 18;
-    panel.style.setProperty('position-area', 'none');
-    panel.style.margin = '0';
-    panel.style.maxBlockSize = `${Math.max(44, Math.min(420, innerHeight * .6, Math.max(below, above)))}px`;
-    const box = panel.getBoundingClientRect();
-    panel.style.left = `${Math.max(12, Math.min(anchor.left, innerWidth - box.width - 12))}px`;
-    panel.style.top = `${Math.max(12, Math.min(below >= box.height ? anchor.bottom + 6 : anchor.top - box.height - 6, innerHeight - box.height - 12))}px`;
+    const anchorEnd = getComputedStyle(panel).direction === 'rtl' ? viewportWidth - anchor.left : anchor.right;
+    const maxStart = viewportWidth - panel.getBoundingClientRect().width - 12;
+    panel.style.setProperty('--picker-inline-start', `${Math.max(12, Math.min(anchorEnd + 6, maxStart))}px`);
   }
   onSettled(() => {
     const dismiss = (event: Event) => {
@@ -59,14 +67,16 @@ export default function Breadcrumb(props: {
     close(chapterPanel); close(entryPanel);
     props.onSearch();
   }
-  const Chevron = () => <span class="breadcrumb-chevron" aria-hidden="true" />;
-  return <nav class="breadcrumb" aria-label="Breadcrumb">
+  const Chevron = () => <svg class="breadcrumb-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 5.5 5 5 5-5" /></svg>;
+  return <div class="breadcrumb-region"><nav class={["breadcrumb", { searching: props.searchOpen }]} aria-label="Breadcrumb">
     <ol>
       <li>
         <button ref={chapterButton} class="breadcrumb-choice breadcrumb-chapter" type="button" disabled={!props.catalog} popovertarget={chaptersId} aria-controls={chaptersId} aria-expanded={chaptersOpen() ? 'true' : 'false'} aria-label={`${props.labels.chapter}: ${plain(section()?.name ?? props.chapterLabel)}`}><span>{plain(section()?.name ?? props.chapterLabel)}</span></button>
         <div ref={chapterPanel} id={chaptersId} class="breadcrumb-picker chapter-picker" popover="auto" onToggle={event => { setChaptersOpen(event.newState === 'open'); const panel = event.currentTarget; onSettled(() => position(panel, event.newState === 'open', chapterButton)); }}>
-          <Show when={chaptersOpen()}><h2>{props.labels.chapter}</h2>
-          <ul><For each={props.catalog?.sections ?? []}>{chapter => <li><a href={chapter.items[0] ? itemLink(chapter.items[0].path) : href({ ...props.route, section: chapter.id, id: '' })} aria-current={chapter.id === props.route.section ? 'location' : undefined}><Show when={chapter.icon}><GameImage image={chapter.icon!} class="breadcrumb-icon chapter-native-icon" /></Show><span>{plain(chapter.name)}</span></a></li>}</For></ul></Show>
+          <Show when={chaptersOpen()}><div class="breadcrumb-picker-scroll">
+            <h2>{props.labels.chapter}</h2>
+            <ul><For each={props.catalog?.sections ?? []}>{chapter => <li><a href={chapter.items[0] ? itemLink(chapter.items[0].path) : href({ ...props.route, section: chapter.id, id: '' })} aria-current={chapter.id === props.route.section ? 'location' : undefined}><Show when={chapter.icon}><GameImage image={chapter.icon!} class="breadcrumb-icon chapter-native-icon" /></Show><span>{plain(chapter.name)}</span></a></li>}</For></ul>
+          </div></Show>
         </div>
       </li>
       <Show when={props.route.id}>
@@ -76,9 +86,13 @@ export default function Breadcrumb(props: {
       </Show>
     </ol>
     <div ref={entryPanel} id={entriesId} class="breadcrumb-picker entry-picker" popover="auto" onToggle={event => { setEntriesOpen(event.newState === 'open'); const panel = event.currentTarget; onSettled(() => position(panel, event.newState === 'open', entryButton)); }}>
-      <Show when={entriesOpen()}><h2>{plain(section()?.name ?? props.chapterLabel)}</h2>
-      <For each={groups()}>{([group, items]) => <section><Show when={group}><h3>{plain(group)}</h3></Show><ul><For each={items}>{item => <li><a href={itemLink(item.path)} aria-current={item.path === articlePath(props.route) ? 'page' : undefined}>{item.name}</a></li>}</For></ul></section>}</For></Show>
+      <Show when={entriesOpen()}><div class="breadcrumb-picker-scroll">
+        <h2>{plain(section()?.name ?? props.chapterLabel)}</h2>
+        <For each={groups()}>{([group, items]) => <section><Show when={group}><h3>{plain(group)}</h3></Show><ul><For each={items}>{item => <li><a href={itemLink(item.path)} aria-current={item.path === articlePath(props.route) ? 'page' : undefined}>{item.name}</a></li>}</For></ul></section>}</For>
+      </div></Show>
     </div>
-    <button class="breadcrumb-search" type="button" aria-label={props.labels.search} aria-controls="breadcrumb-search-panel" aria-expanded={props.searchOpen ? 'true' : 'false'} onClick={search}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg></button>
-  </nav>;
+    <button class="breadcrumb-search" type="button" disabled={!props.catalog} aria-label={props.labels.search} aria-expanded={props.searchOpen ? 'true' : 'false'} onClick={search}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg></button>
+    <Show when={props.searchOpen}>{props.searchInput()}</Show>
+  </nav>
+  <Show when={props.searchOpen}><SearchPanel label={props.labels.search}>{props.searchResults()}</SearchPanel></Show></div>;
 }

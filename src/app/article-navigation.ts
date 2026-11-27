@@ -23,15 +23,15 @@ export function createArticleNavigation(source: { route: () => Route | null; cat
   }
   function closeSearch() {
     setExpanded(false);
-    document.querySelector<HTMLButtonElement>('.breadcrumb-search')?.focus({ preventScroll: true });
+    onSettled(() => document.querySelector<HTMLButtonElement>('.breadcrumb-search')?.focus({ preventScroll: true }));
   }
   onSettled(() => {
     const mobile = matchMedia('(max-width: 850px)');
     let focusedLayout: 'desktop' | 'mobile' | undefined;
     const rememberFocus = (event: FocusEvent) => {
-      const target = event.target as Node;
+      const target = event.target as Element;
       if (document.querySelector('.rail')?.contains(target)) focusedLayout = 'desktop';
-      else if (document.getElementById('breadcrumb-search-panel')?.contains(target)) focusedLayout = 'mobile';
+      else if (target.closest('.breadcrumb .rail-search, #breadcrumb-search-panel')) focusedLayout = 'mobile';
       else focusedLayout = undefined;
     };
     const resize = () => {
