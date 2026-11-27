@@ -27,11 +27,24 @@ async function checkChapterOrder(tab: import('playwright-core').Page, game: stri
     assert.equal(new Set(icons.map(icon => `${icon.src}:${icon.box}`)).size, expected.length, 'Each native chapter has its own icon');
   }
   const viewport = tab.viewportSize()!;
-  for (const width of [320, 390, 580, 850, 1110, 1440, 7680]) {
+  for (const width of [320, 390, 580, 850, 851, 1110, 1440, 7680]) {
     await tab.setViewportSize({ width, height: viewport.height });
     assert.equal(await tab.locator('.chapter-nav a').evaluateAll(elements => elements.every(link => !link.textContent?.trim() && !!link.querySelector('svg'))), true, 'Chapters must show only icons at every width');
     assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.equal(await tab.locator('.chapter-nav a:visible').count(), expected.length);
+    const rowCenters = await tab.locator('.chapter-nav').evaluate(nav => {
+      const rows = new Map<number, DOMRect[]>();
+      for (const link of nav.querySelectorAll('a')) {
+        const bounds = link.getBoundingClientRect();
+        const row = rows.get(bounds.top) ?? [];
+        row.push(bounds);
+        rows.set(bounds.top, row);
+      }
+      const navBounds = nav.getBoundingClientRect();
+      const navCenter = (navBounds.left + navBounds.right) / 2;
+      return [...rows.values()].map(row => (row[0].left + row.at(-1)!.right) / 2 - navCenter);
+    });
+    assert.ok(rowCenters.every(offset => Math.abs(offset) < 1), `Civilization ${game}: each chapter row is centered at ${width}px`);
     assert.equal(await tab.locator('.chapter-nav a').evaluateAll(elements => elements.every(link => {
       const bounds = link.getBoundingClientRect();
       const tooltip = document.getElementById(link.getAttribute('interestfor') ?? '');
@@ -80,7 +93,7 @@ async function checkChapterOrder(tab: import('playwright-core').Page, game: stri
   await linksForTooltip.nth(1).blur();
   checks.push(`Civilization ${game}: immediate tooltips stay below their own chapters, remain stationary as the pointer moves, support hover and keyboard focus, and dismiss with Escape`);
   await tab.screenshot({ path: `${paths.reports}/chapters-civ${game}.png` });
-  checks.push(`Civilization ${game}: every chapter stays icon-only from 320px to 7680px with named 44px targets`);
+  checks.push(`Civilization ${game}: chapter rows stay centered and icon-only from 320px to 7680px with named 44px targets`);
   const destination = await linksForTooltip.nth(1).getAttribute('href');
   await tab.locator('#search').fill('Warrior');
   await linksForTooltip.nth(1).click();

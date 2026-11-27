@@ -72,7 +72,7 @@ body, .settings-dialog {
 .settings-link { display: grid; place-items: center; flex: 0 0 59px; block-size: 56px; border: 1px solid #b88d4c; border-radius: 14px; box-shadow: inset 0 0 0 2px #001221; color: var(--gold); }
 .settings-link svg { inline-size: 29px; block-size: 29px; }
 .chapter-nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0; padding-inline: 38px; border-block: 1px solid; border-image: var(--metal-edge) 1; background: linear-gradient(180deg var(--gradient-space), #0c233888, #03132399); box-shadow: inset 0 1px #e6ca8b12, 0 8px 18px #0005; }
-.chapter-nav a { display: flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: 10px; padding: 15px 20px; font-size: 21px; white-space: nowrap; border-bottom: 1px solid transparent; }
+.chapter-nav a { display: flex; flex: 0 1 70px; align-items: center; justify-content: center; gap: 10px; padding: 15px 20px; font-size: 21px; white-space: nowrap; border-bottom: 1px solid transparent; }
 .chapter-nav a[aria-current] { background: linear-gradient(transparent,#d0a74a16 65%,#d0a74a5c); border-color: #eccf8c; }
 /* Enlarge the artwork around its center without changing navigation layout. */
 .chapter-icon { inline-size: 27px; block-size: 27px; flex-shrink: 0; scale: 1.5; transform-origin: center; filter: sepia(.5) saturate(1.7); }
@@ -194,7 +194,7 @@ article .text-list .text-list { font: inherit; margin: .25em 0; }
 .landing main { padding: 45px 36px 0; }
 @media (min-width: 1400px) { .header-actions { margin-inline-start: auto; } .article-layout { min-block-size: 590px; } .reference { align-self: end; } }
 @media (max-width: 1400px) { .brand { font-size: 45px; gap: 15px; } .brand small { font-size: 23px; } .masthead { padding-inline: 25px; } .seal { inline-size: 120px; } .chapter-nav { padding-inline: 15px; gap: 0; } .chapter-nav a { padding-inline: 16px; font-size: 18px; } .article-layout { grid-template-columns: minmax(0,1fr) 300px; gap: 30px; } }
-@media (max-width: 1100px) { .masthead { flex-wrap: wrap; padding-block: 15px; } .header-actions { flex-basis: 100%; } .chapter-nav { flex-wrap: wrap; justify-content: flex-start; } .chapter-nav a { flex: 1 0 auto; padding-block: 12px; } .workspace { grid-template-columns: 230px minmax(0,1fr); } .article-layout { grid-template-columns: minmax(0,1fr) 220px; gap: 20px; } main { padding-inline: 10px; } .breadcrumb { margin-inline: -10px; } article p,article section:first-of-type p { font-size: 20px; } .facts { font-size: 17px; } .fact-row { font-size: 17px; margin-inline: 0; } }
+@media (max-width: 1100px) { .masthead { flex-wrap: wrap; padding-block: 15px; } .header-actions { flex-basis: 100%; } .chapter-nav a { padding-block: 12px; } .workspace { grid-template-columns: 230px minmax(0,1fr); } .article-layout { grid-template-columns: minmax(0,1fr) 220px; gap: 20px; } main { padding-inline: 10px; } .breadcrumb { margin-inline: -10px; } article p,article section:first-of-type p { font-size: 20px; } .facts { font-size: 17px; } .fact-row { font-size: 17px; margin-inline: 0; } }
 @media (max-width: 850px) { .workspace { display: block; padding: 20px 14px; } .rail { position: static; block-size: auto; min-block-size: 0; max-block-size: 330px; margin-block-end: 20px; }   .article-list { max-block-size: 200px; } .article-layout { display: grid; grid-template-columns: minmax(0,1fr) 220px; } .facts { margin-block-start: 0; } .facts figure { --portrait-base: 150px; --portrait-glow: 180px; } .breadcrumb { font-size: 20px; } h1 { font-size: 44px; } }
 @media (max-width: 580px) { .masthead { padding-inline: 14px; gap: 12px; } .brand { font-size: 32px; gap: 9px; } .brand small { font-size: 17px; padding: 0; } .seal { inline-size: 76px; block-size: 84px; } .header-actions { gap: 10px; } .search-field input { font-size: 18px; } .chapter-nav { padding-inline: 5px; } .chapter-nav a { font-size: 16px; padding: 10px 12px; gap: 6px; } .chapter-icon { inline-size: 22px; block-size: 22px; } .article-layout { display: flex; flex-direction: column; gap: 24px; } .facts { inline-size: 100%; max-inline-size: none; } article h2 { font-size: 25px; } .reference { margin-block-start: 0; font-size: 17px; } .entry-group summary,.article-list a { font-size: 19px; } }
 
@@ -206,7 +206,7 @@ article .text-list .text-list { font: inherit; margin: .25em 0; }
 }
 
 /* Keep every chapter available as an icon with a usable pointer target. */
-.chapter-nav a { position: relative; flex: 1 1 0; min-inline-size: 44px; min-block-size: 44px; padding-inline: 8px; overflow: clip; }
+.chapter-nav a { position: relative; min-inline-size: 44px; min-block-size: 44px; padding-inline: 8px; overflow: clip; }
 .chapter-native-icon { filter: none; }
 /* V's 50px sprite cells have an offset gold rim; crop the backing at its outer edge. */
 .app[data-game="5"] .chapter-native-icon { clip-path: circle(41% at 48% 59%); }
@@ -242,14 +242,12 @@ article .text-list .text-list { font: inherit; margin: .25em 0; }
   .chapter-nav a[aria-current], :is(.article-list, .breadcrumb-picker) a[aria-current] { border-color: Highlight; }
 }
 
-/* Center chapter icons consistently across games and fade the outer rule edges. */
+/* Fade the outer rule edges. */
 .chapter-nav {
-  justify-content: center;
   padding-inline: 16px;
   border-image: linear-gradient(90deg var(--gradient-space, ), transparent, #d6bb7c 35% 65%, transparent) 1;
   box-shadow: 0 8px 18px #0005;
 }
-.chapter-nav a { flex: 0 1 70px; }
 .chapter-nav [interestfor] {
   --interest-delay-start: 0s;
   --interest-delay-end: .15s;
@@ -391,8 +389,8 @@ article .text-list .text-list { font: inherit; margin: .25em 0; }
   .settings-link:hover:enabled { background: transparent; }
   .settings-link:hover::before { border-color: var(--gold); }
   .settings-link svg { position: relative; inline-size: 22px; block-size: 22px; }
-  .chapter-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); padding: 0; gap: 0; }
-  .chapter-nav a { min-inline-size: 44px; min-block-size: 44px; padding: 0; }
+  .chapter-nav { padding: 0; }
+  .chapter-nav a { flex-basis: 44px; padding: 0; }
   .chapter-icon { inline-size: 27px; block-size: 27px; scale: none; }
   .settings-language { display: block; margin-block-end: 24px; }
   .settings-language label { font-size: 16px; letter-spacing: 0; color: var(--settings-text); }
