@@ -188,7 +188,7 @@ export default function App() {
       const url = new URL(anchor.href);
       if (url.origin !== location.origin || url.hash || !(url.pathname === '/' || parseRoute(url.pathname))) return;
       event.preventDefault();
-      void navigate(url, 'push', anchor.closest('.breadcrumb-picker') ? 'preserve' : 0);
+      void navigate(url, 'push', anchor.closest('.chapter-nav, .breadcrumb-picker') ? 'preserve' : 0);
     };
     const pop = (event: PopStateEvent) => void navigate(new URL(location.href), 'pop', event.state?.scroll ?? 0);
     document.addEventListener('click', click); addEventListener('popstate', pop); history.scrollRestoration = 'manual';

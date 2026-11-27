@@ -108,6 +108,29 @@ async function checkChapterOrder(tab: import('playwright-core').Page, game: stri
   await tab.goto(startingURL);
   await tab.locator('[data-hydrated="true"]').waitFor();
 }
+async function checkChapterScroll(tab: import('playwright-core').Page) {
+  const startingURL = tab.url(), viewport = tab.viewportSize()!;
+  for (const width of [390, 1440]) {
+    await tab.setViewportSize({ width, height: 480 });
+    await tab.goto(startingURL);
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    const link = tab.locator('.chapter-nav a:not([aria-current])').first();
+    const destination = await link.getAttribute('href');
+    await tab.evaluate(() => window.scrollTo(0, 24));
+    const before = await tab.evaluate(() => scrollY);
+    assert.equal(before, 24);
+    await link.click();
+    await tab.waitForURL(origin + destination!);
+    await tab.waitForFunction(() => document.activeElement?.id === 'article-title');
+    assert.equal(await tab.evaluate(() => scrollY), before, `Chapter navigation preserves scroll at ${width}px`);
+    await tab.evaluate(() => window.scrollTo(0, 0));
+    await tab.goBack();
+    await tab.waitForURL(startingURL);
+    await tab.waitForFunction(expected => scrollY === expected, before);
+  }
+  await tab.setViewportSize(viewport);
+  checks.push('Top chapter links preserve scroll and focus the new heading on mobile and desktop; Back restores scroll');
+}
 async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
   const startingURL = tab.url(), viewport = tab.viewportSize()!;
   for (const width of [320, 390, 1440]) {
@@ -356,6 +379,7 @@ try {
   }
   checks.push('Header game and edition dropdowns navigate and stay synchronized with browser history');
   await checkChapterOrder(tab, game);
+  await checkChapterScroll(tab);
   await checkBreadcrumbNavigation(tab);
   if (paths.target === 'all' || game === '6') await checkWrappedBreadcrumb(tab);
   if (paths.target === 'all' || game === '7') {
