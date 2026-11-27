@@ -8,6 +8,15 @@ import { createArticleNavigation } from './app/article-navigation';
 import Breadcrumb from './app/Breadcrumb';
 import { installedPacks, installPacks, downloadRoutes, viiAges, removePack, type InstalledPack } from './offline/packs';
 import './app/style.css';
+
+function ArticleChapters(props: { chapters: Article['chapters']; game: Game; icons: Article['icons'] }) {
+  return <For each={props.chapters}>{chapter => <section>
+    <Show when={chapter.title}><h2>{plain(chapter.title)}</h2></Show>
+    <Show when={chapter.subtitle}><h3><RichText text={chapter.subtitle!} icons={props.icons} /></h3></Show>
+    <For each={chapter.paragraphs}>{paragraph => <RichTextBlocks text={paragraph} game={props.game} icons={props.icons} />}</For>
+  </section>}</For>;
+}
+
 function ChapterLink(props: { url: string; icon?: Image; label: string; current: boolean }) {
   const tooltipId = createUniqueId();
   const icon = () => {
@@ -64,6 +73,13 @@ export default function App() {
   let ticket = 0, controller: AbortController | null = null;
   const library = () => page().library;
   const route = () => page().route;
+  const articleChapters = createMemo(() => {
+    const body: Article['chapters'] = [], history: Article['chapters'] = [];
+    for (const chapter of page().article?.chapters ?? []) {
+      (chapter.history ? history : body).push(chapter);
+    }
+    return { body, history };
+  });
   const ui = (key: keyof typeof english) => (route()?.locale.startsWith('zh-') ? chinese : english)[key];
   const profile = () => route() ? profileFor(library(), route()!) : undefined;
   const catalog = createMemo(() => page().catalog);
@@ -218,12 +234,27 @@ export default function App() {
               labels={{ chapter: ui('chapter'), entry: ui('entry'), search: ui('search') }} searchOpen={navigation.expanded()} onSearch={() => navigation.setExpanded(true)}
               searchInput={input} searchResults={results} />} />
         </Show>
-        <div class="article-heading"><p class="eyebrow">{route() ? `CIVILIZATION ${route()!.game} · ${route()!.locale}` : 'A REFERENCE ACROSS CIVILIZATIONS'}</p><h1 id="article-title" tabindex="-1">{plain(title())}</h1></div>
+        <div class="article-heading"><p class="eyebrow">{route() ? `CIVILIZATION ${route()!.game} · ${route()!.locale}` : 'A REFERENCE ACROSS CIVILIZATIONS'}</p><h1 id="article-title" tabindex="-1">{plain(title())}</h1>
+          <Show when={page().article?.portrait}>{portrait => <figure class="article-portrait"><GameImage image={portrait()} label={plain(title())} class="portrait" /></figure>}</Show>
+        </div>
         <Show when={page().status === 404}><p>This article or edition is unavailable. Choose an installed edition or return to the library.</p><a href="/">Open library</a></Show>
         <Show when={!route()}><p class="intro">Explore the people, ideas and discoveries that shape a civilization. Choose an encyclopedia, then follow its stories across rulesets and Ages.</p><div class="game-grid"><For each={library().games}>{game => <section class="game-card"><span class="edition-numeral">{({ '5': 'V', '6': 'VI', '7': 'VII' })[game.id]}</span><h2>{game.name}</h2><For each={game.profiles}>{edition => <a href={href({ game: game.id, profile: edition.id, locale: 'en-US', section: '', id: '' })}><span>{edition.name}<small>{edition.articles.toLocaleString()} articles · {edition.locales.length} languages{edition.status === 'pilot' ? ' · data preview' : ''}</small></span><span aria-hidden="true">↗</span></a>}</For></section>}</For></div></Show>
         <Show when={route() && page().catalog && !page().article && page().status === 200}><div class="chapter-grid"><For each={page().catalog!.sections.filter(section => !route()!.section || section.id === route()!.section)}>{section => <section><h2><a href={chapterLink(section)}>{plain(section.name)}</a></h2><p>{section.count} articles</p><ul><For each={section.items.slice(0, route()!.section ? undefined : 4)}>{item => <li><a href={itemLink(item.path)}>{item.name}</a></li>}</For></ul><a href={chapterLink(section)}>Browse chapter ↗</a></section>}</For></div></Show>
-        <Show when={page().article}><div class="article-layout"><article><For each={page().article!.notices}>{notice => <p class="notice">{notice}</p>}</For><For each={page().article!.chapters}>{section => <section><Show when={section.title}><h2>{plain(section.title)}</h2></Show><Show when={section.subtitle}><h3><RichText text={section.subtitle!} icons={page().article!.icons} /></h3></Show><For each={section.paragraphs}>{paragraph => <RichTextBlocks text={paragraph} game={page().route!.game} icons={page().article!.icons} />}</For></section>}</For><Show when={!page().article!.chapters.length}><p>This entry is represented by its native title and reference values.</p></Show></article>
-          <aside class="facts" aria-label="Article facts"><Show when={page().article!.portrait}><figure><GameImage image={page().article!.portrait!} label={plain(page().article!.title)} class="portrait" /><figcaption>{plain(page().article!.title)}</figcaption></figure></Show><div class="facts-panel"><For each={page().article!.facts}>{box => <section><h2>{plain(box.title)}</h2><For each={box.rows}>{row => row.kind === 'separator' ? <hr /> : row.kind === 'header' ? <h3><RichText text={row.text} icons={page().article!.icons} /></h3> : <div class={row.kind === 'icons' ? 'fact-row icon-group' : 'fact-row'}><For each={row.links}>{link => <div class="fact-link"><Show when={link.image}><GameImage image={link.image!} /></Show><div><Show when={link.target} fallback={<RichText text={link.text} icons={page().article!.icons} />}><a href={itemLink(link.target!)}><RichText text={link.text} icons={page().article!.icons} /></a></Show><Show when={link.detail}><small><RichText text={link.detail!} icons={page().article!.icons} /></small></Show></div></div>}</For><For each={row.images}>{image => <GameImage image={image} />}</For><Show when={row.target} fallback={<span><RichText text={row.text} icons={page().article!.icons} /></span>}><a href={itemLink(row.target!)}><RichText text={row.text} icons={page().article!.icons} /></a></Show><Show when={row.value !== undefined}><span class="fact-value"><RichText text={row.value!} icons={page().article!.icons} /></span></Show></div>}</For></section>}</For></div><For each={page().article!.quotes}>{quote => <blockquote><RichText text={quote.text} icons={page().article!.icons} /><footer>{quote.author}</footer></blockquote>}</For></aside><p class="reference"><span aria-hidden="true">ⓘ</span> Base reference values. Game speed and live modifiers may change the effective values.</p></div></Show>
+        <Show when={page().article}>{article => <article class={['article-layout', { 'has-portrait': !!article().portrait }]}>
+          <Show when={articleChapters().body.length || article().notices.length || !article().chapters.length}>
+            <div class="article-copy article-body">
+              <For each={article().notices}>{notice => <p class="notice">{notice}</p>}</For>
+              <ArticleChapters chapters={articleChapters().body} game={route()!.game} icons={article().icons} />
+              <Show when={!article().chapters.length}><p>This entry is represented by its native title and reference values.</p></Show>
+            </div>
+          </Show>
+          <aside class="facts" aria-label="Article facts" aria-hidden={!article().facts.length && !article().quotes.length ? 'true' : undefined} hidden={!article().portrait && !article().facts.length && !article().quotes.length}><div class="facts-panel"><For each={article().facts}>{box => <section><h2>{plain(box.title)}</h2><For each={box.rows}>{row => row.kind === 'separator' ? <hr /> : row.kind === 'header' ? <h3><RichText text={row.text} icons={article().icons} /></h3> : <div class={row.kind === 'icons' ? 'fact-row icon-group' : 'fact-row'}><For each={row.links}>{link => <div class="fact-link"><Show when={link.image}><GameImage image={link.image!} /></Show><div><Show when={link.target} fallback={<RichText text={link.text} icons={article().icons} />}><a href={itemLink(link.target!)}><RichText text={link.text} icons={article().icons} /></a></Show><Show when={link.detail}><small><RichText text={link.detail!} icons={article().icons} /></small></Show></div></div>}</For><For each={row.images}>{image => <GameImage image={image} />}</For><Show when={row.target} fallback={<span><RichText text={row.text} icons={article().icons} /></span>}><a href={itemLink(row.target!)}><RichText text={row.text} icons={article().icons} /></a></Show><Show when={row.value !== undefined}><span class="fact-value"><RichText text={row.value!} icons={article().icons} /></span></Show></div>}</For></section>}</For></div><For each={article().quotes}>{quote => <blockquote><RichText text={quote.text} icons={article().icons} /><Show when={quote.author}><footer>{quote.author}</footer></Show></blockquote>}</For></aside>
+          <Show when={articleChapters().history.length}>
+            <div class="article-copy article-history">
+              <ArticleChapters chapters={articleChapters().history} game={route()!.game} icons={article().icons} />
+            </div>
+          </Show>
+        </article>}</Show>
         <footer class="page-footer">An independent fan reference. Game text and artwork belong to their respective owners.<span>Release {library().version.slice(0, 8)}</span></footer>
       </main>
     </div>

@@ -61,7 +61,12 @@ export function loadCiv6Datasets(bundle: GameData): Dataset[] {
         const article: Article = {
           path, identity: entry.layout === 'Simple' || entry.id === 'INTRO' ? entry.key : entry.layout + '/' + entry.id,
           title: tx(entry.name), section: sections.find(section => section.id === slug(entry.section))!.name,
-          chapters: entry.chapters.map(chapter => ({ title: text(chapter.title), subtitle: chapter.bodyTitle ? tx(chapter.bodyTitle) : undefined, paragraphs: chapter.paragraphs.map(tx) })),
+          chapters: entry.chapters.map(chapter => ({
+            title: text(chapter.title),
+            subtitle: chapter.bodyTitle ? tx(chapter.bodyTitle) : undefined,
+            paragraphs: chapter.paragraphs.map(tx),
+            history: (chapter.title === 'history' || chapter.title.endsWith('_CHAPTER_HISTORY_TITLE')) || undefined,
+          })),
           facts, quotes: (entry.quotes ?? []).map(quote => ({ text: tx(quote.text) })), icons: {}, notices: [],
           portrait: nativeImage(bundle, art.portraits[entry.key]),
         };

@@ -253,16 +253,16 @@ try {
   let tab = await context.newPage(); observe(tab);
   const portraitSizes = new Map<number, { game: string; stage: number; art: number; glow: string }[]>();
   for (const [portraitGame, path] of [
-    ['5', 'brave-new-world/en-US/people/unit-writer'],
+    ['5', 'brave-new-world/en-US/units/unit-warrior'],
     ['6', 'gathering-storm/en-US/units/unit-warrior'],
     ['7', 'antiquity/en-US/units/unit-warrior'],
   ]) {
     if (paths.target !== 'all' && paths.target !== portraitGame) continue;
     await tab.goto(`${origin}/civilization/${portraitGame}/${path}/`);
     await tab.locator('[data-hydrated="true"]').waitFor();
-    for (const width of [390, 768, 1100, 1440]) {
+    for (const width of [320, 390, 768, 1100, 1440]) {
       await tab.setViewportSize({ width, height: 1000 });
-      const sizes = await tab.locator('.facts figure').evaluate(figure => {
+      const sizes = await tab.locator('.article-portrait').evaluate(figure => {
         const portrait = figure.querySelector('.portrait')!;
         const stage = figure.getBoundingClientRect(), art = portrait.getBoundingClientRect();
         const image = portrait.querySelector('image') ?? portrait;
@@ -276,6 +276,23 @@ try {
       assert.equal(sizes.scale, 'none', 'Enlarge the sprite viewport instead of cropping a scaled sprite sheet');
       assert.equal(sizes.transform, 'none');
       assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      const body = (await tab.locator('.article-body').boundingBox())!;
+      const facts = (await tab.locator('.facts').boundingBox())!;
+      const history = (await tab.locator('.article-history').boundingBox())!;
+      if (width <= 580) {
+        const title = (await tab.locator('#article-title').boundingBox())!;
+        const stage = (await tab.locator('.article-portrait').boundingBox())!;
+        assert.ok(title.x + title.width <= stage.x && stage.width <= 96, 'The compact portrait sits alongside the title');
+        assert.ok(stage.y + stage.height <= body.y && body.y + body.height <= facts.y &&
+          facts.y + facts.height <= history.y,
+          'Phone articles show the description and full reference before history');
+        assert.equal(await tab.locator('.facts + .article-history').count(), 1, 'History follows the full facts panel directly');
+        assert.equal(await tab.locator('.article-layout > :last-child').getAttribute('class'), 'article-copy article-history',
+          'History ends the article in source order');
+      } else {
+        assert.ok(body.x < facts.x && history.x === body.x && history.y >= body.y + body.height,
+          'The full facts panel sits beside the prose on wider screens');
+      }
       portraitSizes.set(width, [...(portraitSizes.get(width) ?? []), { game: portraitGame, ...sizes }]);
     }
   }
@@ -285,6 +302,27 @@ try {
     assert.ok(rows.every(row => Math.abs(row.stage - v.stage) < 1 && row.glow === v.glow), 'All games share reserved space and glow dimensions');
   }
   checks.push('Portraits reserve shared space, retain full V artwork at 1.25×, and share a fixed glow across responsive widths');
+  await tab.setViewportSize({ width: 320, height: 780 });
+  for (const [articleGame, profile] of [['5', 'brave-new-world'], ['6', 'gathering-storm'], ['7', 'antiquity']]) {
+    if (paths.target !== 'all' && paths.target !== articleGame) continue;
+    await tab.goto(`${origin}/civilization/${articleGame}/${profile}/en-US/concepts/intro/`);
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.equal(await tab.locator('.article-history, .article-portrait').count(), 0, 'Text-only entries render no empty history or portrait');
+    assert.ok(await tab.locator('article section').first().isVisible());
+  }
+  await tab.setViewportSize({ width: 1440, height: 1000 });
+  checks.push('Phone article order is title with compact portrait, description, full reference, and history across V, VI and VII');
+  if (paths.target === 'all' || game === '7') {
+    await tab.goto(origin + '/civilization/7/antiquity/en-US/concepts/intro/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    for (const width of [390, 1440]) {
+      await tab.setViewportSize({ width, height: 1000 });
+      const body = (await tab.locator('.article-body').boundingBox())!;
+      const footer = (await tab.locator('.page-footer').boundingBox())!;
+      assert.equal(footer.y - body.y - body.height, 24, 'Short articles have one gap before the footer');
+    }
+    checks.push('Short articles have one 24px gap before the footer on phones and desktop');
+  }
   await tab.goto(origin); await tab.locator('[data-hydrated="true"]').waitFor();
   assert.equal(await tab.evaluate(() => JSON.parse(document.getElementById('page-data')!.textContent!).library.version), library.version, 'Preview must serve the selected candidate');
   assert.equal(await tab.locator('.game-card').count(), paths.target === 'all' ? 3 : 1);
@@ -340,7 +378,7 @@ try {
     assert.ok(await tab.locator(`.facts svg.inline-icon image[href="${inlineSrc}"]`).count() >= 2, 'VII cost and maintenance use native yield icons');
     await tab.goto(origin + '/civilization/7/antiquity/en-US/buildings/building-ancient-bridge/');
     await tab.locator('[data-hydrated="true"]').waitFor();
-    const gold = tab.locator('article svg.inline-icon').first();
+    const gold = tab.locator('.article-copy svg.inline-icon').first();
     assert.equal(await gold.locator('image').getAttribute('href'), inlineSrc);
     assert.equal(await tab.locator('article .missing-icon').count(), 0, 'Gold must render from game artwork');
     assert.equal(await tab.locator('.facts svg.inline-icon').first().evaluate(element => getComputedStyle(element).filter), 'none', 'Preserve native VII icon colors');
@@ -378,6 +416,15 @@ try {
       await tab.screenshot({ path: `${paths.reports}/gilgamesh-lists-${width}.png` });
     }
     checks.push('VII Gilgamesh renders three semantic list items without duplicate breaks on desktop and mobile');
+    await tab.setViewportSize({ width: 390, height: 1000 });
+    await tab.goto(origin + '/civilization/7/antiquity/en-US/leaders/leader-alexander/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    const ability = (await tab.locator('.article-body > section:last-child > .text-list:last-child > li:last-child').boundingBox())!;
+    const quote = (await tab.locator('.facts blockquote').boundingBox())!;
+    const articleGap = await tab.locator('.article-layout').evaluate(element => parseFloat(getComputedStyle(element).rowGap));
+    assert.equal(quote.y - ability.y - ability.height, articleGap, 'The last ability item and quote are separated by a single gap');
+    await tab.setViewportSize({ width: 1440, height: 1000 });
+    checks.push('VII Alexander uses a single gap above the quote on phones');
     await tab.goto(origin + '/civilization/7/antiquity/ko-KR/civilizations/civilization-great-britain/');
     await tab.locator('[data-hydrated="true"]').waitFor();
     assert.ok(await tab.locator('article li > ul > li').count() > 0, 'Localized VII nested lists retain their hierarchy');
@@ -573,6 +620,22 @@ try {
     assert.equal(await tab.locator('article ul.text-list > li').count(), 2, 'VI line-start bullets become semantic items');
     assert.equal(await tab.locator('article p ul').count(), 0);
     checks.push('VI coal power plant renders line-start icon bullets as a list');
+    await tab.setViewportSize({ width: 390, height: 844 });
+    await tab.goto(origin + '/civilization/6/gathering-storm/en-US/civilizations/leader-kublai-khan-mongolia/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    const quote = (await tab.locator('.facts blockquote').boundingBox())!;
+    const history = (await tab.locator('.article-history').boundingBox())!;
+    const articleGap = await tab.locator('.article-layout').evaluate(element => parseFloat(getComputedStyle(element).rowGap));
+    assert.equal(history.y - quote.y - quote.height, articleGap, 'Only the article gap separates the quote from history');
+    assert.equal(await tab.locator('.facts blockquote footer').count(), 0, 'An unattributed quote has no empty footer');
+    const textEdges = await tab.locator('.facts h2, .facts h3, .fact-row, .article-history h2, .article-history p')
+      .evaluateAll(elements => elements.map(element => element.getBoundingClientRect().left));
+    assert.ok(textEdges.every(edge => edge === textEdges[0]), 'Headings, facts and prose share a mobile text edge');
+    const dividers = tab.locator('.facts hr:visible');
+    assert.equal(await dividers.count(), 1, 'Only the interior native separator is visible');
+    assert.equal(await dividers.evaluate(element => getComputedStyle(element).borderBlockStartWidth), '1px');
+    await tab.setViewportSize(viewport);
+    checks.push('VI Kublai Khan has aligned text, visible fact-group dividers and one gap between the quote and history');
     await tab.goto(origin + '/civilization/6/gathering-storm/en-US/units/unit-settler/'); await tab.locator('[data-hydrated="true"]').waitFor();
     await checkChapterOrder(tab, '6');
     await tab.locator('.facts').getByText('Production Cost', { exact: true }).waitFor();
@@ -599,9 +662,9 @@ try {
     await tab.goto(origin + '/civilization/5/brave-new-world/en-US/units/unit-caravan/'); await tab.locator('[data-hydrated="true"]').waitFor();
     await checkChapterOrder(tab, '5');
     assert.ok((await tab.locator('.facts').innerText()).includes('75'));
-    await tab.locator('.notice').first().waitFor();
-    assert.ok((await tab.request.get(new URL((await tab.locator('.facts svg.portrait image').getAttribute('href'))!, origin).href)).ok());
-    assert.ok((await tab.locator('.facts svg.portrait').getAttribute('viewBox'))!.endsWith('256 256'));
+    assert.equal(await tab.locator('.notice').count(), 0, 'The English Caravan article has no preview notice');
+    assert.ok((await tab.request.get(new URL((await tab.locator('svg.portrait image').getAttribute('href'))!, origin).href)).ok());
+    assert.ok((await tab.locator('svg.portrait').getAttribute('viewBox'))!.endsWith('256 256'));
     assert.equal(await tab.locator('meta[name="robots"]').getAttribute('content'), 'noindex');
     for (const profile of ['base', 'gods-and-kings', 'brave-new-world']) {
       const edition = `/civilization/5/${profile}/en-US/`;
@@ -634,7 +697,7 @@ try {
       assert.ok(frenchHeading.length && frenchHeading !== 'Cities' && !frenchHeading.includes('TXT_KEY_'), 'V native headings are translated');
       await tab.goto(origin + `/civilization/5/${profile}/en-US/civilizations/leader-washington/`);
       await tab.locator('[data-hydrated="true"]').waitFor();
-      const text = await tab.locator('article').innerText();
+      const text = await tab.locator('.article-history').innerText();
       assert.ok(text.includes('Washington'));
       assert.ok(text.length > 4000, 'Numbered leader history must be present');
       assert.doesNotMatch(text, /TXT_KEY_|\{@?\d/);
@@ -643,7 +706,7 @@ try {
       await tab.locator('[data-hydrated="true"]').waitFor();
       assert.doesNotMatch(await tab.locator('article').innerText(), /TXT_KEY_|\{@?\d/);
       assert.doesNotMatch(await tab.locator('.facts blockquote').innerText(), /•|\[TAB\]/, 'Paragraph breaks must not turn into bullets');
-      assert.ok((await tab.request.get(new URL((await tab.locator('.facts svg.portrait image').getAttribute('href'))!, origin).href)).ok());
+      assert.ok((await tab.request.get(new URL((await tab.locator('svg.portrait image').getAttribute('href'))!, origin).href)).ok());
     }
     await tab.goto(origin + '/civilization/5/brave-new-world/fr-FR/units/unit-caravan/');
     await tab.locator('[data-hydrated="true"]').waitFor();
@@ -663,7 +726,7 @@ try {
         assert.doesNotMatch((await tab.locator('.notice').allTextContents()).join(' '), /English fallback|unavailable/);
         await tab.goto(origin + `/civilization/5/${profile}/${language.slug}/civilizations/leader-washington/`);
         await tab.locator('[data-hydrated="true"]').waitFor();
-        assert.ok((await tab.locator('article').innerText()).includes(language.history));
+        assert.ok((await tab.locator('.article-history').innerText()).includes(language.history));
         assert.doesNotMatch((await tab.locator('.notice').allTextContents()).join(' '), /English fallback|unavailable/);
       }
       await tab.screenshot({ path: resolve(paths.reports, `civ5-${language.name.toLowerCase()}-washington.png`) });
@@ -754,7 +817,7 @@ try {
   if (game === '7') {
     await tab.goto(origin + '/civilization/7/antiquity/en-US/buildings/building-ancient-bridge/');
     await tab.getByRole('heading', { level: 1, name: 'Ancient Bridge', exact: true }).waitFor();
-    await tab.locator('article svg.inline-icon image').evaluateAll(async elements => {
+    await tab.locator('.article-copy svg.inline-icon image').evaluateAll(async elements => {
       if (!elements.length) throw new Error('Missing offline VII inline artwork');
       for (const element of elements) {
         const image = new Image(); image.src = element.getAttribute('href')!; await image.decode();
@@ -789,7 +852,7 @@ try {
     checks.push('V native resource/improvement panels and relationship navigation survive offline restart');
   }
 
-  await tab.locator('.facts img, .facts svg image, .portrait img, .chapter-icon image, .seal').evaluateAll(async elements => {
+  await tab.locator('.facts img, .facts svg image, .article-portrait img, .article-portrait svg image, .chapter-icon image, .seal').evaluateAll(async elements => {
     for (const element of elements) {
       const image = new Image(); image.src = element.getAttribute('src') ?? element.getAttribute('href')!;
       await image.decode();

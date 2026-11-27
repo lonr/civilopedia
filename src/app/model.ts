@@ -4,7 +4,7 @@ export type Image = { src: string; cell?: number; x?: number; y?: number; width?
 export type Fact = { kind: 'text' | 'header' | 'separator' | 'icons'; text: string; value?: string; target?: string; images?: Image[]; links?: { text: string; detail?: string; target?: string; image?: Image }[] };
 export type Article = {
   path: string; identity: string; title: string; section: string;
-  chapters: { title: string; subtitle?: string; paragraphs: string[] }[];
+  chapters: { title: string; subtitle?: string; paragraphs: string[]; history?: true }[];
   facts: { title: string; rows: Fact[] }[]; quotes: { text: string; author?: string }[];
   portrait?: Image; icons: Record<string, Image>; notices: string[];
 };

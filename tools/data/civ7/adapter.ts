@@ -21,7 +21,8 @@ export function loadCiv7Datasets(bundle: GameData): Dataset[] {
       const map = new Map<string, Article>();
       for (const entry of profile.pages) {
         const view = civ7ArticleView(profile, entry, t, locale.slug), path = civ7Path(entry);
-        const article: Article = { path, identity: path, title: view.title, section: view.section, chapters: view.chapters,
+        const article: Article = { path, identity: path, title: view.title, section: view.section,
+          chapters: view.chapters.map(chapter => ({ ...chapter, history: chapter.id === 'HISTORY' || undefined })),
           facts: view.sidebar.map(box => ({ title: box.title, rows: box.rows.map(row => row.icon
             ? { kind: 'text', text: `${row.label} [icon:${row.icon}] ${row.value}` }
             : { kind: 'text', text: row.label, value: row.value }) })),

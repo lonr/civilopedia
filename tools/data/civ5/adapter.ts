@@ -40,7 +40,13 @@ export function loadCiv5Datasets(bundle: GameData): Dataset[] {
         const { path, section: sectionId } = pageRoute(entry);
         const title = t(entry.name);
         if (!Array.isArray(entry.chapters)) throw new Error('V bundle lacks native prose; re-export with tools/data/civ5/capture.py');
-        const chapters = entry.chapters.map((chapter: { title: string; paragraphs: Civ5Expression[] }) => ({ title: t(chapter.title), paragraphs: chapter.paragraphs.map(key => t(key)) }));
+        const numberedHistory = entry.layout === 'Civilizations' || entry.layout === 'Leaders';
+        const chapters = entry.chapters.map((chapter: { title: string; paragraphs: Civ5Expression[] }) => ({
+          title: t(chapter.title),
+          paragraphs: chapter.paragraphs.map(key => t(key)),
+          history: (chapter.title === 'TXT_KEY_PEDIA_HISTORICAL_LABEL' ||
+            (numberedHistory && /_(?:HEADING_\d+|FACTOID(?:_HEADING)?)$/.test(chapter.title))) || undefined,
+        }));
         if (!Array.isArray(entry.nativeSidebar)) throw new Error('V bundle lacks native sidebars; re-export with tools/data/civ5/capture.py');
         const facts: Article['facts'] = entry.nativeSidebar.map((box: any) => ({ title: t(box.title), rows: box.rows.map((row: any) => ({
           kind: row.links ? 'icons' : 'text', text: row.text ? t(row.text) : '',
@@ -49,7 +55,10 @@ export function loadCiv5Datasets(bundle: GameData): Dataset[] {
         const quotes = entry.textFields.Quote ? [{ text: t(entry.textFields.Quote) }] : [];
         const article: Article = { path, identity: entry.layout + '/' + entry.id, title, section: nice(sectionId), chapters,
           facts, quotes, icons: Object.fromEntries([...new Set([...JSON.stringify({ chapters, facts, quotes }).matchAll(/\[(ICON_\w+)\]/g)].map(match => match[1]))].flatMap(name => { const sprite = portraitFor('icons/' + name); return sprite ? [[name, sprite]] : []; })),
-          notices: ['Civilization V is a preview. Native article, localization and artwork acceptance checks are still in progress.', ...(fallback.size ? [`${fallback.size} distinct text keys use English fallback.`] : []), ...(missing.size ? [`${missing.size} source text keys are unavailable.`] : [])],
+          notices: [
+            ...(fallback.size ? [`${fallback.size} distinct text keys use English fallback.`] : []),
+            ...(missing.size ? [`${missing.size} source text keys are unavailable.`] : []),
+          ],
         };
         article.portrait = portraitFor(entry.key);
         if (map.has(path)) throw new Error(`Duplicate V path: ${path}`);
