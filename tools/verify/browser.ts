@@ -4,12 +4,18 @@ import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { paths } from '../build/target.ts';
 import { href, type Catalog, type Library } from '../../src/app/model.ts';
+import type { InstalledPack } from '../../src/offline/packs.ts';
+import { checkNavigationRecovery } from './navigation-recovery.ts';
+import { checkOfflineRecovery } from './offline-recovery.ts';
 const origin = process.env.PROTOTYPE_ORIGIN ?? 'http://127.0.0.1:4421';
 const directory = resolve(paths.reports, 'browser-profile'); rmSync(directory, { recursive: true, force: true }); mkdirSync(directory, { recursive: true });
 const launch = () => chromium.launchPersistentContext(directory, { executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, viewport: { width: 1440, height: 1000 } });
 let context = await launch();
 const errors: string[] = [], checks: string[] = [];
 function observe(tab: import('playwright-core').Page) { tab.on('pageerror', error => { errors.push(error.message); console.error(error.message); }); tab.on('console', message => { if (/hydration|mismatch/i.test(message.text()) || message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text()); }); tab.setDefaultTimeout(15000); }
+async function browserInstalledPacks(): Promise<InstalledPack[]> {
+  return (await caches.match('/__editions__', { cacheName: 'civilopedia-editions-v2' }))?.json() ?? [];
+}
 async function checkChapterOrder(tab: import('playwright-core').Page, game: string) {
   const startingURL = tab.url();
   const expected = await tab.evaluate(() => JSON.parse(document.getElementById('page-data')!.textContent!).catalog.sections.map((section: Catalog['sections'][number]) => section.items[0]?.path ?? section.id));
@@ -273,6 +279,12 @@ const secondTitle = paths.target === 'all' ? 'Caravan' : secondItem.name;
 const secondPack = { '5': 'Base', '6': 'Standard', '7': 'Exploration' }[game];
 const removedPack = paths.target === 'all' ? 'Brave New World' : secondPack;
 try {
+  if (paths.target === 'all' || game === '6') {
+    await checkNavigationRecovery(context.browser()!, origin);
+    checks.push('Failed navigation retries the intended URL, history restores both directions, superseded requests are ignored, and portraits and mobile search react to changes');
+    await checkOfflineRecovery(context.browser()!, origin, library.version);
+    checks.push('Offline setup can retry, manifest cancellation completes promptly, and saved content survives service-worker release activation');
+  }
   let tab = await context.newPage(); observe(tab);
   const portraitSizes = new Map<number, { game: string; stage: number; art: number; glow: string }[]>();
   for (const [portraitGame, path] of [
@@ -815,8 +827,8 @@ try {
       assert.ok((await tab.locator('.downloads').innerText()).includes(`${(bytes / 1024 / 1024).toFixed(1)} MiB`));
     }
     await tab.getByRole('button', { name: path.includes('/civilization/7/') ? 'Save all three Ages' : 'Save this edition', exact: true }).click();
-    await tab.waitForFunction(async (id) => (await (await caches.open('civilopedia-editions-v1')).keys()).some(key => new URL(key.url).pathname.endsWith(id)), path.split('/').slice(2, 5).join('/'), { timeout: 120000 });
     await tab.waitForFunction(() => !document.querySelector('.downloads progress'), null, { timeout: 120000 });
+    assert.ok((await tab.evaluate(browserInstalledPacks)).some(record => record.id === path.split('/').slice(2, 5).join('/')));
     if (path.includes('/civilization/7/')) {
       assert.equal(await tab.locator('.downloads li').count(), 3);
       assert.ok((await tab.locator('.downloads').getByRole('status').innerText()).includes('All three Ages saved'));
@@ -828,11 +840,10 @@ try {
   await install(second);
   checks.push('Settings displays build-time download counts and sizes without fetching manifests');
   assert.equal(await tab.locator('.downloads li').count(), game === '7' ? paths.target === 'all' ? 4 : 3 : 2);
-  const cachesSummary = await tab.evaluate(async () => {
-    const registry = await caches.open('civilopedia-editions-v1'), descriptors = await Promise.all((await registry.keys()).map(async key => (await registry.match(key))!.json()));
-    const editions = await Promise.all(descriptors.map(async entry => { const urls = (await (await caches.open(entry.cache)).keys()).map(key => new URL(key.url).pathname); return { id: entry.id, files: urls.length, html: urls.filter(url => url.endsWith('.html') || url.startsWith('/civilization/')).length }; }));
-    return editions;
-  });
+  const cachesSummary = await tab.evaluate(descriptors => Promise.all(descriptors.map(async entry => {
+    const urls = (await (await caches.open(entry.cache)).keys()).map(key => new URL(key.url).pathname);
+    return { id: entry.id, files: urls.length, html: urls.filter(url => url.endsWith('.html') || url.startsWith('/civilization/')).length };
+  })), await tab.evaluate(browserInstalledPacks));
   assert.ok(cachesSummary.every(pack => pack.html === 0));
   await context.close(); context = await launch(); await context.setOffline(true);
   tab = await context.newPage(); observe(tab);
@@ -890,7 +901,7 @@ try {
   await tab.goto(origin + second);
   try { await tab.locator('[role="alert"]').waitFor(); }
   catch (error) {
-    console.error(await tab.evaluate(async () => ({ online: navigator.onLine, boot: JSON.parse(document.getElementById('page-data')!.textContent!).offline, title: document.querySelector('h1')?.textContent, text: document.body.innerText.slice(-1500), installed: await Promise.all((await (await caches.open('civilopedia-editions-v1')).keys()).map(async key => (await (await caches.open('civilopedia-editions-v1')).match(key))!.json())) })));
+    console.error(await tab.evaluate(() => ({ online: navigator.onLine, boot: JSON.parse(document.getElementById('page-data')!.textContent!).offline, title: document.querySelector('h1')?.textContent, text: document.body.innerText.slice(-1500) })), await tab.evaluate(browserInstalledPacks));
     throw error;
   }
   await tab.goto(origin + warrior); await tab.locator('h1').filter({ hasText: /^Warrior$/ }).waitFor();
@@ -951,7 +962,10 @@ try {
   await tab.locator('#mobile-search').fill('Settler');
   await tab.locator('#mobile-article-results a[href$="/units/unit-settler/"]').waitFor();
   await tab.locator('#mobile-search').press('ArrowDown');
-  assert.equal(await tab.locator('#mobile-article-results a:visible').first().evaluate(element => element === document.activeElement), true);
+  await tab.waitForFunction(() => {
+    const first = [...document.querySelectorAll('#mobile-article-results a')].find(link => link.checkVisibility());
+    return first === document.activeElement;
+  });
   await tab.keyboard.press('Escape');
   assert.equal(await tab.locator('#breadcrumb-search-panel').isVisible(), false);
   assert.equal(await tab.locator('#search').inputValue(), 'Settler');

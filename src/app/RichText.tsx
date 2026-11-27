@@ -2,7 +2,9 @@ import { For, Show } from 'solid-js';
 import type { Game, Image } from './model';
 import { parseRichText, type Inline, type TextBlock } from '../lib/rich-text';
 export function GameImage(props: { image: Image; label?: string; class?: string }) {
-  return props.image.cell ? <svg class={props.class ?? 'inline-icon'} viewBox={`${props.image.x} ${props.image.y} ${props.image.cell} ${props.image.cell}`} role={props.label ? 'img' : undefined} aria-label={props.label} aria-hidden={props.label ? undefined : 'true'}><image href={props.image.src} width={props.image.width} height={props.image.height} /></svg> : <img class={props.class} src={props.image.src} alt={props.label ?? ''} width="256" height="256" />;
+  return <Show when={props.image.cell} fallback={<img class={props.class} src={props.image.src} alt={props.label ?? ''} width="256" height="256" />}>
+    {cell => <svg class={props.class ?? 'inline-icon'} viewBox={`${props.image.x} ${props.image.y} ${cell()} ${cell()}`} role={props.label ? 'img' : undefined} aria-label={props.label} aria-hidden={props.label ? undefined : 'true'}><image href={props.image.src} width={props.image.width} height={props.image.height} /></svg>}
+  </Show>;
 }
 type TextProps = { text: string; icons?: Record<string, Image>; game?: Game };
 function InlineText(props: { nodes: Inline[]; icons?: Record<string, Image> }) {

@@ -1,16 +1,35 @@
 import { profileFor, type Library, type Route, type Pack } from '../app/model.ts';
 export type InstalledPack = { id: string; title: string; version: string; bytes: number; files: number; cache: string };
-const registryName = 'civilopedia-editions-v1';
-const key = (id: string) => '/__edition__/' + id;
+const registryName = 'civilopedia-editions-v2';
+const registryKey = '/__editions__';
+let localWrites = Promise.resolve();
+// Serialize writes across tabs so publication and removal see the same inventory.
+function withRegistryLock<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (globalThis.navigator?.locks) return navigator.locks.request(registryName, { signal }, work);
+  const queued = localWrites.then(() => {
+    signal?.throwIfAborted();
+    return work();
+  });
+  localWrites = queued.then(() => {}, () => {});
+  return queued;
+}
 export async function installedPacks(storage: CacheStorage = caches): Promise<InstalledPack[]> {
   const registry = await storage.open(registryName);
-  return Promise.all((await registry.keys()).map(async request => (await registry.match(request))!.json()));
+  const snapshot = await registry.match(registryKey);
+  if (snapshot) return snapshot.json();
+  const legacy = await storage.open('civilopedia-editions-v1');
+  const records = await Promise.all((await legacy.keys()).map(async request => (await legacy.match(request))?.json() as Promise<InstalledPack> | undefined));
+  return records.filter(record => record !== undefined);
 }
 export async function removePack(id: string, storage: CacheStorage = caches) {
-  const registry = await storage.open(registryName), response = await registry.match(key(id));
-  if (!response) return;
-  const pack: InstalledPack = await response.json();
-  await registry.delete(key(id)); await storage.delete(pack.cache);
+  await withRegistryLock(async () => {
+    const records = await installedPacks(storage);
+    const pack = records.find(record => record.id === id);
+    if (!pack) return;
+    const registry = await storage.open(registryName);
+    await registry.put(registryKey, Response.json(records.filter(record => record.id !== id)));
+    await Promise.allSettled([storage.delete(pack.cache)]);
+  });
 }
 type InstallOptions = { signal: AbortSignal; progress: (done: number, total: number) => void; storage?: CacheStorage; request?: typeof fetch };
 export const viiAges = ['antiquity', 'exploration', 'modern'] as const;
@@ -26,10 +45,14 @@ export async function installPack(pack: Pack, options: InstallOptions) {
 // download or failed checksum cannot replace previously installed Ages.
 export async function installPacks(packs: Pack[], options: InstallOptions) {
   if (!packs.length || new Set(packs.map(pack => pack.id)).size !== packs.length) throw new Error('Invalid download manifests');
+  return withRegistryLock(() => installLocked(packs, options), options.signal);
+}
+
+async function installLocked(packs: Pack[], options: InstallOptions) {
   const storage = options.storage ?? caches;
   const registry = await storage.open(registryName);
   const previous = new Map((await installedPacks(storage)).map(pack => [pack.id, pack]));
-  const staged: InstalledPack[] = [], records: InstalledPack[] = [], published: InstalledPack[] = [];
+  const staged: InstalledPack[] = [], records: InstalledPack[] = [];
   const total = packs.reduce((sum, pack) => sum + pack.bytes, 0);
   let done = 0;
   try {
@@ -44,18 +67,14 @@ export async function installPacks(packs: Pack[], options: InstallOptions) {
       done += pack.bytes; options.progress(done, total);
     }
     options.signal.throwIfAborted();
-    for (const record of staged) {
-      // Include the attempted write in rollback, even if Cache.put rejects.
-      published.push(record);
-      await registry.put(key(record.id), Response.json(record));
+    if (staged.length) {
+      const updated = new Map(previous);
+      for (const record of staged) updated.set(record.id, record);
+      // One cache write publishes every Age together.
+      await registry.put(registryKey, Response.json([...updated.values()]));
     }
   } catch (error) {
-    for (const record of published.reverse()) {
-      const old = previous.get(record.id);
-      if (old) await registry.put(key(old.id), Response.json(old));
-      else await registry.delete(key(record.id));
-    }
-    await Promise.all(staged.map(record => storage.delete(record.cache)));
+    await Promise.allSettled(staged.map(record => storage.delete(record.cache)));
     throw error;
   }
   // Cleanup must not turn a successful commit into a failed download.
@@ -102,6 +121,6 @@ async function stagePack(pack: Pack, options: InstallOptions) {
     options.signal.throwIfAborted();
     const record: InstalledPack = { id: pack.id, title: pack.title, version: pack.version, bytes: pack.bytes, files: pack.assets.length, cache: name };
     return record;
-  } catch (error) { await storage.delete(name); throw error; }
+  } catch (error) { await Promise.allSettled([storage.delete(name)]); throw error; }
   finally { options.signal.removeEventListener('abort', abort); }
 }

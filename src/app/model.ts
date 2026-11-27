@@ -32,7 +32,7 @@ export function parseRoute(path: string): Route | null {
 export function profileFor(library: Library, route: Route) {
   return library.games.find(game => game.id === route.game)?.profiles.find(profile => profile.id === route.profile && profile.locales.some(locale => locale.id === route.locale));
 }
-export const contentBase = (library: Library, route: Route) => `/content/${library.version}/${route.game}/${route.profile}/${route.locale}`;
+export const contentBase = (library: Pick<Library, 'version'>, route: Route) => `/content/${library.version}/${route.game}/${route.profile}/${route.locale}`;
 export const articlePath = (route: Route) => [route.section, route.id].filter(Boolean).join('/');
 export const packId = (route: Route) => [route.game, route.profile, route.locale].join('/');
 export function variantPath(articles: Map<string, Article>, item: Pick<Item, 'path' | 'identity'>): string | undefined {

@@ -103,20 +103,42 @@ test('cancelling a later Age cleans up earlier staged Ages without committing an
   assert.deepEqual(await installedPacks(api), []);
   assert.equal([...stores.keys()].filter(name => name.startsWith('civilopedia-edition-')).length, 0);
 });
-test('registry publication failure rolls back earlier Age records and staged caches', async () => {
+test('persistent registry publication failure preserves all previous Ages and deletes staged caches', async () => {
   const { api, stores } = storage();
   const options = { storage: api, signal: new AbortController().signal, progress: () => {}, request: async () => new Response(bytes) };
-  await installPack(agePacks[0], options);
+  await installPacks(agePacks, options);
   const original = await installedPacks(api);
-  const registry = await api.open('civilopedia-editions-v1'), put = registry.put.bind(registry);
+  const registry = await api.open('civilopedia-editions-v2');
   let writes = 0;
-  const faultyStorage = { open: async (name: string) => name === 'civilopedia-editions-v1' ? {
-    ...registry, put: async (...args: Parameters<Cache['put']>) => {
-      if (++writes === 2) throw new Error('Quota exceeded');
-      await put(...args);
+  const faultyStorage = { open: async (name: string) => name === 'civilopedia-editions-v2' ? {
+    ...registry, put: async () => {
+      writes++;
+      throw new Error('Quota exceeded');
     },
   } : api.open(name), delete: api.delete.bind(api) } as CacheStorage;
   await assert.rejects(installPacks(agePacks.map(pack => ({ ...pack, version: 'new' })), { ...options, storage: faultyStorage }), /Quota exceeded/);
+  assert.equal(writes, 1);
   assert.deepEqual(await installedPacks(api), original);
-  assert.equal([...stores.keys()].filter(name => name.startsWith('civilopedia-edition-')).length, 1);
+  assert.equal([...stores.keys()].filter(name => name.startsWith('civilopedia-edition-')).length, 3);
+});
+
+test('first publication preserves legacy saves and removal does not restore a legacy record', async () => {
+  const { api } = storage();
+  const options = { storage: api, signal: new AbortController().signal, progress: () => {}, request: async () => new Response(bytes) };
+  const existing = await installPack(agePacks[0], options);
+  const legacy = await api.open('civilopedia-editions-v1');
+  await legacy.put('/__edition__/' + existing.id, Response.json(existing));
+  await api.delete('civilopedia-editions-v2');
+  assert.deepEqual(await installedPacks(api), [existing]);
+  await installPack(agePacks[1], options);
+  assert.deepEqual((await installedPacks(api)).map(record => record.id), [existing.id, agePacks[1].id]);
+  await removePack(existing.id, api);
+  assert.deepEqual((await installedPacks(api)).map(record => record.id), [agePacks[1].id]);
+});
+
+test('concurrent downloads both survive registry publication', async () => {
+  const { api } = storage();
+  const options = { storage: api, signal: new AbortController().signal, progress: () => {}, request: async () => new Response(bytes) };
+  await Promise.all(agePacks.map(pack => installPack(pack, options)));
+  assert.deepEqual((await installedPacks(api)).map(record => record.id).sort(), agePacks.map(pack => pack.id).sort());
 });

@@ -1,12 +1,13 @@
 import { createSignal, createMemo, createUniqueId, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
-import { href, parseRoute, profileFor, initialPage, contentBase, articlePath, packId, plain, type Route, type Page, type Catalog, type Article, type Game, type Pack, type Image } from './app/model';
+import { href, parseRoute, profileFor, initialPage, contentBase, articlePath, packId, plain, type Route, type Page, type Catalog, type Article, type Game, type Library, type Pack, type Image } from './app/model';
 import RichText, { GameImage, RichTextBlocks } from './app/RichText';
 import ArticleNavigator from './app/ArticleNavigator';
 import Rail from './app/Rail';
 import { createArticleNavigation } from './app/article-navigation';
 import Breadcrumb from './app/Breadcrumb';
 import { installedPacks, installPacks, downloadRoutes, viiAges, removePack, type InstalledPack } from './offline/packs';
+import { setupOffline } from './offline/setup';
 import './app/style.css';
 
 function ArticleChapters(props: { chapters: Article['chapters']; game: Game; icons: Article['icons'] }) {
@@ -51,14 +52,48 @@ function dismissChapterTooltips(except?: HTMLElement) {
   });
 }
 
-const requests = new Map<string, Promise<any>>();
-async function json<T>(url: string): Promise<T> {
-  if (!requests.has(url)) requests.set(url, fetch(url).then(response => {
-    if (!response.ok) throw new Error('This edition is unavailable. Connect to the internet or install it for offline reading.');
-    return response.json();
-  }).catch(error => { requests.delete(url); throw error; }));
-  return requests.get(url)!;
+class EditionFetchError extends Error {
+  constructor() { super('This edition is unavailable. Connect to the internet or install it for offline reading.'); }
 }
+async function fetchJSON<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(url, { signal }).catch(() => {
+    signal?.throwIfAborted();
+    throw new EditionFetchError();
+  });
+  if (!response.ok) throw new EditionFetchError();
+  return response.json();
+}
+const requests = new Map<string, Promise<unknown>>();
+function json<T>(url: string): Promise<T> {
+  if (!requests.has(url)) requests.set(url, fetchJSON(url).catch(error => { requests.delete(url); throw error; }));
+  return requests.get(url) as Promise<T>;
+}
+async function readEdition(version: string, route: Route) {
+  const base = contentBase({ version }, route);
+  const catalog = await json<Catalog>(base + '/catalog.json');
+  if (route.section && !catalog.sections.some(section => section.id === route.section)) throw new Error('This chapter does not exist.');
+  const article = route.id ? (await json<Record<string, Article>>(base + '/' + route.section + '.json'))[articlePath(route)] : null;
+  if (route.id && !article) throw new Error('This article does not exist.');
+  return { catalog, article };
+}
+async function loadEdition(library: Library, route: Route, offlineShell: boolean) {
+  const installed = async () => (await installedPacks().catch(() => [])).find(pack => pack.id === packId(route));
+  if (!navigator.onLine || offlineShell) {
+    const pack = await installed();
+    if (pack) return readEdition(pack.version, route);
+    if (!navigator.onLine) throw new Error('This edition is not installed for offline reading.');
+  }
+  try {
+    return await readEdition(library.version, route);
+  } catch (failure) {
+    if (failure instanceof EditionFetchError) {
+      const pack = await installed();
+      if (pack && pack.version !== library.version) return readEdition(pack.version, route);
+    }
+    throw failure;
+  }
+}
+type HistoryEntry = { civilopediaEntry?: string; scroll?: number };
 const english = { search: 'Search articles', chapter: 'Chapter', entry: 'Entry', game: 'Game', language: 'Language', edition: 'Ruleset / Age', settings: 'Settings', close: 'Close', offline: 'Offline downloads', download: 'Save this edition', downloadGame: 'Save all three Ages', cancel: 'Cancel', remove: 'Remove', empty: 'No matching articles', ready: 'Saved for offline reading', unavailable: 'Article unavailable' };
 const chinese: typeof english = { search: '搜索词条', chapter: '章节', entry: '词条', game: '游戏', language: '语言', edition: '规则 / 时代', settings: '设置', close: '关闭', offline: '离线下载', download: '保存当前版本', downloadGame: '保存全部三个时代', cancel: '取消', remove: '移除', empty: '没有匹配词条', ready: '已保存，可离线阅读', unavailable: '词条不可用' };
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
@@ -68,9 +103,25 @@ export default function App() {
   const [saved, setSaved] = createSignal<InstalledPack[]>([]), [download, setDownload] = createSignal(false), [progress, setProgress] = createSignal(0);
   const [shellReady, setShellReady] = createSignal(false), [online, setOnline] = createSignal(true);
   const [downloadStatus, setDownloadStatus] = createSignal('');
+  const [setupError, setSetupError] = createSignal(''), [downloadError, setDownloadError] = createSignal('');
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   let settingsDialog: HTMLDialogElement | undefined;
-  let ticket = 0, controller: AbortController | null = null;
+  let ticket = 0, controller: AbortController | null = null, setupController: AbortController | null = null;
+  let retryNavigation: (() => void) | undefined;
+  let entry: string, renderedEntry: string | undefined;
+  let entryCount = 0;
+  const entryPrefix = Math.random().toString(36).slice(2);
+  const scrollPositions = new Map<string, number>();
+  const newHistoryEntry = () => entryPrefix + '-' + ++entryCount;
+  function currentHistoryEntry(state: HistoryEntry | null) {
+    if (state?.civilopediaEntry) return state.civilopediaEntry;
+    const id = newHistoryEntry();
+    history.replaceState({ ...state, civilopediaEntry: id }, '');
+    return id;
+  }
+  function rememberScroll() {
+    if (entry === renderedEntry) scrollPositions.set(entry, scrollY);
+  }
   const library = () => page().library;
   const route = () => page().route;
   const articleChapters = createMemo(() => {
@@ -105,24 +156,25 @@ export default function App() {
   async function navigate(url: URL, mode: 'push' | 'pop' | 'replace' = 'push', scroll: number | 'preserve' = 0) {
     dismissChapterTooltips();
     const next = parseRoute(url.pathname), request = ++ticket;
+    const focusArticle = !settingsDialog?.open;
+    retryNavigation = undefined;
     setBusy(true); setError('');
     try {
       let catalog: Catalog | null = null, article: Article | null = null;
       if (url.pathname !== '/') {
         if (!next || !profileFor(library(), next)) throw new Error('This edition or language is not available.');
-        if (!navigator.onLine && !(await installedPacks()).some(pack => pack.id === packId(next) && pack.version === library().version)) throw new Error('This edition is not installed for offline reading.');
-        catalog = await json<Catalog>(contentBase(library(), next) + '/catalog.json');
-        if (next.section && !catalog.sections.some(section => section.id === next.section)) throw new Error('This chapter does not exist.');
-        if (next.id) {
-          const data = await json<Record<string, Article>>(contentBase(library(), next) + '/' + next.section + '.json');
-          article = data[articlePath(next)]; if (!article) throw new Error('This article does not exist.');
-        }
+        ({ catalog, article } = await loadEdition(library(), next, !!page().offline));
       }
       if (request !== ticket) return;
       const same = next && route() && packId(next) === packId(route()!);
       if (!same) setDownloadStatus('');
-      if (mode === 'push') { history.replaceState({ scroll: scrollY }, ''); history.pushState({ scroll: 0 }, '', url.pathname); }
-      if (mode === 'replace') history.replaceState({ scroll: 0 }, '', url.pathname);
+      if (mode === 'push') {
+        rememberScroll();
+        if (entry === renderedEntry) history.replaceState({ ...history.state, scroll: scrollY }, '');
+        entry = newHistoryEntry();
+        history.pushState({ civilopediaEntry: entry, scroll: 0 }, '', url.pathname + url.search);
+      }
+      renderedEntry = undefined;
       setPage({ route: next, library: library(), catalog, article, status: 200 });
       document.title = `${plain(article?.title ?? (next ? profileFor(library(), next)!.name : 'Civilopedia'))} · Civilopedia`;
       document.documentElement.lang = next?.locale ?? 'en-US';
@@ -143,34 +195,74 @@ export default function App() {
       document.querySelector('meta[name="description"]')?.setAttribute('content', article ? plain(article.chapters[0]?.paragraphs[0] ?? article.title).slice(0, 170) : 'Explore Civilization V, VI and VII.');
       requestAnimationFrame(() => {
         if (request !== ticket) return;
-        document.getElementById('article-title')?.focus({ preventScroll: true });
+        renderedEntry = entry;
+        if (focusArticle && !settingsDialog?.open) document.getElementById('article-title')?.focus({ preventScroll: true });
         if (scroll === 'preserve') return;
         if (mode === 'push' && next?.id && matchMedia('(max-width: 850px)').matches) document.querySelector('main')?.scrollIntoView({ block: 'start', behavior: 'instant' });
         else window.scrollTo(0, scroll);
       });
     } catch (failure) {
       if (request === ticket) {
+        retryNavigation = () => void navigate(url, mode, scroll);
         setError(failure instanceof Error ? failure.message : 'Content could not be loaded.');
-        if (page().offline || !navigator.onLine && mode === 'replace') setPage({ ...page(), route: next, catalog: null, article: null, status: 404 });
-        else if (mode === 'pop') history.replaceState({ scroll: 0 }, '', route() ? href(route()!) : '/');
+        if (mode !== 'push') {
+          renderedEntry = undefined;
+          const failedRoute = next && profileFor(library(), next) ? next : null;
+          setPage({ ...page(), route: failedRoute, catalog: null, article: null, status: 404 });
+          document.title = ui('unavailable') + ' · Civilopedia';
+          document.documentElement.lang = failedRoute?.locale ?? 'en-US';
+          requestAnimationFrame(() => {
+            if (request !== ticket) return;
+            if (focusArticle && !settingsDialog?.open) document.getElementById('article-title')?.focus({ preventScroll: true });
+            window.scrollTo(0, 0);
+          });
+        }
       }
     } finally { if (request === ticket) setBusy(false); }
   }
   const downloadSummary = () => route() ? library().downloads[packId(route()!)] : undefined;
-  const allAgesSaved = () => route()?.game === '7' && viiAges.every(age => saved().some(pack => pack.id === `7/${age}/${route()!.locale}` && pack.version === library().version));
+  const allAgesSaved = () => route()?.game === '7' && viiAges.every(age => saved().some(pack => pack.id === `7/${age}/${route()!.locale}`));
+  async function prepareOffline() {
+    if (!import.meta.env.PROD || !('serviceWorker' in navigator) || !('caches' in window) || setupController) return;
+    const pending = setupController = new AbortController();
+    setSetupError('');
+    try {
+      const ready = await setupOffline(library().version, pending.signal);
+      if (!pending.signal.aborted) setShellReady(ready);
+    } catch (failure) {
+      if (!pending.signal.aborted) {
+        setShellReady(false);
+        setSetupError('Offline setup failed: ' + String(failure));
+      }
+    } finally { setupController = null; }
+  }
   async function saveEdition() {
     const target = route(), request = ticket;
     if (!target || !downloadSummary() || !shellReady() || download()) return;
-    controller = new AbortController(); setDownload(true); setProgress(0); setError(''); setDownloadStatus('');
+    const pending = controller = new AbortController();
+    setDownload(true); setProgress(0); setDownloadError(''); setDownloadStatus('');
     try {
-      const packs = await Promise.all(downloadRoutes(library(), target).map(next => json<Pack>(contentBase(library(), next) + '/pack.json')));
-      controller.signal.throwIfAborted();
-      await navigator.storage?.persist?.();
-      await installPacks(packs, { signal: controller.signal, progress: (done, total) => setProgress(total ? done / total : 0) });
+      const packs = await Promise.all(downloadRoutes(library(), target).map(next => fetchJSON<Pack>(contentBase(library(), next) + '/pack.json', pending.signal)));
+      pending.signal.throwIfAborted();
+      void navigator.storage?.persist?.().catch(() => {});
+      await installPacks(packs, { signal: pending.signal, progress: (done, total) => setProgress(total ? done / total : 0) });
       setSaved(await installedPacks());
       if (request === ticket) setDownloadStatus(packs.length === 3 ? 'All three Ages saved for offline reading.' : ui('ready'));
-    } catch (failure) { setError(controller.signal.aborted ? 'Download cancelled. Your previously saved editions are unchanged.' : String(failure)); }
+    } catch (failure) {
+      setDownloadError(pending.signal.aborted ? 'Download cancelled. Your previously saved editions are unchanged.' : String(failure));
+      pending.abort();
+    }
     finally { setDownload(false); controller = null; }
+  }
+  async function removeEdition(id: string) {
+    setDownloadError('');
+    try {
+      await removePack(id);
+      setSaved(await installedPacks());
+      setDownloadStatus('');
+    } catch (failure) {
+      setDownloadError('Could not remove the saved edition: ' + String(failure));
+    }
   }
   onSettled(() => {
     setHydrated(true); setOnline(navigator.onLine);
@@ -180,7 +272,10 @@ export default function App() {
     })();
     const dismissTooltips = () => dismissChapterTooltips();
     addEventListener('scroll', dismissTooltips, true); addEventListener('resize', dismissTooltips);
-    const connection = () => setOnline(navigator.onLine);
+    const connection = () => {
+      setOnline(navigator.onLine);
+      if (navigator.onLine && !shellReady()) void prepareOffline();
+    };
     addEventListener('online', connection); addEventListener('offline', connection);
     const click = (event: MouseEvent) => {
       const anchor = (event.target as Element).closest?.('a[href]') as HTMLAnchorElement | null;
@@ -190,12 +285,24 @@ export default function App() {
       event.preventDefault();
       void navigate(url, 'push', anchor.closest('.chapter-nav, .breadcrumb-picker') ? 'preserve' : 0);
     };
-    const pop = (event: PopStateEvent) => void navigate(new URL(location.href), 'pop', event.state?.scroll ?? 0);
+    const pop = (event: PopStateEvent) => {
+      rememberScroll();
+      entry = currentHistoryEntry(event.state);
+      void navigate(new URL(location.href), 'pop', scrollPositions.get(entry) ?? event.state?.scroll ?? 0);
+    };
+    const originalRestoration = history.scrollRestoration;
+    entry = renderedEntry = currentHistoryEntry(history.state);
     document.addEventListener('click', click); addEventListener('popstate', pop); history.scrollRestoration = 'manual';
-    if (page().offline || !navigator.onLine && route()) void navigate(new URL(location.href), 'replace');
+    if (page().offline || !navigator.onLine && route()) void navigate(new URL(location.href), 'replace', history.state?.scroll ?? 0);
     else if (route()) {
-      const starting = packId(route()!);
-      void json<Catalog>(contentBase(library(), route()!) + '/catalog.json').then(catalog => { if (route() && packId(route()!) === starting) setPage({ ...page(), catalog }); }).catch(failure => setError(String(failure)));
+      const request = ticket, url = new URL(location.href);
+      void json<Catalog>(contentBase(library(), route()!) + '/catalog.json').then(catalog => {
+        if (request === ticket) setPage({ ...page(), catalog });
+      }).catch(failure => {
+        if (request !== ticket) return;
+        retryNavigation = () => void navigate(url, 'replace', 'preserve');
+        setError(String(failure));
+      });
     }
     if (import.meta.env.DEV && 'serviceWorker' in navigator) {
       // Retire a worker left by previews that previously shared the dev origin.
@@ -205,29 +312,40 @@ export default function App() {
         if (worker?.scriptURL !== location.origin + '/sw.js') return;
         await registration.unregister();
         if (navigator.serviceWorker.controller) location.reload();
-      }).catch(failure => setError('Development worker cleanup failed: ' + String(failure)));
+      }).catch(failure => setSetupError('Development worker cleanup failed: ' + String(failure)));
     }
     if (import.meta.env.PROD && 'serviceWorker' in navigator && 'caches' in window) {
-      void navigator.serviceWorker.getRegistration('/').then(async registration => {
-        if (registration?.active) setShellReady(true);
-        if (navigator.onLine) { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; setShellReady(true); }
-      }).catch(failure => setError('Offline setup failed: ' + String(failure)));
-      void installedPacks().then(setSaved).catch(failure => setError('Offline storage is unavailable: ' + String(failure)));
+      void prepareOffline();
+      void installedPacks().then(setSaved).catch(failure => setDownloadError('Offline storage is unavailable: ' + String(failure)));
     }
-    return () => { document.removeEventListener('click', click); removeEventListener('popstate', pop); removeEventListener('online', connection); removeEventListener('offline', connection); removeEventListener('scroll', dismissTooltips, true); removeEventListener('resize', dismissTooltips); controller?.abort(); history.scrollRestoration = 'auto'; };
+    return () => {
+      ++ticket;
+      document.removeEventListener('click', click);
+      removeEventListener('popstate', pop);
+      removeEventListener('online', connection); removeEventListener('offline', connection);
+      removeEventListener('scroll', dismissTooltips, true); removeEventListener('resize', dismissTooltips);
+      controller?.abort();
+      setupController?.abort();
+      history.scrollRestoration = originalRestoration;
+    };
   });
-  const LanguageSelect = (props: { id: string }) => <><label class={props.id === 'language' ? 'sr-only' : undefined} for={props.id}>{ui('language')}</label><select class="header-select language-select" id={props.id} name="language" value={route()!.locale} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href({ ...route()!, locale: select.value }), location.href)); select.value = route()!.locale; }}><For each={profile()!.locales}>{locale => <option value={locale.id} lang={locale.id}>{locale.name}</option>}</For></select></>;
+  function navigateFromSelect(select: HTMLSelectElement, current: string, path: string) {
+    select.value = current;
+    void navigate(new URL(path, location.href));
+  }
+  const LanguageSelect = (props: { id: string }) => <><label class={props.id === 'language' ? 'sr-only' : undefined} for={props.id}>{ui('language')}</label><select class="header-select language-select" id={props.id} name="language" value={route()!.locale} onChange={event => navigateFromSelect(event.currentTarget, route()!.locale, href({ ...route()!, locale: event.currentTarget.value }))}><For each={profile()!.locales}>{locale => <option value={locale.id} lang={locale.id}>{locale.name}</option>}</For></select></>;
+  const NavigationError = () => <p role="alert" class="error">{error()} <button onClick={() => retryNavigation?.()}>Retry</button></p>;
   return <div class="app" data-game={route()?.game} data-hydrated={hydrated() ? 'true' : 'false'}>
     <a class="skip" href="#article-title">Skip to article</a>
     <header class="masthead"><div class="brand-group"><a class="brand-seal" href="/" aria-label="Civilopedia home"><img class="seal" src="/icons/icon-512.png" width="144" height="144" alt="" /></a><div class="brand-copy"><a class="brand" href="/">Civilopedia</a><Show when={route()} fallback={<small class="brand-subtitle">The Civilization Encyclopedia</small>}><div class="header-selectors">
-      <label class="sr-only" for="game">{ui('game')}</label><select class="header-select" id="game" name="game" value={route()!.game} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(href(defaultRoute(select.value as Game)), location.href)); select.value = route()!.game; }}><For each={library().games}>{game => <option value={game.id}>{game.name}</option>}</For></select>
-      <label class="sr-only" for="edition">{ui('edition')}</label><select class="header-select" id="edition" name="edition" value={route()!.profile} disabled={busy()} onChange={async event => { const select = event.currentTarget; await navigate(new URL(variantLink(select.value), location.href)); select.value = route()!.profile; }}><button type="button"><selectedcontent /></button><For each={library().games.find(game => game.id === route()!.game)?.profiles}>{edition => <option value={edition.id}>{edition.name}</option>}</For></select>
+      <label class="sr-only" for="game">{ui('game')}</label><select class="header-select" id="game" name="game" value={route()!.game} onChange={event => navigateFromSelect(event.currentTarget, route()!.game, href(defaultRoute(event.currentTarget.value as Game)))}><For each={library().games}>{game => <option value={game.id}>{game.name}</option>}</For></select>
+      <label class="sr-only" for="edition">{ui('edition')}</label><select class="header-select" id="edition" name="edition" value={route()!.profile} onChange={event => navigateFromSelect(event.currentTarget, route()!.profile, variantLink(event.currentTarget.value))}><button type="button"><selectedcontent /></button><For each={library().games.find(game => game.id === route()!.game)?.profiles}>{edition => <option value={edition.id}>{edition.name}</option>}</For></select>
     </div></Show></div></div><div class="header-actions"><Show when={profile()}><div class="header-language"><LanguageSelect id="language" /></div></Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></header>
     <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label="Chapters"><For each={primarySections()}>{section => <ChapterLink url={chapterLink(section)} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
     <div class={route() && page().catalog ? 'workspace' : 'landing'}>
       <Show when={route() && page().catalog}><Rail><ArticleNavigator route={route()!} catalog={page().catalog!} navigation={navigation} labels={{ search: ui('search'), close: ui('close'), empty: ui('empty') }} /></Rail></Show>
       <main aria-busy={busy() ? 'true' : 'false'}>
-        <Show when={error() && !settingsOpen()}><p role="alert" class="error">{error()} <button onClick={() => void navigate(new URL(location.href), 'replace')}>Retry</button></p></Show>
+        <Show when={error() && !settingsOpen()}><NavigationError /></Show>
         <Show when={route()}>
           <ArticleNavigator route={route()!} catalog={page().catalog} navigation={navigation} labels={{ search: ui('search'), close: ui('close'), empty: ui('empty') }}
             layout={(input, results) => <Breadcrumb route={route()!} catalog={page().catalog} chapterLabel={page().article?.section ?? profile()?.name ?? ''} title={title()}
@@ -265,7 +383,9 @@ export default function App() {
       </header>
       <div class="settings-body">
         <Show when={profile()}><div class="settings-language"><LanguageSelect id="settings-language" /></div></Show>
-        <Show when={error() && settingsOpen()}><p role="alert" class="error">{error()}</p></Show>
+        <Show when={error() && settingsOpen()}><NavigationError /></Show>
+        <Show when={setupError() && settingsOpen()}><p role="alert" class="error">{setupError()} <button disabled={!online()} onClick={() => void prepareOffline()}>Retry offline setup</button></p></Show>
+        <Show when={downloadError() && settingsOpen()}><p role="alert" class="error">{downloadError()}</p></Show>
         <section class="downloads" aria-labelledby="downloads-title">
           <h3 id="downloads-title">{ui('offline')}</h3>
           <p class="download-description">{route()?.game === '7' ? 'Save Antiquity, Exploration, and Modern together in the selected language, including all articles and artwork.' : 'Save one ruleset and language, including all articles and artwork for offline reading.'}</p>
@@ -278,7 +398,7 @@ export default function App() {
           <div class="saved-downloads">
             <h4>Saved editions</h4>
             <Show when={!saved().length}><p>No editions saved yet.</p></Show>
-            <ul><For each={saved()}>{pack => <li><div><a onClick={() => settingsDialog?.close()} href={href({ game: pack.id.split('/')[0] as Game, profile: pack.id.split('/')[1], locale: pack.id.split('/')[2], section: '', id: '' })}>{pack.title}</a><span class="saved-size">{mb(pack.bytes)}</span></div><button disabled={download()} onClick={async () => { await removePack(pack.id); setSaved(await installedPacks()); setDownloadStatus(''); }}>{ui('remove')}</button></li>}</For></ul>
+            <ul><For each={saved()}>{pack => <li><div><a onClick={() => settingsDialog?.close()} href={href({ game: pack.id.split('/')[0] as Game, profile: pack.id.split('/')[1], locale: pack.id.split('/')[2], section: '', id: '' })}>{pack.title}</a><span class="saved-size">{mb(pack.bytes)}</span></div><button disabled={download()} onClick={() => void removeEdition(pack.id)}>{ui('remove')}</button></li>}</For></ul>
           </div>
         </section>
       </div>

@@ -7,10 +7,24 @@ function SearchPanel(props: { label: string; children: JSX.Element }) {
   let panel!: HTMLElement;
   onSettled(() => {
     const viewport = window.visualViewport;
-    const viewportTop = viewport?.offsetTop ?? 0;
-    const top = Math.max(viewportTop, panel.getBoundingClientRect().top);
-    const available = viewportTop + (viewport?.height ?? innerHeight) - top;
-    panel.style.setProperty('--search-available-height', `${available}px`);
+    let frame = 0;
+    function measure() {
+      frame = 0;
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const top = Math.max(viewportTop, panel.getBoundingClientRect().top);
+      const available = viewportTop + (viewport?.height ?? innerHeight) - top;
+      panel.style.setProperty('--search-available-height', `${available}px`);
+      return available;
+    }
+    const resize = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    if (measure() < panel.offsetHeight) panel.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    viewport?.addEventListener('resize', resize);
+    addEventListener('resize', resize);
+    return () => {
+      cancelAnimationFrame(frame);
+      viewport?.removeEventListener('resize', resize);
+      removeEventListener('resize', resize);
+    };
   });
   return <section ref={panel} id="breadcrumb-search-panel" class="breadcrumb-search-panel" aria-label={props.label}>{props.children}</section>;
 }

@@ -553,7 +553,7 @@ html:has(.settings-dialog[open]) { overflow: hidden; }
     inset-inline: 0;
     display: flex;
     flex-direction: column;
-    block-size: max(0px, calc(var(--search-available-height, 65dvh) - 16px));
+    block-size: max(min(8rem, 45dvh), calc(var(--search-available-height, 65dvh) - 16px));
     background-color: #04182b;
   }
   .breadcrumb-search-panel .search-status { flex: 0 0 auto; margin: 0 5px 8px; }
