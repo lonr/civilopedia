@@ -1,8 +1,8 @@
 # Native facts audit
 
-Standard snapshot; native page scripts executed offline against the gameplay database. All ordered fact items are compared, including conditional content, values, icon references and links. Simple/FrontPage emit no facts. Player-specific modifiers, unrevealed/randomized tech trees and expansion rules are outside this static reference. Unit lifespans are zero for this Standard snapshot.
+This audit covers the 1,121-page Standard regression fixture imported on 2026-10-29. It compares all ordered fact items against native page scripts replayed offline using the gameplay database, including conditional content, values, icon references and links. `Simple` and `FrontPage` emit no facts. The audit covers static values. Player-specific modifiers and hidden or randomized research trees are outside its scope. Unit lifespans are zero in the fixture.
 
-This replaces the earlier panel-name-only audit. The import requires a local Lua interpreter, loads the installed game scripts as a reference, and records their UI calls as data; game source is not bundled with the site. Empty native panels stay hidden. Localized expressions are resolved independently for all 12 languages. Technology and Civic prerequisites/progression also undergo a separate direct SQL check of both directions of every relationship; see `docs/audits/civ6/research-facts-audit.json`. This independent check guards the engine adapter itself, which is shared by import and Lua replay.
+The native capture and replay tools require a local `lua` executable and installed game scripts. The normalized importer reads the exported facts and expressions. The audit checks localized expressions in all 12 fixture languages. A separate SQL comparison checks Technology and Civic prerequisites and progression in both directions. [Research facts audit](audits/civ6/research-facts-audit.json)
 
 | Layout | Pages | Boxes | Ordered items | Mismatched pages |
 |---|---:|---:|---:|---:|
@@ -29,4 +29,4 @@ This replaces the earlier panel-name-only audit. The import requires a local Lua
 | Unit | 98 | 190 | 1934 | 0 |
 | UnitPromotion | 118 | 188 | 796 | 0 |
 
-Translation errors: 0. Source hashes and per-layout results are in `docs/audits/civ6/native-layout-audit.json`. This is a source/data comparison, not a claim that every page has been visually matched to a screenshot.
+The comparison found zero translation errors. Visual comparisons and the current Standard, Rise and Fall and Gathering Storm datasets are outside this report's scope. [Source hashes and per-layout results](audits/civ6/native-layout-audit.json)

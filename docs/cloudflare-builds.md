@@ -1,14 +1,14 @@
 # Solid static release on Cloudflare Workers
 
-The combined artifact is `dist/client/`; per-game production artifacts are `dist/civ5/client/`, `dist/civ6/client/` and `dist/civ7/client/`. Start Mode also builds `dist/server/server.js` for local prerendering; that server bundle is not deployed.
+The combined artifact is `dist/client/`. Per-game artifacts are `dist/civ5/client/`, `dist/civ6/client/` and `dist/civ7/client/`. Start Mode writes `server/server.js` next to the selected `client/` directory for local prerendering. Upload the client directory only.
 
 ## Build
 
 Pin Node/pnpm from the root manifests. Supply a complete normalized dataset for every selected game; the default combined build requires all three datasets. Cloud CI must receive those normalized inputs through the release process and must not require the game installation.
 
-Use `pnpm run ci:build` for install, data/unit tests, Python extraction checks, the complete static build verifier and type checking. Set `SITE_URL` to the canonical HTTPS origin and `SITE_NOINDEX=0` for the indexable release. Preview builds use `SITE_NOINDEX=1`. V's data-preview routes remain noindex.
+`pnpm ci:build` installs dependencies with the frozen lockfile, runs Node and both Python suites, builds and verifies the static artifact, then runs type checking. The default build is noindex. Set `SITE_URL` to the canonical HTTPS origin and `SITE_NOINDEX=0` to enable indexing. V's data-preview routes remain noindex and stay out of sitemaps.
 
-The verifier checks every HTML route against the source inventory, locale and embedded article identity, every catalog/variant destination, static assets, pack manifests/checksums and file budgets. Reports are under `artifacts/solid/`. The default Paid limit is 100,000 files; a warning starts at 90,000. Each file must be at most 25 MiB. Offline JSON packs do not reduce the number of prerendered online HTML files.
+The verifier checks every HTML route against the source inventory, locale and embedded article identity, every catalog/variant destination, static assets, pack manifests, checksums and file budgets. The default limit is 100,000 files for Paid. Set `ASSET_FILE_LIMIT=20000` for Free. The verifier warns above 90% of the selected limit and enforces a 25 MiB per-file maximum. [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
 
 ## Getting datasets into Workers Builds
 
@@ -18,17 +18,17 @@ Dataset delivery uses Git: complete `data/civ5/`, `data/civ6/` and `data/civ7/` 
 
 Run extraction/import/optimization locally before publishing the build-input release. All three importers share lossy WebP quality 85 and regenerate content hashes after encoding. Workers Builds does not need the original PNGs or `cwebp`, because site builds consume already-prepared datasets. `artifacts/` also contains reports, browser profiles and build evidence; it is not a directory to upload wholesale.
 
-Cloudflare documents custom build commands and build variables/secrets in its [Workers Builds configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/).
+For a Git-connected Worker, configure `pnpm ci:build` as the build command and `pnpm deploy:assets` as the deployment command. Set `BUILD_GAME` for the intended Worker and set `SITE_URL` and `SITE_NOINDEX` for the intended build. Cloudflare's default deployment command runs Wrangler directly, so it needs an explicit environment to target a scoped Worker. [Workers Builds configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
 
 ## Local release checks
 
-Run `pnpm preview` on port 4421, followed by `pnpm test:browser`. The browser test uses a dedicated persistent Chrome profile under ignored artifacts and restarts with networking disabled. It covers cross-game search/navigation, ruleset/Age and locale variants, native facts and portraits, offline deep links and independent removal. Run the same checks for the exact candidate that will be uploaded.
+Run `pnpm preview` on port 4421, then `pnpm test:browser` in another terminal with the same `BUILD_GAME`. For a different port, set `PORT` on preview and point `PROTOTYPE_ORIGIN` at it for the browser run. The suite uses a dedicated persistent Chrome profile and restarts with networking disabled. It covers navigation, search, edition variants, native facts and portraits, offline deep links and independent removal. The combined target also covers cross-game behavior.
 
-Use `pnpm exec wrangler deploy --config wrangler.jsonc --dry-run` to verify upload configuration. For Workers-specific local response headers, use `pnpm exec wrangler dev --config wrangler.jsonc --port 8789` and inspect representative HTML, content JSON, media, script and unknown-page responses. The simple static preview server intentionally revalidates all assets while testing.
+Use `pnpm deploy:assets --dry-run` with the same `BUILD_GAME` to rerun static verification and check the upload configuration. For Workers-specific response headers, use `pnpm exec wrangler dev --config wrangler.jsonc --env civ7 --port 8789`, replacing `civ7` for the selected game or omitting `--env` for `all`. Inspect representative HTML, content JSON, media, script and unknown-page responses. The static preview serves successful responses with `Cache-Control: no-cache`; use Wrangler to exercise `_headers`.
 
 ## Publish
 
-Record the selected account, current deployed version and the candidate's source and output checksums. Then deploy the verified output with `pnpm deploy:assets`. Check public direct URLs, unknown-page 404s, canonical metadata, hydration/navigation and service-worker installation. Roll back using `pnpm exec wrangler rollback <recorded-version> --config wrangler.jsonc` if the public candidate fails.
+Record the selected account, current deployed version and the candidate's source and output checksums. Deploy the verified output with `pnpm deploy:assets` using the same `BUILD_GAME`. Check public direct URLs, unknown-page 404s, canonical metadata, hydration/navigation and service-worker installation. For a scoped rollback, pass the matching environment, for example `pnpm exec wrangler rollback "$previous_version" --config wrangler.jsonc --env civ7`. Omit `--env` for `all`. [Cloudflare rollback documentation](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
 
 No historical application compatibility is required. This does not remove the need for reproducible artifacts, release checks or a recorded rollback target. Public publishing remains a separate authorized release action.
 
@@ -57,15 +57,15 @@ BUILD_GAME=7 pnpm deploy:assets --dry-run
 BUILD_GAME=7 pnpm deploy:assets
 ```
 
-Example origins are not provisioned domains. Configure the selected account/domain before release. `deploy:assets` runs the full static verifier, selects the matching Wrangler environment and uploads without rebuilding. Retain the corresponding generated inventories alongside the client candidate for later verification. For direct Wrangler diagnostics use `--env civ7` (or `civ5`/`civ6`); omitting it targets the combined Worker. Each target needs its own recorded deployed version and rollback command with the matching environment.
+Configure the selected account and production domain before release. `deploy:assets` runs the full static verifier, selects the matching Wrangler environment and uploads the existing build. Retain the corresponding generated inventories alongside the client candidate for later verification.
 
-The origins must each serve `/`, `/offline/`, `/sw.js`, `/library.json`, `/content/`, `/media/`, `/assets/`, the manifest and sitemaps. Existing article path shapes are unchanged. Canonical and language alternate URLs use that target's `SITE_URL`. The home page lists the included game. Service-worker scope, Cache Storage and installed-edition registry are isolated by origin; there are no cross-origin offline downloads or shared offline installations. Test previews on distinct ports/origins, or clear site data before switching the same port between scopes.
+Each origin serves `/`, `/offline/`, `/sw.js`, `/library.json`, `/content/`, `/media/`, `/assets/`, `/manifest.webmanifest` and `/robots.txt`. Builds with indexing enabled also emit sitemaps. Canonical and language alternate URLs use the target's `SITE_URL`. The home page lists the included games. Service-worker scope, Cache Storage and the installed-edition registry are isolated by origin. Test previews on distinct ports or origins, or clear site data before switching the same port between scopes.
 
 We evaluated keeping one combined Worker, independent game origins, and path-based routing to multiple Workers behind one hostname. The combined Worker has no useful growth margin. Independent origins provide large per-game margins with the existing root-scoped service worker and same-origin JSON packs. A same-host split needs ownership of root shell/assets/registry plus dispatch routing, version consistency and additional offline tests; it adds infrastructure without improving the per-game file budgets. Moving article HTML to runtime SSR or dropping variants would change the static/offline architecture and is unnecessary here. A workspace or separate repositories would duplicate deployment configuration without creating another application boundary.
 
 ## Measured headroom — 2026-11-13
 
-The table below preserves the original deployment-headroom baseline. After the [V integration audit](civ5-integration.md), the 2026-11-13 verified combined artifact had **99,693 files (307 free)** and V had **20,328 files (79,672 free)**, including 33 V sprite sheets rather than two sample images. Article inventories, route counts and offline edition counts are unchanged. That V candidate exceeded the Free file limit by 328. The corresponding build/browser evidence is documented in [VERIFICATION.md](../VERIFICATION.md#v-data-integration-candidate--2026-11-13); the historical dry-run and cross-target-comparison results below were not rerun for the V data update.
+The table preserves the original deployment-headroom baseline. The later 2026-11-13 V native sidebar candidate had **99,693 combined files (307 free)** and **20,328 scoped V files (79,672 free)**, including 33 V sprite sheets. That V candidate exceeded the Free file limit by 328. The dry-run and cross-target-comparison results below belong to the original baseline. [V native sidebar build and browser evidence](../VERIFICATION.md#v-native-sidebar-panels--2026-11-13)
 
 Production settings (`SITE_NOINDEX=0`, combined origin `https://civilopedia.app`, scoped example origins `https://civ<game>.civilopedia.app`); all installed bundles, full prerender, complete verification:
 

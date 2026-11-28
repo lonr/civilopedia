@@ -171,6 +171,7 @@ export default function App() {
   const factGroups = createMemo(() => groupByHeading(page().article?.facts ?? []));
   const messages = createMemo(() => pageMessages(page()));
   const ui = <K extends keyof ReturnType<typeof pageMessages>,>(key: K) => messages()[key];
+  const websiteSourceLicense = () => ui('websiteSourceLicense').split(/(\{source\}|CC BY-NC-SA 4\.0)/u);
   const loadingText = () => showLoading() ? ui('loading') : '';
   const profile = () => route() ? profileFor(library(), route()!) : undefined;
   const editionName = (edition: NonNullable<ReturnType<typeof profile>>) => profileName(edition, route()!.locale);
@@ -504,7 +505,7 @@ export default function App() {
     </select>
   </>;
   const NavigationError = () => <p role="alert" class="error">{errorText(error()!)} <button onClick={() => retryNavigation?.()}>{ui('retry')}</button></p>;
-  return <div class="app" data-game={route()?.game} data-hydrated={hydrated() ? 'true' : 'false'}>
+  return <div class="app" data-game={route()?.game} data-release={library().version} data-hydrated={hydrated() ? 'true' : 'false'}>
     <a class="skip" href="#article-title">{ui('skipArticle')}</a>
     <Show when={route() && page().catalog}><a class="skip skip-chapter" href="#breadcrumb-chapter" onClick={skipToChapter}>{ui('skipChapter')}</a></Show>
     <header class="masthead"><div class="brand-group"><a class="brand-seal" href={homeLink()} aria-label={ui('home')}><img class="seal" src="/icons/icon-512.png" width="144" height="144" alt="" /></a><div class="brand-copy"><a class="brand" href={homeLink()}>{ui('brand')}</a><Show when={route()} fallback={<small class="brand-subtitle">{ui('homeSubtitle')}</small>}><div class="header-selectors">
@@ -577,7 +578,14 @@ export default function App() {
             </nav>
           )}</Show>
         </div>
-        <footer class="page-footer">{ui('footer')}<span>{ui('release')} {library().version.slice(0, 8)}</span></footer>
+        <footer class="page-footer">
+          <p>{ui('footer')}</p>
+          <p><For each={websiteSourceLicense()}>{part => {
+            if (part === '{source}') return <a href="https://github.com/lonr/civilopedia">{ui('websiteSource')}</a>;
+            if (part === 'CC BY-NC-SA 4.0') return <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">{part}</a>;
+            return part;
+          }}</For></p>
+        </footer>
       </main>
     </div>
     <dialog class="settings-dialog" onClose={() => setSettingsOpen(false)} ref={element => { settingsDialog = element; }} aria-labelledby="settings-title">

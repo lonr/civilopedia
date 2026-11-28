@@ -14,8 +14,8 @@ The application is Solid 2 + Start Mode with one normalized dataset contract for
 
 `reference/` holds the [native VI artwork inventory](reference/native-civilopedia-assets.md) and its machine-readable source evidence. It inventories the game, including interface textures the application no longer publishes.
 
-`audits/civ6/` holds measured source/import reports. The native-layout and research-facts reports describe the checked-in Standard regression fixture; the latter is consumed by tests. These are evidence for their captured inputs, not fresh release verification. Keep them with their source hashes; regenerate them only against matching inputs.
+`audits/civ6/` holds the import, native-layout and research-facts reports for the checked-in 1,121-page Standard regression fixture. Tests read the research-facts report. The normalized Standard release dataset comes from a later capture and contains 1,115 articles. Keep the reports with their source hashes and regenerate them only against matching inputs.
 
-Current release evidence is in [VERIFICATION.md](../VERIFICATION.md); generated reports belong under ignored `artifacts/`.
+The [verification log](../VERIFICATION.md) records dated release checks. Builds and browser tests write fresh reports under `artifacts/solid/` or `artifacts/solid/civ<game>/` for a scoped target.
 
 When changing a workflow, update its maintained guide and affected links. Record dated measurements with their candidate identity and validation scope. Keep test fixtures separate from application build inputs.

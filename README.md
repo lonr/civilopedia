@@ -76,8 +76,6 @@ pnpm test:snapshots
 
 Keep the native capture, localization, fact ordering and artwork audit tests when changing adapters. Browser tests cover the Solid application; unit tests cover offline-pack transactions.
 
-Game content and artwork belong to Firaxis Games, 2K, Take-Two Interactive and their respective owners. This is an unofficial fan project.
-
 ## Deployment headroom
 
 Use per-game Workers on independent origins for production headroom. `BUILD_GAME=5`, `6` or `7` selects an entire game, including every installed profile/Age and locale. Omit it (or use `all`) for the combined application. Selection happens before extraction adapters load data; a missing selected game fails instead of producing an empty site.
@@ -97,3 +95,9 @@ The hostname above is an example, not a configured public release. Scope `SITE_U
 Measured after V integration on 2026-11-13: the combined build has 99,693 files and only 307 files free. V has 20,328 files (79,672 free), VI 53,182 (46,818 free), and VII 26,213 (73,787 free) under the Paid 100,000-file limit. All exceed the Free 20,000-file limit. Run `pnpm verify:targets` after building all four candidates to compare their route union, profile inventories and offline content checksums. Full measurements and topology tradeoffs are in [Cloudflare builds](docs/cloudflare-builds.md).
 
 Each origin serves its own root shell, service worker, catalogs, artwork, sitemap and offline library. URLs keep their existing `/civilization/<game>/…` shape; offline editions remain JSON and artwork, without article HTML. Game targets list only their own game. Offline installs do not transfer between origins. Sharing a hostname across Workers would require an additional routing and service-worker design and is not this deployment topology. There is still one Solid application, root package and lockfile; no repository restructuring is needed.
+
+## Copyright and license
+
+This is an unofficial fan project. Game text and artwork belong to their respective owners.
+
+The source code in this repository is licensed under [CC BY-NC-SA 4.0 International](https://creativecommons.org/licenses/by-nc-sa/4.0/). The website logo and article-landscape assets are excluded from this license. See [LICENSE](LICENSE) for the full text.

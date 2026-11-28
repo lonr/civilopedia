@@ -28,11 +28,11 @@ Each capture contains:
 
 - `manifest.json`: schema version, game/build, hashes, source paths, modification times, observed profile and explicit limitations.
 - `cache/`: copied databases; never use these as public website assets.
-- `component-evidence.json`: VI's final target-package/application sequence, where available.
+- `component-evidence.json`: parsed component-log evidence, including VI's final target-package/application sequence when available.
 - `inventory.json`: query-derived VI/VII article identities, active sections, rejected rows and limitations. The generic V snapshot inventory does not enumerate articles; run V's separate Lua capture adapter below.
 - `localization-report.json`: per-locale record counts and missing article-name keys. This is not a full prose/grammar coverage audit.
 
-VII binds the single active Age from the database. A capture with zero or multiple active Ages fails. VI ruleset inference requires both a gameplay marker and completed component log evidence; the configuration table's list of available rulesets is not treated as the active setting. Modes and scenario remain unknown until separately established. All captured profiles are `observed-not-certified`.
+VII binds the single active Age from the database. A capture with zero or multiple active Ages fails. VI expansion inference requires a gameplay table marker and completed component log evidence. Standard requires a completed gameplay log with no active gameplay mods, no expansion marker tables, and Standard as the only configured ruleset. Modes and scenario remain unknown until separately established. All captured profiles are `observed-not-certified`.
 
 ## Compare page inventories
 
@@ -47,8 +47,10 @@ Comparison counts route additions/removals and identifies unambiguous entity mov
 
 ## Extract a private VI candidate
 
+Install Lua 5.4 or newer with the executable available as `lua`. The extractor also calls `python3` for snapshot verification and localization replay.
+
 ```sh
-pnpm capture:civ6 -- \
+pnpm capture:civ6 \
   --cache artifacts/snapshots/civ6-session/cache \
   --snapshot artifacts/snapshots/civ6-session \
   --assets '/absolute/path/to/Civ6.app/Contents/Assets' \
@@ -57,7 +59,7 @@ pnpm capture:civ6 -- \
   --output artifacts/candidates/civ6-gathering-storm
 ```
 
-Use a new output directory for every attempt. Expansion imports require a checksum-verified capture whose observed ruleset matches the requested ruleset. The capture command writes a private candidate; `pnpm data:import 6` installs the complete normalized game separately. Repeat for `standard`, `rise-and-fall` and `gathering-storm` with matching captures. All three profiles are required by the normalized VI importer.
+Use a new output directory for every attempt. Keep `--snapshot` and `--experimental` for all three rulesets. The extractor verifies the snapshot checksums and checks that the requested ruleset and cache directory match the manifest. The normalized importer requires snapshot provenance for all three candidates, including Standard. With no `--output`, the Standard extractor writes repository fixtures and audit reports. Supply `--output` when preparing import candidates.
 
 Native fact sources resolve in Expansion2 → Expansion1 → Base order for Gathering Storm, and Expansion1 → Base for Rise and Fall. Selected source paths and hashes are recorded in `data/capture-provenance.json`. Mode and third-party UI overrides are not supported. This explicit overlay is provisional until verified against each profile's applied import actions.
 
@@ -67,7 +69,7 @@ The independent technology/civic audit checks direct prerequisite/progression ed
 
 ## Prepare VI artwork and localization
 
-Extract UI packages with the [BLP tools](blp-extraction.md), then audit and publish artwork for each candidate:
+Extract UI packages with the [BLP tools](blp-extraction.md), then audit and prepare artwork for each candidate:
 
 ```sh
 python3 -m tools.data.civ6.audit_artwork \
@@ -87,7 +89,7 @@ python3 -m tools.data.civ6.inline_icons \
 
 The audit resolves captured native icon requests and records source hashes, atlas geometry and unresolved cases. Resolve gaps against the matching game session before importing. Native candidates keep artwork under their own `data/artwork/` directory. The common importer normalizes the complete result; builds reject unresolved inline tokens.
 
-VI chapter navigation uses the reviewed `design/CivilopediaChapter128.png` sheet and the source checksum/section coordinates in `tools/data/civ6/manifests/chapter-icons.json`. The importer verifies the sheet and records `chapterArtwork` provenance. Native portraits and inline icons retain their separate mappings. See [artwork management](game-assets.md).
+VI chapter navigation uses the AI-generated `design/CivilopediaChapter128.png` sheet and the source checksum and section coordinates in `tools/data/civ6/manifests/chapter-icons.json`. The importer verifies the sheet and records `chapterArtwork` provenance. Native portraits and inline icons retain their separate mappings. See [artwork management](game-assets.md).
 
 Expansion text replay follows the completed gameplay component sequence and records sources and coverage under the candidate's `data/` directory. A cache may lack text applied later in the game session. Compare a candidate with a fresh matching capture rather than treating key coverage as proof of visual or grammatical parity:
 
@@ -117,7 +119,7 @@ python3 -m tools.data.civ7.capture --assets "$assets" \
   artifacts/snapshots/civ7-modern
 ```
 
-Export portraits, chapter icons and inline glyphs with the installed assets and a local BLP Studio checkout. Use explicit private output directories:
+The VII capture adapter calls Node to replay the native model. It exports inventories with and without SSO. The normalized importer uses `withSSO`. Export portraits, chapter icons and inline glyphs using the installed assets, Pillow and a local BLP Studio checkout. Use explicit private output directories:
 
 ```sh
 python3 -m tools.data.civ7.portraits \
@@ -137,19 +139,18 @@ The audited BLP Studio parser revision was `396f1a08d628bf649f7082d228e278978519
 
 ## Import and verify
 
-`pnpm data:import 5|6|7` validates and stages a complete normalized game, preserving the previous dataset on failure. Importers encode artwork through the shared WebP policy and record original/output checksums. Do not edit normalized payloads without regenerating their manifests.
+Run `pnpm data:import` with a game number (`5`, `6` or `7`) and that game's input flags. Add `--replace` to refresh an existing dataset. The importer requires `cwebp`, records original and encoded image checksums, and validates the staged dataset before replacing it. A failed import preserves the previous dataset.
 
 Run the [test suites](../tests/README.md), then build and verify the selected target. For example, after importing all three VII Ages:
 
 ```sh
 BUILD_GAME=7 pnpm build
 BUILD_GAME=7 pnpm typecheck
-BUILD_GAME=7 pnpm verify:build
 BUILD_GAME=7 pnpm preview
 # In another terminal:
 BUILD_GAME=7 pnpm test:browser
 ```
 
-Preview defaults to <http://127.0.0.1:4421>. Open `/civilization/7/antiquity/en-US/`. The shared application handles profile/Age and language navigation and offline downloads. Retain the same `BUILD_GAME` throughout verification and deployment. See the [release guide](cloudflare-builds.md).
+`pnpm build` includes the static verifier. `BUILD_GAME=7 pnpm verify:build` reruns it against the existing artifact. Preview defaults to <http://127.0.0.1:4421>. Open `/civilization/7/antiquity/en-US/`. Retain the same `BUILD_GAME` throughout verification and deployment. See the [release guide](cloudflare-builds.md).
 
 For deeper VII source comparisons, run `node tools/verify/civ7-data.ts` with one snapshot directory per Age; optional `--assets` adds native panel comparisons. These checks require private captures and are separate from checkout-only regression tests.

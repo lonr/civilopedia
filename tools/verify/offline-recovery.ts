@@ -87,7 +87,7 @@ export async function checkOfflineRecovery(browser: Browser, upstream: string, v
     await context.setOffline(true);
     await tab.goto(warrior);
     await title.waitFor();
-    assert.equal(await tab.locator('.page-footer').innerText().then(text => text.includes(nextVersion.slice(0, 8))), true);
+    await tab.locator(`.app[data-release="${nextVersion}"]`).waitFor();
     await settings.click();
     await tab.locator('.saved-downloads').getByRole('link', { name: /Gathering Storm/ }).waitFor();
   } finally {
