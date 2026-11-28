@@ -14,7 +14,7 @@ const publicDirectory = `${generated}/public`;
 const datasets = await loadDatasets(paths.target);
 const digest = createHash('sha256');
 for (const file of [...new Set(datasets.flatMap(dataset => dataset.sources)), ...siteLocaleSources, 'pnpm-lock.yaml', 'tools/data/site-locales.ts', 'tools/data/load.ts', 'tools/build/prepare.ts', 'tools/build/target.ts'].sort()) digest.update(file).update(readFileSync(file));
-for (const file of readdirSync('src', { recursive: true }).map(String).sort()) if (/\.(tsx?|css|js)$/.test(file)) digest.update(file).update(readFileSync('src/' + file));
+for (const file of readdirSync('src', { recursive: true }).map(String).sort()) if (/\.(tsx?|css|js|webp)$/.test(file)) digest.update(file).update(readFileSync('src/' + file));
 digest.update(readFileSync('vite.config.ts')).update(readFileSync('tools/build/prerender.ts'));
 for (const asset of [...media.values()].sort((a, b) => a.url.localeCompare(b.url))) digest.update(asset.url).update(asset.sha256);
 const site = process.env.SITE_URL ? new URL(process.env.SITE_URL) : null;
