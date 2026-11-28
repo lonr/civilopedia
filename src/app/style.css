@@ -544,6 +544,12 @@ html:has(.settings-dialog[open]) { overflow: hidden; }
   color: inherit;
 }
 .breadcrumb-picker-scroll { block-size: 100%; overflow: auto; scrollbar-gutter: stable; }
+.chapter-picker {
+  inset-block-end: auto;
+  max-block-size: calc(100% - 24px);
+}
+.chapter-picker:is(:popover-open, .\:popover-open) { display: flex; flex-direction: column; }
+.chapter-picker .breadcrumb-picker-scroll { block-size: auto; }
 .breadcrumb-picker h2 { margin: 0; padding: 0 5px 12px; border-block-end: 1px solid var(--line); color: var(--gold); font: bold 21px/1.3 system-ui, sans-serif; }
 .breadcrumb-picker h3 { margin: 0; font-weight: normal; }
 .breadcrumb-picker ul { margin: 0; padding: 0; list-style: none; }

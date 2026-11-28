@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core';
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { paths } from '../build/target.ts';
-import { href, plain, type Catalog, type Library } from '../../src/app/model.ts';
+import { href, parseRoute, plain, type Catalog, type Library } from '../../src/app/model.ts';
 import type { InstalledPack } from '../../src/offline/packs.ts';
 import { checkNavigationRecovery } from './navigation-recovery.ts';
 import { checkOfflineRecovery } from './offline-recovery.ts';
@@ -18,8 +18,8 @@ async function browserInstalledPacks(): Promise<InstalledPack[]> {
 }
 async function checkChapterOrder(tab: import('playwright-core').Page, game: string) {
   const startingURL = tab.url();
-  const expected = await tab.evaluate(() => JSON.parse(document.getElementById('page-data')!.textContent!).catalog.sections.map((section: Catalog['sections'][number]) => section.items[0]?.path ?? section.id));
-  const links = await tab.locator('.chapter-nav a').evaluateAll(elements => elements.map(element => new URL((element as HTMLAnchorElement).href).pathname.split('/').filter(Boolean).slice(4).join('/')));
+  const expected = await tab.evaluate(() => JSON.parse(document.getElementById('page-data')!.textContent!).catalog.sections.map((section: Catalog['sections'][number]) => section.id));
+  const links = await tab.locator('.chapter-nav a').evaluateAll(elements => elements.map(element => new URL((element as HTMLAnchorElement).href).pathname.split('/')[5]));
   assert.deepEqual(links, expected, `Top navigation must include every Civilization ${game} chapter in catalog order`);
   {
     const icons = await tab.locator('.chapter-nav a').evaluateAll(elements => elements.map(element => ({
@@ -108,11 +108,10 @@ async function checkChapterOrder(tab: import('playwright-core').Page, game: stri
   await tab.locator('main > [aria-busy="false"]').waitFor();
   await tab.locator('#search').fill('');
   await tab.locator('.article-list a[aria-current]').waitFor();
-  assert.equal(await tab.locator('.article-list a').first().getAttribute('href'), destination);
   assert.equal(await tab.locator('.article-list a[aria-current]').getAttribute('href'), destination);
   assert.equal(await tab.locator('.chapter-grid').count(), 0);
   assert.equal(await tab.locator('.breadcrumb > ol > li').count(), 2);
-  checks.push(`Civilization ${game}: chapter navigation opens its first article and hides overview links`);
+  checks.push(`Civilization ${game}: chapter navigation opens an article and hides overview links`);
   await tab.goto(startingURL);
   await tab.locator('[data-hydrated="true"]').waitFor();
 }
@@ -130,15 +129,144 @@ async function checkChapterScroll(tab: import('playwright-core').Page) {
     await link.click();
     await tab.waitForURL(origin + destination!);
     await tab.waitForFunction(() => document.activeElement?.id === 'article-title');
-    assert.equal(await tab.evaluate(() => scrollY), before, `Chapter navigation preserves scroll at ${width}px`);
-    await tab.evaluate(() => window.scrollTo(0, 0));
+    assert.equal(await tab.locator('#article-title').evaluate(heading => {
+      const bounds = heading.getBoundingClientRect();
+      return bounds.top >= 0 && bounds.bottom <= innerHeight;
+    }), true, `Chapter navigation shows the new heading at ${width}px`);
+    const destinationScroll = await tab.evaluate(() => scrollY);
     await tab.goBack();
     await tab.waitForURL(startingURL);
     await tab.waitForFunction(expected => scrollY === expected, before);
+    await tab.goForward();
+    await tab.waitForURL(origin + destination!);
+    await tab.waitForFunction(expected => scrollY === expected, destinationScroll);
   }
   await tab.setViewportSize(viewport);
-  checks.push('Top chapter links preserve scroll and focus the new heading on mobile and desktop; Back restores scroll');
+  checks.push('Top chapter links show and focus the new heading on mobile and desktop; Back and Forward restore scroll');
 }
+
+async function checkChapterResume() {
+  const tab = await context.newPage();
+  observe(tab);
+  const route = parseRoute(warrior)!;
+  const chapter = (section: string, picker = false) => tab.locator(`${picker ? '.chapter-picker' : '.chapter-nav'} a[href*="/${section}/"]`);
+  const scroller = tab.locator('.entry-picker .breadcrumb-picker-scroll');
+  const chapterButton = tab.locator('.breadcrumb-chapter');
+  const rail = tab.locator('#article-results');
+  const railState = () => rail.evaluate(list => ({
+    top: list.scrollTop,
+    groups: [...list.querySelectorAll<HTMLDetailsElement>('details')].filter(group => group.open).map(group => group.dataset.entryGroup),
+  }));
+  const open = async (path: string) => {
+    await tab.goto(origin + path);
+    await tab.locator('[data-hydrated="true"]').waitFor();
+  };
+  const first = async (target: typeof route, section: string) => {
+    const data = await tab.request.get(origin + `/content/${library.version}/${target.game}/${target.profile}/${target.locale}/catalog.json`);
+    const full: Catalog = await data.json();
+    const [id, entry] = full.sections.find(row => row.id === section)!.items[0].path.split('/');
+    return href({ ...target, section: id, id: entry });
+  };
+  const switchTo = async (section: string, destination: string, picker = false) => {
+    if (picker) await chapterButton.click();
+    await chapter(section, picker).click();
+    await tab.waitForURL(origin + destination);
+    await tab.waitForFunction(() => document.activeElement?.id === 'article-title');
+  };
+  try {
+    await tab.setViewportSize({ width: 1440, height: 900 });
+    await open(warrior);
+    await rail.and(tab.locator('[data-chapter-list]')).waitFor();
+    const technologies = await first(route, 'technologies');
+    const intro = await first(route, 'units');
+    assert.notEqual(intro, warrior, 'The fixture must start on a nondefault article');
+    await rail.evaluate(list => {
+      const closed = [...list.querySelectorAll('details:not([open]) > summary')].slice(0, 3);
+      for (const summary of closed) (summary as HTMLElement).click();
+      list.scrollTop = 120;
+    });
+    const browse = await railState();
+    assert.ok(browse.top > 0 && browse.groups.length >= 3);
+    await tab.locator('.breadcrumb-entry').click();
+    const pickerTop = await scroller.evaluate(list => { list.scrollTop = 150; return list.scrollTop; });
+    assert.ok(pickerTop > 0);
+    await tab.keyboard.press('Escape');
+    await scroller.waitFor({ state: 'detached' });
+
+    const historyLength = await tab.evaluate(() => history.length);
+    await tab.evaluate(() => window.scrollTo(0, 24));
+    await chapter('units').click();
+    assert.equal(tab.url(), origin + warrior);
+    assert.equal(await tab.evaluate(() => [history.length, scrollY]).then(value => value.join('/')), `${historyLength}/24`);
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await tab.route('**/technologies.json', async request => {
+      await held;
+      await request.continue();
+    }, { times: 1 });
+    const started = tab.waitForRequest('**/technologies.json');
+    await chapter('technologies').click();
+    try {
+      await started;
+      await chapter('units').click();
+      await tab.locator('main > [aria-busy="false"]').waitFor();
+      assert.equal(tab.url(), origin + warrior, 'Reselecting the visible chapter cancels a pending switch');
+    } finally { release(); }
+    await switchTo('technologies', technologies);
+    await switchTo('units', warrior, true);
+    assert.deepEqual(await railState(), browse, 'Chapter resume restores desktop groups and scroll');
+    await tab.locator('.breadcrumb-entry').click();
+    assert.equal(await scroller.evaluate(list => list.scrollTop), pickerTop, 'Chapter resume restores the entry picker scroll');
+    await tab.keyboard.press('Escape');
+    await scroller.waitFor({ state: 'detached' });
+    await chapterButton.click();
+    const previousLength = await tab.evaluate(() => history.length);
+    await chapter('units', true).click();
+    await tab.locator('.chapter-picker').waitFor({ state: 'hidden' });
+    assert.equal(tab.url(), origin + warrior);
+    assert.equal(await tab.evaluate(() => history.length), previousLength);
+    await tab.goBack(); await tab.waitForURL(origin + technologies);
+    await tab.goForward(); await tab.waitForURL(origin + warrior);
+
+    await open(intro);
+    assert.equal(await chapter('units').getAttribute('href'), intro, 'An explicit entry URL takes precedence over chapter memory');
+    await switchTo('technologies', technologies);
+    await tab.locator('#search').fill('Warrior');
+    await rail.locator(`a[href="${warrior}"]`).click();
+    await tab.waitForURL(origin + warrior);
+    await tab.locator('#search').fill('');
+    await rail.and(tab.locator('[data-chapter-list]')).waitFor();
+    const beforeReload = await railState();
+    await switchTo('technologies', technologies);
+    await tab.reload();
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    await switchTo('units', warrior);
+    assert.deepEqual(await railState(), beforeReload, 'The tab session restores desktop groups and scroll after reload');
+    await tab.setViewportSize({ width: 390, height: 844 });
+    await switchTo('technologies', technologies);
+    await switchTo('units', warrior, true);
+    await tab.locator('.breadcrumb-entry').click();
+    assert.equal(await scroller.evaluate(list => list.scrollTop), pickerTop, 'Mobile chapter resume restores entry scroll after reload');
+    await tab.keyboard.press('Escape');
+    await tab.setViewportSize({ width: 1440, height: 900 });
+
+    const profile = { ...route, profile: profiles[1], section: '', id: '' };
+    await open(href(profile));
+    await switchTo('units', await first(profile, 'units'));
+    const otherLanguage = library.games.find(row => row.id === game)!.profiles.find(row => row.id === route.profile)!.locales.find(locale => locale.id !== route.locale)!;
+    const language = { ...route, locale: otherLanguage.id, section: '', id: '' };
+    await open(href(language));
+    await switchTo('units', await first(language, 'units'));
+
+    await open(technologies);
+    await tab.evaluate(key => sessionStorage.setItem(key, JSON.stringify({ article: 'units/retired-entry' })), `civilopedia:chapter:${route.game}/${route.profile}/${route.locale}/units`);
+    await tab.reload();
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    await switchTo('units', intro, true);
+    checks.push('Chapter switching opens the catalog default, resumes exact articles and list state across controls and reload, respects explicit URLs and history, isolates profiles and languages, and falls back for removed entries');
+  } finally { await tab.close(); }
+}
+
 async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
   const startingURL = tab.url(), viewport = tab.viewportSize()!;
   for (const width of [320, 390, 1440]) {
@@ -161,6 +289,21 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
     assert.ok(panel && panel.x >= 0 && panel.y >= 0 && panel.x + panel.width <= width && panel.y + panel.height <= 844, 'Chapter picker stays inside the viewport');
     await tab.keyboard.press('Escape');
     assert.equal(await chapterButton.evaluate(element => element === document.activeElement), true);
+    if (width === 1440) {
+      for (const height of [480, 1800]) {
+        await tab.setViewportSize({ width, height });
+        await chapterButton.click();
+        const chapterList = tab.locator('.chapter-picker .breadcrumb-picker-scroll');
+        await chapterList.waitFor();
+        const overflow = await chapterList.evaluate(list => list.scrollHeight > list.clientHeight);
+        const bounds = (await tab.locator('.chapter-picker').boundingBox())!;
+        assert.equal(overflow, height === 480);
+        if (overflow) assert.equal(bounds.height, height - 24, 'Long chapter lists use the available viewport height');
+        else assert.ok(bounds.height < height - 24, 'Short chapter lists fit their content');
+        await tab.keyboard.press('Escape');
+      }
+      await tab.setViewportSize({ width, height: 844 });
+    }
     await entryButton.click();
     await tab.locator('.entry-picker a').first().waitFor();
     const entryBounds = await tab.locator('.entry-picker').boundingBox();
@@ -168,20 +311,36 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
     const currentSection = new URL(tab.url()).pathname.split('/')[5];
     assert.equal(await tab.locator('.entry-picker a').evaluateAll((links, section) => links.every(link => new URL((link as HTMLAnchorElement).href).pathname.split('/')[5] === section), currentSection), true);
     assert.equal(await tab.locator('.entry-picker a[aria-current="page"]').count(), 1);
-    const sibling = tab.locator('.entry-picker a:not([aria-current])').first();
+    const entries = tab.locator('.entry-picker .breadcrumb-picker-scroll');
+    const entryListScroll = await entries.evaluate(list => { list.scrollTop = 160; return list.scrollTop; });
+    assert.ok(entryListScroll > 0, 'The entry list can scroll');
+    const reopenEntries = async () => {
+      await entries.waitFor({ state: 'detached' });
+      await entryButton.click();
+      await entries.waitFor();
+      assert.equal(await entries.evaluate(list => list.scrollTop), entryListScroll, 'Reopening restores the entry list scroll position');
+    };
+    await tab.keyboard.press('Escape');
+    await reopenEntries();
+    const siblings = tab.locator('.entry-picker a:not([aria-current])');
+    const sibling = siblings.nth(await siblings.evaluateAll(links => links.findIndex(link => {
+      const row = link.getBoundingClientRect(), list = link.closest('.breadcrumb-picker-scroll')!.getBoundingClientRect();
+      return row.top >= list.top && row.bottom <= list.bottom;
+    })));
     const destination = await sibling.getAttribute('href');
     const entryScroll = await tab.evaluate(() => scrollY);
     await sibling.click(); await tab.waitForURL(origin + destination!);
     await tab.waitForFunction(() => !document.querySelector('.entry-picker')?.matches(':popover-open'));
     await checkSelectionScroll(entryScroll);
     assert.equal(await tab.locator('.breadcrumb-entry > span:not([aria-hidden="true"])').innerText(), await tab.locator('h1').innerText());
+    await reopenEntries();
+    await tab.keyboard.press('Escape');
     await chapterButton.click();
     const otherChapter = tab.locator('.chapter-picker a:not([aria-current])').first();
     const chapterDestination = await otherChapter.getAttribute('href');
-    const chapterScroll = await tab.evaluate(() => scrollY);
     await otherChapter.click(); await tab.waitForURL(origin + chapterDestination!);
     await tab.waitForFunction(() => !document.querySelector('.chapter-picker')?.matches(':popover-open'));
-    await checkSelectionScroll(chapterScroll);
+    await tab.waitForFunction(() => document.activeElement?.id === 'article-title');
     assert.equal(await tab.locator('.breadcrumb-chapter .breadcrumb-chevron').count(), 1, 'The chapter picker has a visible dropdown indicator');
     if (width <= 850) {
       assert.equal(await entryButton.evaluate(element => getComputedStyle(element).fontWeight), '400');
@@ -224,7 +383,7 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
   await tab.locator('.breadcrumb-search').waitFor();
   assert.equal(await tab.locator('.breadcrumb-search').getAttribute('aria-expanded'), 'false', 'Returning from home leaves mobile search closed');
   await tab.setViewportSize(viewport); await tab.goto(startingURL); await tab.locator('[data-hydrated="true"]').waitFor();
-  checks.push('Breadcrumb pickers preserve native chapter order and page scroll at 320px/390px/desktop, and mobile search replaces the breadcrumb row with results extending to the bottom of the viewport');
+  checks.push('Breadcrumb pickers preserve native chapter order, keep page scroll during entry selection, fit chapters to the available height, and restore entry scroll after dismissal and selection');
 }
 async function checkWrappedBreadcrumb(tab: import('playwright-core').Page) {
   const startingURL = tab.url(), viewport = tab.viewportSize()!;
@@ -496,6 +655,7 @@ try {
   checks.push('Header game and edition dropdowns navigate and stay synchronized with browser history');
   await checkChapterOrder(tab, game);
   await checkChapterScroll(tab);
+  await checkChapterResume();
   await checkBreadcrumbNavigation(tab);
   if (paths.target === 'all' || game === '6') await checkWrappedBreadcrumb(tab);
   if (paths.target === 'all' || game === '7') {
@@ -580,8 +740,7 @@ try {
     const route = data.route;
     return (await fetch(`/content/${data.library.version}/${route.game}/${route.profile}/${route.locale}/catalog.json`)).json();
   });
-  const firstUnitPath = activeCatalog.sections.find(section => section.id === 'units')!.items[0].path;
-  assert.ok((await tab.locator('.chapter-nav a[aria-current]').getAttribute('href'))!.endsWith(`/${firstUnitPath}/`));
+  assert.equal(await tab.locator('.chapter-nav a[aria-current]').getAttribute('href'), warrior);
   const otherChapter = activeCatalog.sections.find(section => section.id !== 'units' && section.items.length)!;
   const crossChapter = otherChapter.items[0];
   // Hold result computations to verify input stays independent, then resolve
@@ -845,18 +1004,19 @@ try {
       const edition = `/civilization/5/${profile}/en-US/`;
       await tab.goto(origin + edition + 'home/home/');
       await tab.locator('[data-hydrated="true"]').waitFor();
-      const introductions = await tab.locator('.chapter-nav a').evaluateAll(links => links.map(link => link.getAttribute('href')));
+      const introductions = await tab.locator('.article-list a').evaluateAll(links => links.map(link => link.getAttribute('href')));
       assert.ok(introductions.every(path => path!.endsWith('/intro/') || path!.endsWith('/home/home/')));
-      assert.deepEqual(await tab.locator('.article-list a').evaluateAll(links => links.map(link => link.getAttribute('href'))), introductions, 'V Home lists each chapter introduction in native chapter order');
+      const chapterIds = (links: (string | null)[]) => links.map(link => link?.split('/')[5]);
+      assert.deepEqual(chapterIds(introductions), chapterIds(await tab.locator('.chapter-nav a').evaluateAll(links => links.map(link => link.getAttribute('href')))), 'V Home lists each chapter introduction in native chapter order');
       await tab.locator('.article-list a[href$="/units/intro/"]').click();
       await tab.waitForURL(origin + edition + 'units/intro/');
       await tab.locator('.article-list a[aria-current][href$="/units/intro/"]').waitFor();
       assert.ok(await tab.locator('article section').count() >= 2, 'V introductions include native explanatory text');
-      await tab.locator('.chapter-nav a[href$="/technologies/intro/"]').click();
+      await tab.goto(origin + edition + 'technologies/intro/');
       await tab.waitForURL(origin + edition + 'technologies/intro/');
       await tab.locator('.article-list a[aria-current][href$="/technologies/intro/"]').waitFor();
       await tab.goto(origin + edition); await tab.locator('[data-hydrated="true"]').waitFor();
-      assert.deepEqual(await tab.locator('.chapter-grid h2 a').evaluateAll(links => links.map(link => link.getAttribute('href'))), introductions, 'V homepage chapter cards use the same introductions as chapter icons');
+      assert.deepEqual(await tab.locator('.chapter-grid h2 a').evaluateAll(links => links.map(link => link.getAttribute('href'))), introductions, 'V homepage chapter cards link to the introductions');
       await tab.locator('.chapter-grid h2 a[href$="/units/intro/"]').click();
       await tab.waitForURL(origin + edition + 'units/intro/');
       await tab.goto(origin + `/civilization/5/${profile}/en-US/concepts/concept-cities/`);
@@ -1096,11 +1256,30 @@ try {
     const results = document.getElementById('mobile-article-results')!;
     return results.classList.contains('searching') && results.scrollHeight > results.clientHeight;
   });
-  assert.equal(await tab.locator('#mobile-article-results').evaluate(results => {
+  const mobileResults = tab.locator('#mobile-article-results');
+  const resultScroll = await mobileResults.evaluate(results => {
     results.scrollTop = 100;
-    return results.scrollTop > 0;
-  }), true, 'Overflowing mobile results scroll inside their panel');
+    return results.scrollTop;
+  });
+  assert.ok(resultScroll > 0, 'Overflowing mobile results scroll inside their panel');
   assert.equal((await searchPanel.boundingBox())!.height, expandedHeight, 'Results scrolling preserves the expanded search height');
+  await tab.locator('#mobile-search').press('Escape');
+  await tab.locator('.breadcrumb-search').click();
+  await mobileResults.waitFor();
+  assert.equal(await mobileResults.evaluate(results => results.scrollTop), resultScroll, 'Reopening search restores the results scroll position');
+  const visibleResult = await mobileResults.locator('a:not([aria-current])').evaluateAll(links => links.findIndex(link => {
+    const row = link.getBoundingClientRect(), list = link.closest('nav')!.getBoundingClientRect();
+    return row.top >= list.top && row.bottom <= list.bottom;
+  }));
+  assert.ok(visibleResult >= 0);
+  const resultLink = mobileResults.locator('a:not([aria-current])').nth(visibleResult);
+  await Promise.all([tab.waitForURL(origin + (await resultLink.getAttribute('href'))), resultLink.click()]);
+  await mobileResults.locator('a[aria-current="page"]').waitFor();
+  await tab.evaluate(() => new Promise(requestAnimationFrame));
+  assert.equal(await mobileResults.evaluate(results => results.scrollTop), resultScroll, 'Selecting a result preserves the expanded panel and its scroll position');
+  await tab.goBack();
+  await mobileResults.locator(`a[href="${warrior}"][aria-current="page"]`).waitFor();
+  assert.equal(await mobileResults.evaluate(results => results.scrollTop), resultScroll, 'Back preserves the expanded panel and its scroll position');
   await tab.locator('#mobile-search').fill('');
   await tab.screenshot({ path: `${paths.reports}/mobile-browse.png` });
   await tab.locator('.search-close').click();
@@ -1133,9 +1312,8 @@ try {
   await tab.locator('#mobile-search').press('ArrowDown');
   await tab.keyboard.press('Enter');
   await tab.waitForURL(/unit-settler\/$/);
-  await tab.waitForFunction(() => document.activeElement?.id === 'article-title' && document.querySelector('main')!.getBoundingClientRect().top < 2);
-  assert.equal(await tab.locator('#breadcrumb-search-panel').isVisible(), false, 'Opening an article closes mobile search');
-  await tab.locator('.breadcrumb-search').click();
+  await mobileResults.locator('a[aria-current="page"]').waitFor();
+  assert.equal(await searchPanel.isVisible(), true, 'Keyboard selection keeps mobile search expanded');
   assert.equal(await tab.locator('#mobile-search').inputValue(), 'Settler', 'Article navigation preserves the search query');
   await tab.locator('#mobile-search').fill('');
   await tab.waitForFunction(() => !document.querySelector('#mobile-article-results')?.classList.contains('searching'));
@@ -1162,7 +1340,7 @@ try {
   await tab.locator('.search-close').click();
   await tab.evaluate(() => window.scrollTo(0, 0));
   await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  checks.push('Mobile hides the rail and opens search at the breadcrumb; offline selection, Escape/close focus, shared query and focus across responsive layouts, and edition reset work');
+  checks.push('Mobile breadcrumb search preserves its expanded state and results scroll through selection, restores scroll on reopen, and supports offline selection, Escape, responsive focus, and edition reset');
   await tab.screenshot({ path: `${paths.reports}/mobile.png`, fullPage: true });
   for (const width of [320, 390, 580, 850]) {
     await tab.setViewportSize({ width, height: 844 });

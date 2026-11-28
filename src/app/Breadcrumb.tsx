@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, createUniqueId, onSettled, For,
 import type { JSX } from '@solidjs/web';
 import { articlePath, href, plain, type Catalog, type Route } from './model';
 import { GameImage } from './RichText';
+import { chapterKey, type createChapterState } from './chapter-state';
 
 function SearchPanel(props: { label: string; children: JSX.Element }) {
   let panel!: HTMLElement;
@@ -29,10 +30,14 @@ function SearchPanel(props: { label: string; children: JSX.Element }) {
   return <section ref={panel} id="breadcrumb-search-panel" class="breadcrumb-search-panel" aria-label={props.label}>{props.children}</section>;
 }
 
-function PickerScroll(props: { children: JSX.Element }) {
+function PickerScroll(props: { initialScrollTop?: number; children: JSX.Element }) {
   let scroller!: HTMLDivElement;
   let point: { x: number; y: number } | undefined;
   let hovered: Element | null = null;
+
+  onSettled(() => {
+    if (props.initialScrollTop) scroller.scrollTop = props.initialScrollTop;
+  });
 
   function updateHover() {
     // Native :hover can still point at the previous row after the list has scrolled.
@@ -62,6 +67,8 @@ function PickerScroll(props: { children: JSX.Element }) {
 export default function Breadcrumb(props: {
   route: Route;
   catalog: Catalog | null;
+  chapterLink: (chapter: Catalog['sections'][number]) => string;
+  chapterState: ReturnType<typeof createChapterState>;
   chapterLabel: string;
   title: string;
   labels: { breadcrumb: string; chapter: string; entry: string; search: string };
@@ -84,6 +91,7 @@ export default function Breadcrumb(props: {
   });
   let chapterButton!: HTMLButtonElement, entryButton!: HTMLButtonElement;
   let chapterPanel!: HTMLDivElement, entryPanel!: HTMLDivElement;
+  let openEntryList = '';
   const itemLink = (path: string) => { const [section, id] = path.split('/'); return href({ ...props.route, section, id }); };
   function close(panel: HTMLElement) {
     if (panel.matches(':is(:popover-open, .\\:popover-open)')) panel.hidePopover();
@@ -96,6 +104,15 @@ export default function Breadcrumb(props: {
     const anchorEnd = getComputedStyle(trigger).direction === 'rtl' ? document.documentElement.clientWidth - anchor.left : anchor.right;
     // Page scroll closes the picker, so the opening position only needs one measurement.
     panel.style.setProperty('--picker-anchor-end', `${anchorEnd}px`);
+  }
+  function beforeEntryToggle(event: ToggleEvent) {
+    if (event.newState === 'open') {
+      openEntryList = chapterKey(props.route);
+      position(entryPanel, event.newState, entryButton);
+    } else {
+      const scroller = entryPanel.querySelector('.breadcrumb-picker-scroll');
+      if (scroller) props.chapterState.save(openEntryList, { pickerTop: scroller.scrollTop });
+    }
   }
   onSettled(() => {
     const dismiss = (event: Event) => {
@@ -123,7 +140,7 @@ export default function Breadcrumb(props: {
           onToggle={event => setChaptersOpen(event.newState === 'open')}>
           <Show when={chaptersOpen()}><PickerScroll>
             <h2>{props.labels.chapter}</h2>
-            <ul><For each={props.catalog?.sections ?? []}>{chapter => <li><a href={chapter.items[0] ? itemLink(chapter.items[0].path) : href({ ...props.route, section: chapter.id, id: '' })} aria-current={chapter.id === props.route.section ? 'location' : undefined}><Show when={chapter.icon}><GameImage image={chapter.icon!} class="breadcrumb-icon chapter-native-icon" /></Show><span>{plain(chapter.name)}</span></a></li>}</For></ul>
+            <ul><For each={props.catalog?.sections ?? []}>{chapter => <li><a href={props.chapterLink(chapter)} data-chapter-switch="" aria-current={chapter.id === props.route.section ? 'location' : undefined}><Show when={chapter.icon}><GameImage image={chapter.icon!} class="breadcrumb-icon chapter-native-icon" /></Show><span>{plain(chapter.name)}</span></a></li>}</For></ul>
           </PickerScroll></Show>
         </div>
       </li>
@@ -134,9 +151,9 @@ export default function Breadcrumb(props: {
       </Show>
     </ol>
     <div ref={entryPanel} id={entriesId} class="breadcrumb-picker entry-picker" popover="auto"
-      onBeforeToggle={event => position(event.currentTarget, event.newState, entryButton)}
+      onBeforeToggle={beforeEntryToggle}
       onToggle={event => setEntriesOpen(event.newState === 'open')}>
-      <Show when={entriesOpen()}><PickerScroll>
+      <Show when={entriesOpen()}><PickerScroll initialScrollTop={props.chapterState.read(openEntryList).pickerTop}>
         <h2>{plain(section()?.name ?? props.chapterLabel)}</h2>
         <For each={groups()}>{([group, items]) => <section><Show when={group}><h3>{plain(group)}</h3></Show><ul><For each={items}>{item => <li><a href={itemLink(item.path)} aria-current={item.path === articlePath(props.route) ? 'page' : undefined}>{item.name}</a></li>}</For></ul></section>}</For>
       </PickerScroll></Show>

@@ -1,4 +1,4 @@
-import { isPending, until, onSettled, For, Show } from 'solid-js';
+import { createEffect, createMemo, isPending, until, onSettled, For, Show } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import { articlePath, plain, type Route, type Catalog } from './model';
 import EntryGroup from './EntryGroup';
@@ -56,12 +56,35 @@ export default function ArticleNavigator(props: {
     </search>);
   }
   const Status = () => <p class="search-status" role="status">{props.navigation.results().term ? props.labels.matchingArticles(props.navigation.results().items.length) : ''}</p>;
-  const Results = () => <>
-    <Show when={mobile}><Status /></Show>
-    <nav ref={list} id={resultsId} class={["article-list", { searching: !!props.navigation.results().term }]} aria-label={props.labels.articles} aria-busy={isPending(props.navigation.results) ? 'true' : 'false'} onKeyDown={searchKey}>
-      <For each={props.navigation.groups()}>{group => <Show when={!!group && props.navigation.groups().length > 1} fallback={<EntryList group={group} />}><EntryGroup label={group} reveal={!!props.navigation.results().term || group === (props.navigation.current()?.group || props.navigation.current()?.section)}><EntryList group={group} /></EntryGroup></Show>}</For>
-      <Show when={!props.navigation.results().items.length}><p class="empty">{props.catalog?.full ? props.labels.empty : props.labels.browseEntries}</p></Show>
-    </nav>
-  </>;
+  const currentGroup = () => props.navigation.current()?.group || props.navigation.current()?.section;
+  function Results() {
+    const scrollKey = createMemo(() => props.navigation.results().scrollKey);
+    const browseKey = createMemo(() => !mobile && props.catalog?.full ? props.navigation.results().browseKey : undefined);
+    if (mobile) {
+      const restoreScroll = (key: string) => { list.scrollTop = props.navigation.searchScrollTop(key); };
+      createEffect(scrollKey, restoreScroll, { defer: true });
+      onSettled(() => restoreScroll(scrollKey()));
+    } else {
+      createEffect(browseKey, key => {
+        if (key) list.scrollTop = props.navigation.chapterState.read(key).browse?.top ?? 0;
+      }, { defer: true });
+    }
+    return <>
+      <Show when={mobile}><Status /></Show>
+      <nav ref={list} id={resultsId} data-chapter-list={browseKey()} data-chapter-article={browseKey() ? articlePath(props.route) : undefined} class={["article-list", { searching: !!props.navigation.results().term }]} aria-label={props.labels.articles} aria-busy={isPending(props.navigation.results) ? 'true' : 'false'} onKeyDown={searchKey}
+        onScroll={mobile ? event => props.navigation.rememberSearchScroll(event.currentTarget) : undefined}>
+        <Show when={browseKey() ?? 'results'} keyed>{key => {
+          const browse = key === 'results' ? undefined : props.navigation.chapterState.read(key).browse;
+          return <For each={props.navigation.groups()}>{group => {
+            const savedOpen = () => group === currentGroup() && browse?.article !== articlePath(props.route) ? undefined : browse?.groups?.[group];
+            return <Show when={!!group && props.navigation.groups().length > 1} fallback={<EntryList group={group} />}>
+              <EntryGroup label={group} savedOpen={savedOpen()} reveal={!!props.navigation.results().term || group === currentGroup()}><EntryList group={group} /></EntryGroup>
+            </Show>;
+          }}</For>;
+        }}</Show>
+        <Show when={!props.navigation.results().items.length}><p class="empty">{props.catalog?.full ? props.labels.empty : props.labels.browseEntries}</p></Show>
+      </nav>
+    </>;
+  }
   return props.layout ? props.layout(() => <Controls />, () => <Results />) : <><Controls /><Results /></>;
 }

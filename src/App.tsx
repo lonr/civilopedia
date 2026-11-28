@@ -7,6 +7,7 @@ import ArticleNavigator from './app/ArticleNavigator';
 import Rail from './app/Rail';
 import { createArticleNavigation } from './app/article-navigation';
 import Breadcrumb from './app/Breadcrumb';
+import { chapterKey, createChapterState } from './app/chapter-state';
 import { installedPacks, installPacks, downloadRoutes, viiAges, removePack, type InstalledPack } from './offline/packs';
 import { setupOffline } from './offline/setup';
 import './app/style.css';
@@ -63,7 +64,7 @@ function ChapterLink(props: { url: string; icon?: Image; label: string; current:
       }
     });
   }
-  return <><a ref={link} href={props.url} aria-label={props.label} {...{ interestfor: tooltipId }} aria-current={props.current ? 'page' : undefined}><GameImage image={icon()} class="chapter-icon chapter-native-icon" /></a><div id={tooltipId} class="chapter-tooltip" popover="hint" role="tooltip" onBeforeToggle={positionTooltip}>{props.label}</div></>;
+  return <><a ref={link} href={props.url} data-chapter-switch="" aria-label={props.label} {...{ interestfor: tooltipId }} aria-current={props.current ? 'page' : undefined}><GameImage image={icon()} class="chapter-icon chapter-native-icon" /></a><div id={tooltipId} class="chapter-tooltip" popover="hint" role="tooltip" onBeforeToggle={positionTooltip}>{props.label}</div></>;
 }
 
 function dismissChapterTooltips(except?: HTMLElement) {
@@ -89,27 +90,29 @@ function json<T>(url: string): Promise<T> {
   if (!requests.has(url)) requests.set(url, fetchJSON(url).catch(error => { requests.delete(url); throw error; }));
   return requests.get(url) as Promise<T>;
 }
-async function readEdition(version: string, route: Route) {
+type ChooseArticle = (catalog: Catalog, route: Route) => Route;
+async function readEdition(version: string, route: Route, chooseArticle?: ChooseArticle) {
   const base = contentBase({ version }, route);
   const catalog = await json<Catalog>(base + '/catalog.json');
   if (route.section && !catalog.sections.some(section => section.id === route.section)) throw new ContentError('chapterMissing');
+  if (chooseArticle) route = chooseArticle(catalog, route);
   const article = route.id ? (await json<Record<string, Article>>(base + '/' + route.section + '.json'))[articlePath(route)] : null;
   if (route.id && !article) throw new ContentError('articleMissing');
-  return { catalog, article, adjacent: article ? adjacentEntries(catalog, route) : undefined };
+  return { route, catalog, article, adjacent: article ? adjacentEntries(catalog, route) : undefined };
 }
-async function loadEdition(library: Library, route: Route, offlineShell: boolean) {
+async function loadEdition(library: Library, route: Route, offlineShell: boolean, chooseArticle?: ChooseArticle) {
   const installed = async () => (await installedPacks().catch(() => [])).find(pack => pack.id === packId(route));
   if (!navigator.onLine || offlineShell) {
     const pack = await installed();
-    if (pack) return readEdition(pack.version, route);
+    if (pack) return readEdition(pack.version, route, chooseArticle);
     if (!navigator.onLine) throw new ContentError('offlineEditionMissing');
   }
   try {
-    return await readEdition(library.version, route);
+    return await readEdition(library.version, route, chooseArticle);
   } catch (failure) {
     if (failure instanceof ContentError && failure.key === 'editionFetchFailed') {
       const pack = await installed();
-      if (pack && pack.version !== library.version) return readEdition(pack.version, route);
+      if (pack && pack.version !== library.version) return readEdition(pack.version, route, chooseArticle);
     }
     throw failure;
   }
@@ -138,6 +141,7 @@ export default function App() {
   let entryCount = 0;
   const entryPrefix = Math.random().toString(36).slice(2);
   const scrollPositions = new Map<string, number>();
+  const chapterState = createChapterState();
   const newHistoryEntry = () => entryPrefix + '-' + ++entryCount;
   function currentHistoryEntry(state: HistoryEntry | null) {
     if (state?.civilopediaEntry) return state.civilopediaEntry;
@@ -168,7 +172,7 @@ export default function App() {
   const currentGame = () => library().games.find(game => game.id === route()?.game);
   const displayGame = () => currentGame() ? gameName(currentGame()!, route()?.locale) : '';
   const catalog = createMemo(() => page().catalog);
-  const navigation = createArticleNavigation({ route, catalog });
+  const navigation = createArticleNavigation({ route, catalog }, chapterState);
   const current = navigation.current;
   // Catalog order comes from each game's extracted Civilopedia chapters.
   const primarySections = () => page().catalog?.sections ?? [];
@@ -211,13 +215,30 @@ export default function App() {
   const itemLink = (path: string) => { const [section, id] = path.split('/'); return href({ ...route()!, section, id }); };
   // Chapter overview routes are reserved for future trees and other chapter tools.
   const chapterLink = (section: Catalog['sections'][number]) => section.items[0] ? itemLink(section.items[0].path) : href({ ...route()!, section: section.id, id: '' });
+  function chapterArticle(section: Catalog['sections'][number], target: Route): Route {
+    const remembered = chapterState.read(chapterKey(target)).article;
+    const item = section.items.find(row => row.path === remembered) ?? section.items[0];
+    return { ...target, id: item?.path.split('/')[1] ?? '' };
+  }
+  function chapterSwitchLink(section: Catalog['sections'][number]) {
+    const currentRoute = route()!;
+    if (section.id === currentRoute.section) return href(currentRoute);
+    if (!hydrated() || !catalog()?.full) return chapterLink(section);
+    return href(chapterArticle(section, { ...currentRoute, section: section.id }));
+  }
+  function rememberArticle(visited: Page) {
+    if (visited.status === 200 && visited.route && visited.article) {
+      chapterState.save(chapterKey(visited.route), { article: visited.article.path });
+    }
+  }
   async function messagesWithoutCatalog(target: Route) {
     const available = await json<Record<string, UiStrings>>(siteMessagesPath(library().version)).catch(() => undefined);
     return available?.[target.locale];
   }
-  async function navigate(url: URL, mode: 'push' | 'pop' | 'replace' = 'push', scroll: number | 'preserve' = 0) {
+  async function navigate(url: URL, mode: 'push' | 'pop' | 'replace' = 'push', scroll: number | 'preserve' | 'heading' = 0) {
     dismissChapterTooltips();
-    const next = parseRoute(url.pathname), request = ++ticket;
+    let next = parseRoute(url.pathname);
+    const request = ++ticket;
     const focusArticle = !settingsDialog?.open;
     retryNavigation = undefined;
     setBusy(true); setError(undefined); setShowLoading(false);
@@ -228,7 +249,11 @@ export default function App() {
       let content: Pick<Page, 'catalog' | 'article' | 'adjacent'> = { catalog: null, article: null };
       if (url.pathname !== '/') {
         if (!next || !profileFor(library(), next)) throw new ContentError('editionMissing');
-        content = await loadEdition(library(), next, !!page().offline);
+        const { route: loadedRoute, ...loaded } = await loadEdition(library(), next, !!page().offline,
+          scroll === 'heading' ? (catalog, target) => chapterArticle(catalog.sections.find(section => section.id === target.section)!, target) : undefined);
+        next = loadedRoute;
+        content = loaded;
+        if (scroll === 'heading') url.pathname = href(next);
       }
       const fallbackMessages = next && !content.catalog?.messages ? await messagesWithoutCatalog(next) : undefined;
       if (request !== ticket) return;
@@ -242,6 +267,8 @@ export default function App() {
       }
       renderedEntry = undefined;
       const nextPage: Page = { route: next, library: library(), ...content, status: 200, messages: fallbackMessages };
+      chapterState.saveBrowseList();
+      rememberArticle(nextPage);
       setPage(nextPage);
       document.title = pageTitle(nextPage);
       document.documentElement.lang = next?.locale ?? 'en-US';
@@ -263,7 +290,19 @@ export default function App() {
       requestAnimationFrame(() => {
         if (request !== ticket) return;
         renderedEntry = entry;
-        if (focusArticle && !settingsDialog?.open) document.getElementById('article-title')?.focus({ preventScroll: true });
+        if (same && navigation.expanded() && scroll !== 'heading') {
+          // Keep focus in the search UI while its results cover the article.
+          if (document.activeElement === document.body) document.getElementById('mobile-search')?.focus({ preventScroll: true });
+          if (mode === 'pop' && typeof scroll === 'number') window.scrollTo(0, scroll);
+          return;
+        }
+        const heading = document.getElementById('article-title');
+        if (focusArticle && !settingsDialog?.open) heading?.focus({ preventScroll: true });
+        if (scroll === 'heading') {
+          window.scrollTo(0, 0);
+          heading?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+          return;
+        }
         if (scroll === 'preserve') return;
         if (mode === 'push' && next?.id && matchMedia('(max-width: 850px)').matches) document.querySelector('main')?.scrollIntoView({ block: 'start', behavior: 'instant' });
         else window.scrollTo(0, scroll);
@@ -278,6 +317,7 @@ export default function App() {
           const fallbackMessages = failedRoute ? await messagesWithoutCatalog(failedRoute) : undefined;
           if (request !== ticket) return;
           const failedPage: Page = { ...page(), route: failedRoute, catalog: null, article: null, adjacent: undefined, status: 404, messages: fallbackMessages };
+          chapterState.saveBrowseList();
           setPage(failedPage);
           document.title = pageTitle(failedPage);
           document.querySelector('meta[name="description"]')?.setAttribute('content', pageDescription(failedPage));
@@ -340,6 +380,7 @@ export default function App() {
   }
   onSettled(() => {
     setHydrated(true); setOnline(navigator.onLine);
+    rememberArticle(page());
     void (async () => {
       if (!('popover' in HTMLElement.prototype)) await import('@oddbird/popover-polyfill');
       if (!('interestForElement' in HTMLButtonElement.prototype)) await import('interestfor');
@@ -351,13 +392,29 @@ export default function App() {
       if (navigator.onLine && !shellReady()) void prepareOffline();
     };
     addEventListener('online', connection); addEventListener('offline', connection);
+    addEventListener('pagehide', chapterState.saveBrowseList);
     const click = (event: MouseEvent) => {
       const anchor = (event.target as Element).closest?.('a[href]') as HTMLAnchorElement | null;
       if (!anchor || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || anchor.target || anchor.download) return;
       const url = new URL(anchor.href);
       if (url.origin !== location.origin || url.hash || !(url.pathname === '/' || parseRoute(url.pathname))) return;
       event.preventDefault();
-      void navigate(url, 'push', anchor.closest('.chapter-nav, .breadcrumb-picker') ? 'preserve' : 0);
+      if (anchor.hasAttribute('data-chapter-switch')) {
+        if (anchor.hasAttribute('aria-current')) {
+          if (busy() && url.pathname === location.pathname) {
+            // Reselecting the visible chapter supersedes an uncommitted switch.
+            ++ticket;
+            retryNavigation = undefined;
+            setBusy(false);
+            setShowLoading(false);
+          }
+          dismissChapterTooltips();
+          const picker = anchor.closest<HTMLElement>('.chapter-picker');
+          if (picker?.matches(':is(:popover-open, .\\:popover-open)')) picker.hidePopover();
+          return;
+        }
+        void navigate(url, 'push', 'heading');
+      } else void navigate(url, 'push', anchor.closest('.entry-picker') ? 'preserve' : 0);
     };
     const pop = (event: PopStateEvent) => {
       rememberScroll();
@@ -397,6 +454,7 @@ export default function App() {
       document.removeEventListener('click', click);
       removeEventListener('popstate', pop);
       removeEventListener('online', connection); removeEventListener('offline', connection);
+      removeEventListener('pagehide', chapterState.saveBrowseList);
       removeEventListener('scroll', dismissTooltips, true); removeEventListener('resize', dismissTooltips);
       controller?.abort();
       setupController?.abort();
@@ -436,7 +494,7 @@ export default function App() {
         <For each={currentGame()?.profiles}>{edition => <option value={edition.id}>{selectorEditionName(edition)}</option>}</For>
       </select>
     </div></Show></div></div><div class="header-actions"><Show when={profile()}><div class="header-language"><LanguageSelect id="language" /></div></Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></header>
-    <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label={ui('chapters')}><For each={primarySections()}>{section => <ChapterLink url={chapterLink(section)} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
+    <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label={ui('chapters')}><For each={primarySections()}>{section => <ChapterLink url={chapterSwitchLink(section)} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
     <div class={route() && page().catalog ? 'workspace' : 'landing'}>
       <Show when={route() && page().catalog}><Rail><ArticleNavigator route={route()!} catalog={page().catalog!} navigation={navigation} labels={searchLabels()} /></Rail></Show>
       <main>
@@ -444,7 +502,7 @@ export default function App() {
         <Show when={error() && !settingsOpen()}><NavigationError /></Show>
         <Show when={route()}>
           <ArticleNavigator route={route()!} catalog={page().catalog} navigation={navigation} labels={searchLabels()}
-            layout={(input, results) => <Breadcrumb route={route()!} catalog={page().catalog} chapterLabel={page().article?.section ?? currentEditionName()} title={title()}
+            layout={(input, results) => <Breadcrumb route={route()!} catalog={page().catalog} chapterLink={chapterSwitchLink} chapterState={chapterState} chapterLabel={page().article?.section ?? currentEditionName()} title={title()}
               labels={{ breadcrumb: ui('breadcrumb'), chapter: ui('chapter'), entry: ui('entry'), search: ui('search') }} searchOpen={navigation.expanded()} onSearch={() => navigation.setExpanded(true)}
               searchInput={input} searchResults={results} />} />
         </Show>
