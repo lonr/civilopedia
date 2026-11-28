@@ -1,6 +1,6 @@
 import { createSignal, createMemo, createUniqueId, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
-import { href, parseRoute, profileFor, initialPage, contentBase, articlePath, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Pack, type Image, type UiStrings } from './app/model';
+import { href, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Pack, type Image, type UiStrings } from './app/model';
 import { formatCount, gameName, pageDescription, pageHeading, pageMessages, pageTitle, profileName } from './app/localization';
 import RichText, { GameImage, RichTextBlocks } from './app/RichText';
 import ArticleNavigator from './app/ArticleNavigator';
@@ -95,7 +95,7 @@ async function readEdition(version: string, route: Route) {
   if (route.section && !catalog.sections.some(section => section.id === route.section)) throw new ContentError('chapterMissing');
   const article = route.id ? (await json<Record<string, Article>>(base + '/' + route.section + '.json'))[articlePath(route)] : null;
   if (route.id && !article) throw new ContentError('articleMissing');
-  return { catalog, article };
+  return { catalog, article, adjacent: article ? adjacentEntries(catalog, route) : undefined };
 }
 async function loadEdition(library: Library, route: Route, offlineShell: boolean) {
   const installed = async () => (await installedPacks().catch(() => [])).find(pack => pack.id === packId(route));
@@ -225,12 +225,12 @@ export default function App() {
       if (request === ticket) setShowLoading(true);
     }, 500);
     try {
-      let catalog: Catalog | null = null, article: Article | null = null;
+      let content: Pick<Page, 'catalog' | 'article' | 'adjacent'> = { catalog: null, article: null };
       if (url.pathname !== '/') {
         if (!next || !profileFor(library(), next)) throw new ContentError('editionMissing');
-        ({ catalog, article } = await loadEdition(library(), next, !!page().offline));
+        content = await loadEdition(library(), next, !!page().offline);
       }
-      const fallbackMessages = next && !catalog?.messages ? await messagesWithoutCatalog(next) : undefined;
+      const fallbackMessages = next && !content.catalog?.messages ? await messagesWithoutCatalog(next) : undefined;
       if (request !== ticket) return;
       const same = next && route() && packId(next) === packId(route()!);
       if (!same) setDownloadStatus(undefined);
@@ -241,7 +241,7 @@ export default function App() {
         history.pushState({ civilopediaEntry: entry, scroll: 0 }, '', url.pathname + url.search);
       }
       renderedEntry = undefined;
-      const nextPage: Page = { route: next, library: library(), catalog, article, status: 200, messages: fallbackMessages };
+      const nextPage: Page = { route: next, library: library(), ...content, status: 200, messages: fallbackMessages };
       setPage(nextPage);
       document.title = pageTitle(nextPage);
       document.documentElement.lang = next?.locale ?? 'en-US';
@@ -277,7 +277,7 @@ export default function App() {
           const failedRoute = next && profileFor(library(), next) ? next : null;
           const fallbackMessages = failedRoute ? await messagesWithoutCatalog(failedRoute) : undefined;
           if (request !== ticket) return;
-          const failedPage: Page = { ...page(), route: failedRoute, catalog: null, article: null, status: 404, messages: fallbackMessages };
+          const failedPage: Page = { ...page(), route: failedRoute, catalog: null, article: null, adjacent: undefined, status: 404, messages: fallbackMessages };
           setPage(failedPage);
           document.title = pageTitle(failedPage);
           document.querySelector('meta[name="description"]')?.setAttribute('content', pageDescription(failedPage));
@@ -470,6 +470,22 @@ export default function App() {
               </div>
             </Show>
           </article>}</Show>
+          <Show when={page().adjacent}>{adjacent => (
+            <nav class="adjacent-entries" aria-label={ui('adjacentEntries')}>
+              <Show when={adjacent().previous}>{entry => (
+                <a rel="prev" href={itemLink(entry().path)}>
+                  <span class="entry-direction"><span aria-hidden="true">← </span>{ui('previousEntry')}</span>
+                  <span>{plain(entry().name)}</span>
+                </a>
+              )}</Show>
+              <Show when={adjacent().next}>{entry => (
+                <a rel="next" href={itemLink(entry().path)}>
+                  <span class="entry-direction">{ui('nextEntry')}<span aria-hidden="true"> →</span></span>
+                  <span>{plain(entry().name)}</span>
+                </a>
+              )}</Show>
+            </nav>
+          )}</Show>
         </div>
         <footer class="page-footer">{ui('footer')}<span>{ui('release')} {library().version.slice(0, 8)}</span></footer>
       </main>

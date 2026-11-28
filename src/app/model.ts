@@ -11,6 +11,7 @@ export type Article = {
   portrait?: Image; icons: Record<string, Image>; notices: string[];
 };
 export type Item = { path: string; identity: string; name: string; group: string; variants: Record<string, string> };
+export type AdjacentEntries = { previous?: Pick<Item, 'path' | 'name'>; next?: Pick<Item, 'path' | 'name'> };
 export type UiStrings = typeof english.messages;
 export type Catalog = {
   game: Game; profile: string; locale: string; full: boolean;
@@ -21,7 +22,7 @@ export type NativeUi = { brand?: string; ruleset?: string };
 export type Profile = { id: string; name: string; articles: number; locales: { id: string; name: string; profileName?: string; shortProfileName?: string; ui?: NativeUi }[]; status: 'verified' | 'pilot' };
 export type DownloadSummary = { files: number; bytes: number };
 export type Library = { downloads: Record<string, DownloadSummary>; version: string; site: string | null; noindex: boolean; games: { id: Game; name: string; names?: Record<string, string>; profiles: Profile[] }[] };
-export type Page = { route: Route | null; library: Library; catalog: Catalog | null; article: Article | null; status: number; offline?: boolean; messages?: UiStrings };
+export type Page = { route: Route | null; library: Library; catalog: Catalog | null; article: Article | null; adjacent?: AdjacentEntries; status: number; offline?: boolean; messages?: UiStrings };
 export type Asset = { url: string; bytes: number; sha256: string };
 export type Pack = { id: string; title: string; version: string; assets: Asset[]; bytes: number };
 export const slug = (value: string) => value.toLowerCase().replaceAll('_', '-');
@@ -40,6 +41,18 @@ export function profileFor(library: Library, route: Route) {
 export const contentBase = (library: Pick<Library, 'version'>, route: Route) => `/content/${library.version}/${route.game}/${route.profile}/${route.locale}`;
 export const siteMessagesPath = (version: string) => `/content/${version}/site-messages.json`;
 export const articlePath = (route: Route) => [route.section, route.id].filter(Boolean).join('/');
+export function adjacentEntries(catalog: Catalog, route: Route): AdjacentEntries | undefined {
+  const items = catalog.sections.find(section => section.id === route.section)?.items;
+  if (!items || !route.id) return;
+  const index = items.findIndex(item => item.path === articlePath(route));
+  if (index < 0) return;
+  const previous = items[index - 1], next = items[index + 1];
+  if (!previous && !next) return;
+  return {
+    previous: previous && { path: previous.path, name: previous.name },
+    next: next && { path: next.path, name: next.name },
+  };
+}
 export const packId = (route: Route) => [route.game, route.profile, route.locale].join('/');
 export function variantPath(articles: Map<string, Article>, item: Pick<Item, 'path' | 'identity'>): string | undefined {
   const exact = articles.get(item.path);

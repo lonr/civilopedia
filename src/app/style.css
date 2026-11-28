@@ -141,6 +141,25 @@ h1 { font-size: 54px; font-weight: bold; color: #ffe6aa; }
 .article-body { grid-area: body; }
 .article-history { grid-area: history; }
 .article-layout > .facts { grid-area: facts; }
+.adjacent-entries {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-block-start: 24px;
+}
+.adjacent-entries a {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-block-size: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+}
+.adjacent-entries a[rel="next"] { grid-column: 2; text-align: end; }
+.adjacent-entries a:hover { border-color: var(--gold); }
+.entry-direction { font-size: 0.875rem; color: var(--muted); }
 @media (min-width: 581px) {
   .article-body ~ .article-history section:first-of-type { padding-block-start: 15px; }
 }

@@ -11,7 +11,7 @@ export function withNativeMessages(messages: UiStrings, native?: NativeUi): UiSt
 }
 
 export function pageMessages(page: Page): UiStrings {
-  if (page.catalog?.messages) return page.catalog.messages;
+  if (page.catalog?.messages) return { ...english.messages, ...page.catalog.messages };
   const { route, library } = page;
   const native = route ? profileFor(library, route)?.locales.find(option => option.id === route.locale)?.ui : undefined;
   return withNativeMessages(page.messages ?? english.messages, native);

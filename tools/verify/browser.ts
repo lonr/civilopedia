@@ -455,10 +455,12 @@ try {
     for (const width of [390, 1440]) {
       await tab.setViewportSize({ width, height: 1000 });
       const body = (await tab.locator('.article-body').boundingBox())!;
+      const entries = (await tab.locator('.adjacent-entries').boundingBox())!;
       const footer = (await tab.locator('.page-footer').boundingBox())!;
-      assert.equal(footer.y - body.y - body.height, 24, 'Short articles have one gap before the footer');
+      assert.equal(entries.y - body.y - body.height, 24, 'Entry links follow the article with a 24px gap');
+      assert.equal(footer.y - entries.y - entries.height, 24, 'The footer follows the entry links with a 24px gap');
     }
-    checks.push('Short articles have one 24px gap before the footer on phones and desktop');
+    checks.push('Short articles, entry links and the footer have 24px gaps on phones and desktop');
   }
   await tab.goto(origin); await tab.locator('[data-hydrated="true"]').waitFor();
   assert.equal(await tab.evaluate(() => JSON.parse(document.getElementById('page-data')!.textContent!).library.version), library.version, 'Preview must serve the selected candidate');
@@ -986,6 +988,16 @@ try {
   await context.close(); context = await launch(); await context.setOffline(true);
   tab = await context.newPage(); observe(tab);
   await tab.goto(origin + warrior); await tab.locator('h1').filter({ hasText: /^Warrior$/ }).waitFor();
+  const nextEntry = tab.locator('.adjacent-entries a[rel="next"]');
+  const nextEntryPath = await nextEntry.getAttribute('href');
+  assert.ok(nextEntryPath?.startsWith(warrior.slice(0, warrior.lastIndexOf('/unit-warrior/')) + '/'));
+  await nextEntry.press('Enter');
+  await tab.waitForURL(origin + nextEntryPath);
+  await tab.waitForFunction(() => document.activeElement?.id === 'article-title');
+  await tab.locator('.adjacent-entries a[rel="prev"]').click();
+  await tab.waitForURL(origin + warrior);
+  await tab.getByRole('heading', { name: 'Warrior', exact: true, level: 1 }).waitFor();
+  checks.push('Previous and Next entry links stay within the chapter and work after an offline browser restart');
   await tab.locator('#search').fill('Settler'); await tab.locator('.article-list a[href$="/units/unit-settler/"]').click(); await tab.waitForURL(/unit-settler\/$/);
   if (game === '7') {
     await tab.goto(origin + '/civilization/7/antiquity/en-US/buildings/building-ancient-bridge/');
