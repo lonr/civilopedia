@@ -64,7 +64,7 @@ export default function Breadcrumb(props: {
   catalog: Catalog | null;
   chapterLabel: string;
   title: string;
-  labels: { chapter: string; entry: string; search: string };
+  labels: { breadcrumb: string; chapter: string; entry: string; search: string };
   searchOpen: boolean;
   onSearch: () => void;
   searchInput: () => JSX.Element;
@@ -114,7 +114,7 @@ export default function Breadcrumb(props: {
     props.onSearch();
   }
   const Chevron = () => <span class="breadcrumb-chevron" aria-hidden="true">{'\u2060'}</span>; // Keep the icon with the preceding text.
-  return <div class="breadcrumb-region"><nav class={["breadcrumb", { searching: props.searchOpen }]} aria-label="Breadcrumb">
+  return <div class="breadcrumb-region"><nav class={["breadcrumb", { searching: props.searchOpen }]} aria-label={props.labels.breadcrumb}>
     <ol>
       <li>
         <button ref={chapterButton} id="breadcrumb-chapter" class="breadcrumb-choice breadcrumb-chapter" type="button" disabled={!props.catalog} popovertarget={chaptersId} aria-controls={chaptersId} aria-expanded={chaptersOpen() ? 'true' : 'false'} aria-label={`${props.labels.chapter}: ${plain(section()?.name ?? props.chapterLabel)}`}><span>{plain(section()?.name ?? props.chapterLabel)}</span><Chevron /></button>

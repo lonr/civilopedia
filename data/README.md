@@ -23,6 +23,13 @@ Locale filenames use identifiers such as `en-US` and `zh-Hans-CN`. All artwork
 maps use game-relative `images/` references and optional sprite-cell geometry.
 Source evidence is recorded separately in `provenance.json`.
 
+Website-authored translations live in `data/shared/locales/<BCP-47-locale>.json`.
+Each locale provides interface messages, labels for website-authored article
+sections, and name templates. Data preparation checks the message keys and
+placeholders against `en-US.json`. Game adapters retain official translations
+from the captured game files. Preparation writes the resolved interface messages
+into each locale catalog, which is included in the offline edition.
+
 All three profiles/Ages are required for a selected game. V has five supported
 Mac languages; VI and VII have twelve each. `BUILD_GAME=5|6|7` reads only that
 game. The default combined build requires all three complete datasets. Missing

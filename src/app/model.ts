@@ -1,3 +1,5 @@
+import type english from '../../data/shared/locales/en-US.json';
+
 export type Game = '5' | '6' | '7';
 export type Route = { game: Game; profile: string; locale: string; section: string; id: string };
 export type Image = { src: string; cell?: number; x?: number; y?: number; width?: number; height?: number };
@@ -9,14 +11,17 @@ export type Article = {
   portrait?: Image; icons: Record<string, Image>; notices: string[];
 };
 export type Item = { path: string; identity: string; name: string; group: string; variants: Record<string, string> };
+export type UiStrings = typeof english.messages;
 export type Catalog = {
   game: Game; profile: string; locale: string; full: boolean;
+  messages?: UiStrings;
   sections: { id: string; name: string; icon?: Image; count: number; items: Item[] }[];
 };
-export type Profile = { id: string; name: string; articles: number; locales: { id: string; name: string }[]; status: 'verified' | 'pilot' };
+export type NativeUi = { brand?: string; ruleset?: string };
+export type Profile = { id: string; name: string; articles: number; locales: { id: string; name: string; profileName?: string; shortProfileName?: string; ui?: NativeUi }[]; status: 'verified' | 'pilot' };
 export type DownloadSummary = { files: number; bytes: number };
-export type Library = { downloads: Record<string, DownloadSummary>; version: string; site: string | null; noindex: boolean; games: { id: Game; name: string; profiles: Profile[] }[] };
-export type Page = { route: Route | null; library: Library; catalog: Catalog | null; article: Article | null; status: number; offline?: boolean };
+export type Library = { downloads: Record<string, DownloadSummary>; version: string; site: string | null; noindex: boolean; games: { id: Game; name: string; names?: Record<string, string>; profiles: Profile[] }[] };
+export type Page = { route: Route | null; library: Library; catalog: Catalog | null; article: Article | null; status: number; offline?: boolean; messages?: UiStrings };
 export type Asset = { url: string; bytes: number; sha256: string };
 export type Pack = { id: string; title: string; version: string; assets: Asset[]; bytes: number };
 export const slug = (value: string) => value.toLowerCase().replaceAll('_', '-');
@@ -33,6 +38,7 @@ export function profileFor(library: Library, route: Route) {
   return library.games.find(game => game.id === route.game)?.profiles.find(profile => profile.id === route.profile && profile.locales.some(locale => locale.id === route.locale));
 }
 export const contentBase = (library: Pick<Library, 'version'>, route: Route) => `/content/${library.version}/${route.game}/${route.profile}/${route.locale}`;
+export const siteMessagesPath = (version: string) => `/content/${version}/site-messages.json`;
 export const articlePath = (route: Route) => [route.section, route.id].filter(Boolean).join('/');
 export const packId = (route: Route) => [route.game, route.profile, route.locale].join('/');
 export function variantPath(articles: Map<string, Article>, item: Pick<Item, 'path' | 'identity'>): string | undefined {

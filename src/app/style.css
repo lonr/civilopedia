@@ -60,6 +60,7 @@ body {
 .brand-subtitle { display: block; font-size: 29px; color: #ffe4a3; }
 .header-selectors { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-block-start: 4px; }
 .header-select { display: inline-flex; align-items: center; width: auto; min-inline-size: 0; max-inline-size: 100%; min-block-size: 44px; margin: 0; padding: 6px 10px; border-color: var(--line); background: #0a2031; color: #ffe4a3; font: 20px/1.2 system-ui, sans-serif; text-box: trim-both cap alphabetic; cursor: pointer; }
+.header-selectors .header-select { field-sizing: content; }
 .header-select:disabled { opacity: .6; cursor: wait; }
 .app {
   --dropdown-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 5.5 5 5 5-5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -370,7 +371,7 @@ h1 { font-size: 54px; font-weight: bold; color: #ffe6aa; }
   display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 16px;
   padding: 22px 28px; border-block-end: 1px solid #947133;
 }
-.settings-heading h2 { white-space: nowrap; display: flex; align-items: center; gap: 14px; margin: 0; color: var(--settings-text); font: 600 32px/1.2 system-ui, sans-serif; }
+.settings-heading h2 { display: flex; align-items: center; gap: 14px; min-inline-size: 0; margin: 0; color: var(--settings-text); font: 600 2rem/1.2 system-ui, sans-serif; hyphens: auto; overflow-wrap: anywhere; }
 .settings-heading h2 svg { flex-shrink: 0; inline-size: 24px; block-size: 24px; fill: none; stroke: #e5b45b; stroke-width: 1.7; stroke-linejoin: round; }
 .settings-dialog form { margin: 0; }
 .settings-dialog button { min-block-size: 44px; padding: 10px 22px; border: 1px solid var(--settings-line); border-radius: 999px; background: transparent; color: #f1f4f8; font-size: 16px; line-height: 1.4; box-shadow: none; }
@@ -407,7 +408,7 @@ h1 { font-size: 54px; font-weight: bold; color: #ffe6aa; }
 @media (max-width: 580px) {
   .settings-dialog { inline-size: calc(100% - 24px); max-block-size: calc(100dvh - 24px); border-radius: 13px; }
   .settings-heading { padding: 17px 18px; }
-  .settings-heading h2 { gap: 10px; font-size: 27px; }
+  .settings-heading h2 { gap: 10px; font-size: clamp(1.375rem, calc(.25rem + 5.65vw), 1.6875rem); }
   .settings-body { padding: 24px 20px; }
   .settings-footer { padding: 16px 20px; }
   .download-summary { align-items: flex-start; flex-direction: column; }
@@ -472,7 +473,7 @@ h1 { font-size: 54px; font-weight: bold; color: #ffe6aa; }
   .masthead { column-gap: 4px; }
   .app[data-game] .masthead { column-gap: 2px; padding: 4px 8px; }
   .app[data-game] .seal { inline-size: 36px; block-size: 36px; margin: 4px; }
-  .header-selectors .header-select { field-sizing: content; gap: .2em; padding-inline: 0; font-size: .875rem; }
+  .header-selectors .header-select { gap: .2em; padding-inline: 0; font-size: .875rem; }
   .header-selectors .header-select::picker-icon { inline-size: .65em; block-size: .65em; }
 }
 @media (max-width: 850px) and (forced-colors: active) {

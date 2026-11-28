@@ -2,18 +2,25 @@ import { join } from 'node:path';
 import type { GameData } from '../../../src/lib/game-data.ts';
 import { slug, plain, type Article, type Catalog, type Image, type Fact } from '../../../src/app/model.ts';
 import { read, readArtwork, nativeImage, datasetSources, type Dataset } from '../runtime.ts';
-import { loadProfiles } from '../../../src/lib/profiles.ts';
+import { loadProfiles, type Ruleset } from '../../../src/lib/profiles.ts';
 import { makeLocalizer, entryText, readableKey } from '../../../src/lib/civ-format.ts';
 import { nativeFactText, type NativeFactExpression } from '../../../src/lib/native-fact-text.ts';
-import { ui } from '../../../src/lib/ui-text.ts';
+import { articleText } from '../site-locales.ts';
 import { orderedEntryGroups } from '../../../src/lib/entry-groups.ts';
 import type { TranslationData } from '../../../src/lib/content-types.ts';
 const nice = (text: string) => readableKey(text.replace(/^(?:TXT_KEY_|LOC_)/, ''));
+const rulesetNames: Record<Ruleset, string> = {
+  standard: 'LOC_RULESET_NAME',
+  'rise-and-fall': 'LOC_PEDIA_CONCEPTS_PAGEGROUP_EXPANSION_NAME',
+  'gathering-storm': 'LOC_PEDIA_CONCEPTS_PAGEGROUP_EXPANSION2_NAME',
+};
+const expansionNames = { 'rise-and-fall': 'LOC_EXPANSION1_NAME', 'gathering-storm': 'LOC_EXPANSION2_NAME' } as const;
 
 export function loadCiv6Datasets(bundle: GameData): Dataset[] {
   const datasets: Dataset[] = [];
   for (const profile of loadProfiles(bundle)) {
     const { directory, content, ruleset } = profile;
+    const metadata = bundle.manifest.profiles.find(profile => profile.id === ruleset)!;
     const art = readArtwork(bundle, ruleset);
     const sprite = (key: string | undefined): Image | undefined => {
       if (!key) return;
@@ -24,11 +31,22 @@ export function loadCiv6Datasets(bundle: GameData): Dataset[] {
     const english = read<TranslationData>(join(directory, 'locales/en-US.json'));
     const expressions = read<Record<string, NativeFactExpression>>(join(directory, 'expressions.json'));
     const catalogs: Catalog[] = [], articles: Map<string, Article>[] = [];
-    for (const locale of bundle.manifest.profiles.find(metadata => metadata.id === ruleset)!.locales.map(value => content.locales.find(locale => locale.slug === value.id)!)) {
+    const locales: typeof metadata.locales = [];
+    for (const option of metadata.locales) {
+      const locale = content.locales.find(locale => locale.slug === option.id)!;
       const rows = read<TranslationData>(join(directory, 'locales', locale.slug + '.json'));
       const localize = makeLocalizer(rows.entries, english.entries, locale.slug);
+      const native = (key: string) => rows.entries[key]?.Text ? plain(localize(key)) : undefined;
+      const nameKey = rulesetNames[ruleset];
+      const name = native(nameKey);
+      const expansion = ruleset !== 'standard' && locale.slug !== 'en-US' && name === english.entries[nameKey]?.Text
+        ? native(expansionNames[ruleset]) : undefined;
+      locales.push({ ...option, profileName: expansion || name, shortProfileName: expansion ? name : undefined, ui: locale.slug === 'en-US' ? undefined : {
+        brand: native('LOC_UI_PEDIA_TITLE'), ruleset: native('LOC_RULESET')?.replace(/[:：]$/, ''),
+      } });
       const lookup = (source: string) => expressions[source] ? nativeFactText(expressions[source], rows.entries, english.entries, locale.slug) : localize(source);
-      const text = (key: string) => key.startsWith('LOC_') || key.includes('{LOC_') ? lookup(key) : ui(locale.id, key);
+      const text = (key: string) => key === 'description' ? lookup('LOC_UI_PEDIA_DESCRIPTION')
+        : key.startsWith('LOC_') || key.includes('{LOC_') ? lookup(key) : articleText(locale.slug, key);
       const sections = content.sections.map(section => ({ id: slug(section.id), name: text(section.name), icon: nativeImage(bundle, art.chapters[slug(section.id)]), count: 0, items: [] as Catalog['sections'][number]['items'] }));
       const map = new Map<string, Article>();
       const collator = new Intl.Collator(locale.slug);
@@ -56,7 +74,7 @@ export function loadCiv6Datasets(bundle: GameData): Dataset[] {
           ...(group.stats ?? []).map(stat => ({ kind: 'text', text: text(stat.label), value: typeof stat.value === 'string' ? tx(stat.value) : String(stat.value) } as Fact)),
           ...(group.icons ?? []).map(icon => ({ kind: 'text', text: text(icon.label), images: [sprite(icon.icon)].filter((x): x is Image => !!x) } as Fact)),
         ]) }));
-        if (entry.stats.length) facts.push({ title: ui(locale.id, 'characteristics'), rows: entry.stats.map(stat => ({ kind: 'text', text: text(stat.label), value: typeof stat.value === 'string' ? tx(stat.value) : String(stat.value) })) });
+        if (entry.stats.length) facts.push({ title: text('characteristics'), rows: entry.stats.map(stat => ({ kind: 'text', text: text(stat.label), value: typeof stat.value === 'string' ? tx(stat.value) : String(stat.value) })) });
         for (const group of entry.related) facts.push({ title: text(group.label), rows: group.keys.flatMap(key => { const target = profile.entries.get(key); return target ? [{ kind: 'text', text: tx(target.name), target: slug(key) } as Fact] : []; }) });
         const article: Article = {
           path, identity: entry.layout === 'Simple' || entry.id === 'INTRO' ? entry.key : entry.layout + '/' + entry.id,
@@ -78,7 +96,7 @@ export function loadCiv6Datasets(bundle: GameData): Dataset[] {
       }
       catalogs.push({ game: '6', profile: ruleset, locale: locale.slug, full: true, sections }); articles.push(map);
     }
-    datasets.push({ game: '6', profile: bundle.manifest.profiles.find(metadata => metadata.id === ruleset)!, catalogs, articles, sources: datasetSources(bundle, import.meta.url) });
+    datasets.push({ game: '6', profile: { ...metadata, locales }, catalogs, articles, sources: datasetSources(bundle, import.meta.url) });
   }
   return datasets;
 }

@@ -1,10 +1,12 @@
 import { loadGameData } from '../../src/lib/game-data.ts';
 import { variantPath, type Game } from '../../src/app/model.ts';
+import { withNativeMessages } from '../../src/app/localization.ts';
 import { assertInlineIcons } from './inline-icons.ts';
 import { loadCiv5Datasets } from './civ5/adapter.ts';
 import { loadCiv6Datasets } from './civ6/adapter.ts';
 import { loadCiv7Datasets } from './civ7/adapter.ts';
 import { resetArtwork, type Dataset } from './runtime.ts';
+import { siteLocale } from './site-locales.ts';
 export { media } from './runtime.ts';
 export type { Dataset, Media } from './runtime.ts';
 
@@ -23,7 +25,9 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
   for (const dataset of datasets) {
     if (dataset.catalogs.length !== dataset.profile.locales.length) throw new Error(`Incomplete locale inventory: ${dataset.game}/${dataset.profile.id}`);
     for (const [index, catalog] of dataset.catalogs.entries()) {
-      if (catalog.locale !== dataset.profile.locales[index].id || dataset.articles[index].size !== dataset.profile.articles) throw new Error(`Profile inventory mismatch: ${dataset.game}/${dataset.profile.id}/${catalog.locale}`);
+      const locale = dataset.profile.locales[index];
+      if (catalog.locale !== locale.id || dataset.articles[index].size !== dataset.profile.articles) throw new Error(`Profile inventory mismatch: ${dataset.game}/${dataset.profile.id}/${catalog.locale}`);
+      catalog.messages = withNativeMessages(siteLocale(locale.id).messages, locale.ui);
       for (const section of catalog.sections) if (!section.icon) throw new Error(`Missing native chapter artwork: ${dataset.game}/${dataset.profile.id}/${section.id}`);
     }
   }

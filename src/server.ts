@@ -3,10 +3,11 @@ import { resolve } from 'node:path';
 import type { StartServerRenderSetup } from '@solidjs/vite-plugin';
 import { httpStatus } from '@solidjs/web';
 import { paths } from '../tools/build/target.ts';
-import { parseRoute, profileFor, type Library, type Catalog, type Article, type Page } from './app/model';
+import { parseRoute, profileFor, siteMessagesPath, type Library, type Catalog, type Article, type Page, type UiStrings } from './app/model';
 const library: Library = JSON.parse(readFileSync(resolve(paths.generated, 'library.json'), 'utf8'));
 const cache = new Map<string, any>();
 const read = (path: string) => { if (!cache.has(path)) cache.set(path, JSON.parse(readFileSync(resolve(paths.public, path), 'utf8'))); return cache.get(path); };
+const siteMessages: Record<string, UiStrings> = read(siteMessagesPath(library.version).slice(1));
 const setup: StartServerRenderSetup = event => {
   const url = new URL(event.request.url);
   const route = parseRoute(url.pathname);
@@ -22,6 +23,7 @@ const setup: StartServerRenderSetup = event => {
       page.catalog = { ...full, full: false, sections: full.sections.map(section => ({ ...section, items: section.id === route.section ? section.items.slice(0, route.id ? 32 : undefined) : section.items.slice(0, 1) })) };
     }
   }
+  if (route && !page.catalog?.messages && Object.hasOwn(siteMessages, route.locale)) page.messages = siteMessages[route.locale];
   event.locals.page = page;
   if (page.status !== 200) httpStatus(page.status);
 };

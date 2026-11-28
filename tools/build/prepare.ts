@@ -3,7 +3,9 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, copyFileSy
 import { resolve, dirname } from 'node:path';
 import { loadDatasets, media } from '../data/load.ts';
 import { downloadRoutes } from '../../src/offline/packs.ts';
-import { href, packId, type Library, type Route, type Asset, type Pack } from '../../src/app/model.ts';
+import { href, packId, siteMessagesPath, type Library, type Route, type Asset, type Pack } from '../../src/app/model.ts';
+import { gameName, profileName } from '../../src/app/localization.ts';
+import { siteLocales, siteLocaleSources } from '../data/site-locales.ts';
 import { paths } from './target.ts';
 const start = performance.now();
 // Watch-mode preparation is published only after the complete dataset validates.
@@ -11,7 +13,7 @@ const generated = process.argv.includes('--staging') ? `${paths.generated}/.next
 const publicDirectory = `${generated}/public`;
 const datasets = await loadDatasets(paths.target);
 const digest = createHash('sha256');
-for (const file of [...new Set(datasets.flatMap(dataset => dataset.sources)), 'pnpm-lock.yaml', 'tools/data/load.ts', 'tools/build/prepare.ts', 'tools/build/target.ts'].sort()) digest.update(file).update(readFileSync(file));
+for (const file of [...new Set(datasets.flatMap(dataset => dataset.sources)), ...siteLocaleSources, 'pnpm-lock.yaml', 'tools/data/site-locales.ts', 'tools/data/load.ts', 'tools/build/prepare.ts', 'tools/build/target.ts'].sort()) digest.update(file).update(readFileSync(file));
 for (const file of readdirSync('src', { recursive: true }).map(String).sort()) if (/\.(tsx?|css|js)$/.test(file)) digest.update(file).update(readFileSync('src/' + file));
 digest.update(readFileSync('vite.config.ts')).update(readFileSync('tools/build/prerender.ts'));
 for (const asset of [...media.values()].sort((a, b) => a.url.localeCompare(b.url))) digest.update(asset.url).update(asset.sha256);
@@ -25,13 +27,21 @@ const library: Library = { downloads: {}, version, site: site?.origin ?? null, n
   const games = datasets.filter(dataset => dataset.game === id);
   // Expansions are newest first; VII Ages retain their progression order.
   if (id !== '7') games.reverse();
-  return games.length ? [{ id: games[0].game, name: 'Civilization ' + ({ '5': 'V', '6': 'VI', '7': 'VII' }[id]), profiles: games.map(dataset => dataset.profile) }] : [];
+  if (!games.length) return [];
+  const number = { '5': 'V', '6': 'VI', '7': 'VII' }[games[0].game];
+  const name = siteLocales.get('en-US')!.names.game.replace('{number}', number);
+  const names = Object.fromEntries([...siteLocales].flatMap(([locale, source]) => {
+    const label = source.names.game.replace('{number}', number);
+    return label === name ? [] : [[locale, label]];
+  }));
+  return [{ id: games[0].game, name, names, profiles: games.map(dataset => dataset.profile) }];
 }) };
 const root = resolve(publicDirectory); rmSync(root, { recursive: true, force: true }); mkdirSync(root, { recursive: true });
 function json(path: string, value: unknown): Asset {
   const bytes = Buffer.from(JSON.stringify(value)); const file = resolve(root, '.' + path); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes);
   return { url: path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
 }
+json(siteMessagesPath(version), Object.fromEntries([...siteLocales].map(([locale, source]) => [locale, source.messages])));
 const routes = ['/', '/offline/'];
 const packs: Pack[] = [];
 const inventories: Record<string, number> = {};
@@ -54,7 +64,9 @@ const inventories: Record<string, number> = {};
       }
     }
     for (const url of images) { const file = media.get(url); if (!file) throw new Error('Unknown artwork: ' + url); assets.push({ url, bytes: file.bytes, sha256: file.sha256 }); }
-    const pack: Pack = { id: [route.game, route.profile, route.locale].join('/'), version, title: `${dataset.profile.name} · ${route.locale} · Civilization ${route.game}`, assets, bytes: assets.reduce((n, asset) => n + asset.bytes, 0) };
+    const game = library.games.find(game => game.id === route.game)!;
+    const title = `${profileName(dataset.profile, route.locale)} · ${route.locale} · ${gameName(game, route.locale)}`;
+    const pack: Pack = { id: packId(route), version, title, assets, bytes: assets.reduce((n, asset) => n + asset.bytes, 0) };
     json(prefix + '/pack.json', pack); packs.push(pack);
   }
 }

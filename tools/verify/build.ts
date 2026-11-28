@@ -3,12 +3,13 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
-import { parseRoute, href, packId, type Page, type Pack, type Library, type Catalog } from '../../src/app/model.ts';
+import { parseRoute, href, packId, siteMessagesPath, type Page, type Pack, type Library, type Catalog, type UiStrings } from '../../src/app/model.ts';
 import { downloadRoutes } from '../../src/offline/packs.ts';
 import { paths } from '../build/target.ts';
 import { assertInlineIcons } from '../data/inline-icons.ts';
 const root = resolve(paths.client);
 const library: Library = JSON.parse(readFileSync(`${paths.generated}/library.json`, 'utf8'));
+const siteMessages: Record<string, UiStrings> = JSON.parse(readFileSync(resolve(root, '.' + siteMessagesPath(library.version)), 'utf8'));
 const routes: string[] = JSON.parse(readFileSync(`${paths.generated}/routes.json`, 'utf8'));
 assert.ok(library.games.length > 0);
 if (library.games.some(game => game.id === '5')) {
@@ -67,6 +68,10 @@ for (const pack of packs) {
   const [game, profile, locale] = pack.id.split('/');
   const catalog: Catalog = JSON.parse(readFileSync(resolve(root, `content/${library.version}/${pack.id}/catalog.json`), 'utf8'));
   const inventory = library.games.find(row => row.id === game)!.profiles.find(row => row.id === profile)!;
+  const native = inventory.locales.find(option => option.id === locale)?.ui;
+  const messages = siteMessages[locale];
+  assert.ok(messages, `Missing website translations: ${locale}`);
+  assert.deepEqual(catalog.messages, { ...messages, brand: native?.brand || messages.brand, ruleset: native?.ruleset || messages.ruleset });
   assert.equal(catalog.sections.reduce((n, section) => n + section.items.length, 0), inventory.articles);
   for (const section of catalog.sections) {
     assert.ok(section.icon, `Missing native chapter icon: ${pack.id}/${section.id}`);

@@ -47,15 +47,16 @@ export async function checkNavigationRecovery(browser: Browser, origin: string) 
 
     await tab.route(catalog, route => route.fulfill({ status: 503 }));
     const french = base + 'fr-FR/';
+    const retryFrench = tab.getByRole('button', { name: 'Réessayer', exact: true });
     await open(french);
-    await retry.waitFor();
+    await retryFrench.waitFor();
     await tab.locator('#language').selectOption('en-US');
     await tab.waitForURL(origin + base + 'en-US/');
     await tab.goBack();
-    await heading('Article unavailable').waitFor();
+    await heading('Article indisponible').waitFor();
     assert.equal(tab.url(), origin + french);
     await tab.unroute(catalog);
-    await retry.click();
+    await retryFrench.click();
     await tab.locator('.chapter-grid').waitFor();
     assert.equal(tab.url(), origin + french);
 
@@ -157,7 +158,7 @@ export async function checkNavigationRecovery(browser: Browser, origin: string) 
       const game = header.querySelector<HTMLSelectElement>('#game')!;
       const edition = header.querySelector<HTMLSelectElement>('#edition')!;
       const gameBounds = game.getBoundingClientRect(), editionBounds = edition.getBoundingClientRect();
-      const selected = edition.querySelector('selectedcontent');
+      const selected = edition.querySelector(':scope > button');
       return gameBounds.top === editionBounds.top && gameBounds.right <= editionBounds.left &&
         game.selectedOptions[0].textContent === 'Civilization VI' &&
         edition.selectedOptions[0].textContent === 'Gathering Storm' &&

@@ -4,6 +4,7 @@ import { slug, plain, type Article, type Catalog } from '../../../src/app/model.
 import { read, readArtwork, nativeImage, datasetSources, type Dataset } from '../runtime.ts';
 import { civ5Localizer, type Civ5Expression } from './text.ts';
 import { readableKey } from '../../../src/lib/civ-format.ts';
+import { siteLocale } from '../site-locales.ts';
 const nice = (text: string) => readableKey(text.replace(/^(?:TXT_KEY_|LOC_)/, ''));
 // Native V lists chapter introductions together under Home. Present each in
 // its own chapter so every chapter entry point shares the same introduction.
@@ -28,12 +29,23 @@ export function loadCiv5Datasets(bundle: GameData): Dataset[] {
     const portraitFor = (key: string) => nativeImage(bundle, key.startsWith('icons/') ? art.icons[key.slice(6)]?.small : art.portraits[key]);
     const referencePaths = new Map<string, string>(inventory.pages.map((page: any) => [page.key, pageRoute(page).path]));
     const introductions = new Set<string>(inventory.pages.filter((page: any) => page.section === 'home').map((page: any) => pageRoute(page).path));
-    const localeIds = metadata.locales.map(locale => locale.id);
+    const sectionTitles = new Map<string, string>(inventory.pages.filter((page: any) => page.section === 'home')
+      .map((page: any) => [page.id, page.name]));
     const english = read(join(directory, 'locales/en-US.json'));
     const catalogs: Catalog[] = [], articles: Map<string, Article>[] = [];
-    for (const localeId of localeIds) {
-      const locale = localeId.replaceAll('_', '-'), translations = read(join(directory, 'locales', localeId + '.json'));
-      const sections: Catalog['sections'] = Object.keys(inventory.sections).map(section => ({ id: section, name: nice(section), icon: chapterIcon(section), count: 0, items: [] }));
+    const locales: typeof metadata.locales = [];
+    for (const option of metadata.locales) {
+      const locale = option.id, translations = read(join(directory, 'locales', locale + '.json'));
+      const { t: sectionText } = civ5Localizer(translations, english, locale);
+      const names = siteLocale(locale).names;
+      const profileName = id === 'base' ? names.baseEdition : names.expansionEdition.replace('{name}', metadata.name);
+      const shortProfileName = id !== 'base' && profileName !== metadata.name ? metadata.name : undefined;
+      locales.push({ ...option, profileName, shortProfileName, ui: { brand: plain(sectionText('TXT_KEY_PEDIA_HOME_PAGE_HELP_LABEL')) } });
+      const sections: Catalog['sections'] = Object.keys(inventory.sections).map(section => ({
+        id: section, name: plain(sectionText(sectionTitles.get(section) ?? '')) || nice(section),
+        icon: chapterIcon(section), count: 0, items: [],
+      }));
+      const sectionsById = new Map(sections.map(section => [section.id, section]));
       const map = new Map<string, Article>();
       for (const entry of inventory.pages) {
         const { t, missing, fallback } = civ5Localizer(translations, english, locale, entry.nativeExpressions ?? {});
@@ -53,7 +65,8 @@ export function loadCiv5Datasets(bundle: GameData): Dataset[] {
           links: row.links?.map((link: any) => ({ text: t(link.text), target: referencePaths.get(link.target), image: link.artwork ? portraitFor(link.artwork) : undefined })),
         })) }));
         const quotes = entry.textFields.Quote ? [{ text: t(entry.textFields.Quote) }] : [];
-        const article: Article = { path, identity: entry.layout + '/' + entry.id, title, section: nice(sectionId), chapters,
+        const section = sectionsById.get(sectionId)!;
+        const article: Article = { path, identity: entry.layout + '/' + entry.id, title, section: section.name, chapters,
           facts, quotes, icons: Object.fromEntries([...new Set([...JSON.stringify({ chapters, facts, quotes }).matchAll(/\[(ICON_\w+)\]/g)].map(match => match[1]))].flatMap(name => { const sprite = portraitFor('icons/' + name); return sprite ? [[name, sprite]] : []; })),
           notices: [
             ...(fallback.size ? [`${fallback.size} distinct text keys use English fallback.`] : []),
@@ -63,7 +76,6 @@ export function loadCiv5Datasets(bundle: GameData): Dataset[] {
         article.portrait = portraitFor(entry.key);
         if (map.has(path)) throw new Error(`Duplicate V path: ${path}`);
         map.set(path, article);
-        const section = sections.find(section => section.id === sectionId)!;
         const group = inventory.groups[entry.section].find((group: { id: number }) => group.id === entry.placements[0].group);
         section.items.push({ path, name: plain(title), identity: article.identity, group: group ? plain(t(group.name)) : '', variants: {} }); section.count++;
       }
@@ -82,7 +94,7 @@ export function loadCiv5Datasets(bundle: GameData): Dataset[] {
       }
       catalogs.push({ game: '5', profile: id, locale, full: true, sections }); articles.push(map);
     }
-    datasets.push({ game: '5', profile: metadata, catalogs, articles, sources: datasetSources(bundle, import.meta.url, 'tools/data/civ5/text.ts') });
+    datasets.push({ game: '5', profile: { ...metadata, locales }, catalogs, articles, sources: datasetSources(bundle, import.meta.url, 'tools/data/civ5/text.ts') });
   }
   return datasets;
 }

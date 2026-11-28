@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core';
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { paths } from '../build/target.ts';
-import { href, type Catalog, type Library } from '../../src/app/model.ts';
+import { href, plain, type Catalog, type Library } from '../../src/app/model.ts';
 import type { InstalledPack } from '../../src/offline/packs.ts';
 import { checkNavigationRecovery } from './navigation-recovery.ts';
 import { checkOfflineRecovery } from './offline-recovery.ts';
@@ -102,8 +102,10 @@ async function checkChapterOrder(tab: import('playwright-core').Page, game: stri
   checks.push(`Civilization ${game}: chapter rows stay centered and icon-only from 320px to 7680px with named 44px targets`);
   const destination = await linksForTooltip.nth(1).getAttribute('href');
   await tab.locator('#search').fill('Warrior');
+  await tab.locator('#article-results.searching[aria-busy="false"]').waitFor();
   await linksForTooltip.nth(1).click();
   await tab.waitForURL(origin + destination!);
+  await tab.locator('main > [aria-busy="false"]').waitFor();
   await tab.locator('#search').fill('');
   await tab.locator('.article-list a[aria-current]').waitFor();
   assert.equal(await tab.locator('.article-list a').first().getAttribute('href'), destination);
@@ -278,6 +280,78 @@ const second = paths.target === 'all' ? '/civilization/5/brave-new-world/en-US/u
 const secondTitle = paths.target === 'all' ? 'Caravan' : secondItem.name;
 const secondPack = { '5': 'Base', '6': 'Standard', '7': 'Exploration' }[game];
 const removedPack = paths.target === 'all' ? 'Brave New World' : secondPack;
+const searchPlaceholders: Record<string, string> = {
+  'de-DE': 'Artikel suchen…', 'en-US': 'Search articles…', 'es-ES': 'Buscar artículos…',
+  'fr-FR': 'Rechercher des articles…', 'it-IT': 'Cerca articoli…', 'ja-JP': '記事を検索…',
+  'ko-KR': '문서 검색…', 'pl-PL': 'Szukaj artykułów…', 'pt-BR': 'Buscar artigos…',
+  'ru-RU': 'Поиск статей…', 'zh-Hans-CN': '搜索词条…', 'zh-Hant-HK': '搜尋條目…',
+};
+async function checkLocalizedInterfaces(tab: import('playwright-core').Page) {
+  const english = searchPlaceholders['en-US'];
+  for (const game of library.games) {
+    const profile = game.profiles[0];
+    for (const locale of profile.locales) {
+      const path = href({ game: game.id, profile: profile.id, locale: locale.id, section: '', id: '' });
+      await tab.goto(origin + path);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      assert.equal(await tab.locator('html').getAttribute('lang'), locale.id, path);
+      assert.equal(await tab.locator('#language').inputValue(), locale.id, path);
+      assert.equal(await tab.locator('#settings-language').inputValue(), locale.id, path);
+      assert.equal(await tab.locator('#search').getAttribute('placeholder'), searchPlaceholders[locale.id], path);
+      const edition = (await tab.locator('#edition option:checked').innerText()).trim();
+      assert.equal(edition, locale.shortProfileName ?? locale.profileName ?? profile.name, path);
+      assert.ok((await tab.title()).startsWith(plain(locale.profileName ?? profile.name) + ' · '), path);
+      assert.equal(await tab.locator('#edition > button').innerText(), edition, path);
+      if (locale.id === 'fr-FR') {
+        assert.equal(await tab.locator('#game option:checked').innerText(), 'Civilization ' + ({ '5': 'V', '6': 'VI', '7': 'VII' })[game.id]);
+        const expected = {
+          '5': ['Brave New World', 'Gods & Kings', 'Jeu de base'],
+          '6': ['Gathering Storm', 'Rise and Fall', 'Règles classiques'],
+          '7': ['Antiquité', "Âge de l'exploration", 'Âge moderne'],
+        };
+        assert.deepEqual((await tab.locator('#edition option').allTextContents()).map(plain), expected[game.id]);
+        if (game.id !== '7') {
+          const viewport = tab.viewportSize()!;
+          await tab.setViewportSize({ width: 320, height: 568 });
+          assert.equal(await tab.locator('#edition').evaluate(select => {
+            const game = document.getElementById('game')!.getBoundingClientRect();
+            const edition = select.getBoundingClientRect();
+            const settings = document.querySelector('.settings-link')!.getBoundingClientRect();
+            return game.top === edition.top && game.right <= edition.left && edition.right <= settings.left
+              && select.scrollWidth <= select.clientWidth;
+          }), true, path);
+          await tab.setViewportSize(viewport);
+        }
+      }
+      if (locale.id !== 'en-US') {
+        assert.notEqual(await tab.locator('#search').getAttribute('placeholder'), english, path);
+        assert.notEqual(await tab.locator('label[for="settings-language"]').innerText(), 'Language', path);
+      }
+      await tab.locator('.settings-link').click();
+      const settings = tab.getByRole('dialog');
+      await settings.locator('.settings-done').waitFor();
+      if (locale.id !== 'en-US') {
+        assert.notEqual(await settings.locator('#settings-title').innerText(), 'Settings', path);
+        assert.notEqual(await settings.locator('#downloads-title').innerText(), 'Offline downloads', path);
+        assert.notEqual(await settings.locator('.saved-downloads h4').innerText(), 'Saved editions', path);
+      }
+      await settings.locator('.settings-done').click();
+    }
+  }
+  const game = library.games.find(game => game.profiles[0].locales.some(locale => locale.id === 'pt-BR'));
+  if (game) {
+    const viewport = tab.viewportSize()!;
+    await tab.setViewportSize({ width: 320, height: 568 });
+    await tab.goto(origin + href({ game: game.id, profile: game.profiles[0].id, locale: 'pt-BR', section: '', id: '' }));
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    await tab.getByRole('button', { name: 'Configurações', exact: true }).click();
+    const settings = tab.getByRole('dialog', { name: 'Configurações' });
+    assert.equal(await settings.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth), true);
+    await settings.getByRole('button', { name: 'Fechar', exact: true }).click();
+    await tab.setViewportSize(viewport);
+  }
+  checks.push('Every supported game and locale loads localized search and settings with the edition title in the browser tab');
+}
 try {
   if (paths.target === 'all' || game === '6') {
     await checkNavigationRecovery(context.browser()!, origin);
@@ -286,6 +360,7 @@ try {
     checks.push('Offline setup can retry, manifest cancellation completes promptly, and saved content survives service-worker release activation');
   }
   let tab = await context.newPage(); observe(tab);
+  await checkLocalizedInterfaces(tab);
   const portraitSizes = new Map<number, { game: string; stage: number; art: number; glow: string }[]>();
   for (const [portraitGame, path] of [
     ['5', 'brave-new-world/en-US/units/unit-warrior'],
@@ -693,6 +768,41 @@ try {
     await tab.locator('.facts a[href$="/buildings/building-granary/"]').waitFor();
     assert.ok((await tab.locator('.facts').innerText()).includes('Granary'));
     checks.push('VI icon-only unlock rows retain visible names and destination links');
+    await tab.goto(origin + '/civilization/6/gathering-storm/ja-JP/technologies/tech-printing/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.equal(await tab.title(), '印刷 · シヴィロペディア');
+    await tab.getByRole('heading', { name: '説明', exact: true }).waitFor();
+    await tab.getByPlaceholder('記事を検索…').waitFor();
+    assert.deepEqual(await tab.getByLabel('ルールセット', { exact: true }).locator('option').allTextContents(), ['嵐の訪れ', '文明の興亡', '標準ルール']);
+    await tab.getByRole('button', { name: '設定', exact: true }).click();
+    const settings = tab.getByRole('dialog', { name: '設定' });
+    await settings.getByRole('heading', { name: 'オフライン用ダウンロード' }).waitFor();
+    await settings.getByRole('heading', { name: '保存済みのエディション' }).waitFor();
+    await settings.getByRole('button', { name: '完了', exact: true }).click();
+    await tab.setViewportSize({ width: 390, height: 844 });
+    await tab.getByRole('button', { name: '記事を検索', exact: true }).click();
+    assert.equal(await tab.locator('#mobile-search').getAttribute('placeholder'), '記事を検索…');
+    await tab.locator('#mobile-search').fill('印刷');
+    await tab.locator('#breadcrumb-search-panel').getByRole('status').filter({ hasText: /一致する記事/ }).waitFor();
+    await tab.getByRole('button', { name: '閉じる', exact: true }).click();
+    await tab.setViewportSize(viewport);
+    await tab.locator('#language').selectOption('en-US');
+    await tab.waitForURL('**/en-US/technologies/tech-printing/');
+    await tab.waitForFunction(() => document.title === 'Printing · Civilopedia' && document.documentElement.lang === 'en-US');
+    assert.equal(await tab.locator('#edition > button').innerText(), 'Gathering Storm');
+    await tab.getByPlaceholder('Search articles…').waitFor();
+    await tab.goBack();
+    await tab.waitForFunction(() => document.documentElement.lang === 'ja-JP');
+    assert.equal(await tab.locator('#edition > button').innerText(), '嵐の訪れ');
+    await tab.locator('#edition').selectOption('standard');
+    await tab.waitForURL('**/6/standard/ja-JP/technologies/tech-printing/');
+    for (const id of ['language', 'settings-language']) {
+      const menu = tab.locator('#' + id);
+      assert.equal(await menu.inputValue(), 'ja-JP');
+      assert.equal(await menu.locator('option:checked').innerText(), '日本語');
+    }
+    checks.push('VI ruleset changes preserve the active language in both language selectors');
+    checks.push('VI Japanese Printing uses native headings and rulesets, localized search and settings, and updates the title and selected ruleset on language change');
   }
   if (paths.target === 'all' || game === '5') {
     await tab.goto(origin + '/civilization/5/brave-new-world/en-US/units/unit-caravan/'); await tab.locator('[data-hydrated="true"]').waitFor();
@@ -806,6 +916,7 @@ try {
   assert.equal((await plain.goto(origin + warrior))!.status(), 200); assert.equal(await plain.locator('h1').innerText(), 'Warrior');
   assert.equal((await plain.goto(origin + '/not-a-page/'))!.status(), 404); await plain.close();
   checks.push('Article HTML works before JavaScript; unknown URLs return 404');
+  const megabytes = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   async function install(path: string) {
     await tab.goto(origin + path); await tab.locator('[data-hydrated="true"]').waitFor();
     await tab.waitForFunction(async () => !!(await navigator.serviceWorker.ready).active);
@@ -816,7 +927,7 @@ try {
     await tab.getByRole('button', { name: 'Settings', exact: true }).click();
     assert.equal(await tab.getByRole('button', { name: 'Check download size', exact: true }).count(), 0);
     const summary = library.downloads[path.split('/').slice(2, 5).join('/')];
-    assert.ok((await tab.locator('.downloads').innerText()).includes(`${summary.files} files · ${(summary.bytes / 1024 / 1024).toFixed(1)} MiB`));
+    assert.ok((await tab.locator('.downloads').innerText()).includes(`${summary.files.toLocaleString('en-US')} files · ${megabytes.format(summary.bytes / 1024 / 1024)} MiB`));
     assert.deepEqual(manifestRequests, [], 'Opening Settings must not fetch download manifests');
     tab.off('request', recordManifest);
     await tab.getByRole('button', { name: path.includes('/civilization/7/') ? 'Save all three Ages' : 'Save this edition', exact: true }).waitFor();
@@ -824,7 +935,7 @@ try {
       assert.ok((await tab.locator('.download-edition').innerText()).includes('Antiquity · Exploration · Modern'));
       const manifests = await Promise.all(['antiquity', 'exploration', 'modern'].map(async age => (await tab.request.get(`${origin}/content/${library.version}/7/${age}/en-US/pack.json`)).json()));
       const bytes = manifests.reduce((sum, pack) => sum + pack.bytes, 0);
-      assert.ok((await tab.locator('.downloads').innerText()).includes(`${(bytes / 1024 / 1024).toFixed(1)} MiB`));
+      assert.ok((await tab.locator('.downloads').innerText()).includes(`${megabytes.format(bytes / 1024 / 1024)} MiB`));
     }
     await tab.getByRole('button', { name: path.includes('/civilization/7/') ? 'Save all three Ages' : 'Save this edition', exact: true }).click();
     await tab.waitForFunction(() => !document.querySelector('.downloads progress'), null, { timeout: 120000 });
@@ -1028,7 +1139,7 @@ try {
         button: [button.width, button.height], gear: gear.width,
         selectorsFit: selectors.every(select => {
           const box = select.getBoundingClientRect();
-          const selected = select.querySelector('selectedcontent');
+          const selected = select.querySelector(':scope > button');
           return box.left >= crest.right && box.right <= button.left && box.top >= button.top &&
             box.height >= 44 && getComputedStyle(select).borderWidth === '0px' &&
             (!selected || selected.scrollWidth <= selected.clientWidth);
@@ -1051,6 +1162,7 @@ try {
   await tab.locator('#settings-language').selectOption(translatedLocale);
   await tab.waitForURL(new RegExp(translatedLocale));
   assert.equal(await tab.locator('#language').inputValue(), translatedLocale);
+  assert.equal(await tab.locator('#edition > button').innerText(), await tab.locator('#edition option:checked').innerText());
   assert.equal(await tab.locator('.settings-dialog').isVisible(), true);
   await tab.locator('#settings-language').selectOption('en-US');
   await tab.waitForURL(/en-US/);

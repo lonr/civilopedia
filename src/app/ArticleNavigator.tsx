@@ -9,9 +9,8 @@ export default function ArticleNavigator(props: {
   catalog: Catalog | null;
   navigation: ArticleNavigation;
   layout?: (input: () => JSX.Element, results: () => JSX.Element) => JSX.Element;
-  labels: { search: string; close: string; empty: string };
+  labels: { search: string; placeholder: string; close: string; empty: string; articles: string; browseEntries: string; matchingArticles: (count: number) => string };
 }) {
-  const chinese = () => props.route.locale.startsWith('zh-');
   const mobile = !!props.layout;
   const inputId = mobile ? 'mobile-search' : 'search';
   const resultsId = mobile ? 'mobile-article-results' : 'article-results';
@@ -50,18 +49,18 @@ export default function ArticleNavigator(props: {
     <search class="rail-search" aria-label={props.labels.search}>
       <label class="sr-only" for={inputId}>{props.labels.search}</label>
       <div class="rail-controls">
-        <div class="search-field"><input ref={input} id={inputId} name="q" type="search" placeholder={chinese() ? '搜索词条…' : 'Search articles…'} aria-controls={resultsId} value={props.navigation.query()} spellcheck={false} autocapitalize="none" onKeyDown={searchKey} onInput={event => props.navigation.updateQuery(event.currentTarget.value, event.isComposing)} onCompositionEnd={event => props.navigation.updateQuery(event.currentTarget.value, false)} /><span class="search-symbol" aria-hidden="true" /></div>
+        <div class="search-field"><input ref={input} id={inputId} name="q" type="search" placeholder={props.labels.placeholder} aria-controls={resultsId} value={props.navigation.query()} spellcheck={false} autocapitalize="none" onKeyDown={searchKey} onInput={event => props.navigation.updateQuery(event.currentTarget.value, event.isComposing)} onCompositionEnd={event => props.navigation.updateQuery(event.currentTarget.value, false)} /><span class="search-symbol" aria-hidden="true" /></div>
         <Show when={mobile}><button class="search-close" type="button" aria-label={props.labels.close} onKeyDown={searchKey} onClick={() => props.navigation.closeSearch()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></Show>
       </div>
       <Show when={!mobile}><Status /></Show>
     </search>);
   }
-  const Status = () => <p class="search-status" role="status">{props.navigation.results().term ? (chinese() ? `${props.navigation.results().items.length} 个匹配词条` : `${props.navigation.results().items.length} matching articles`) : ''}</p>;
+  const Status = () => <p class="search-status" role="status">{props.navigation.results().term ? props.labels.matchingArticles(props.navigation.results().items.length) : ''}</p>;
   const Results = () => <>
     <Show when={mobile}><Status /></Show>
-    <nav ref={list} id={resultsId} class={["article-list", { searching: !!props.navigation.results().term }]} aria-label="Articles" aria-busy={isPending(props.navigation.results) ? 'true' : 'false'} onKeyDown={searchKey}>
+    <nav ref={list} id={resultsId} class={["article-list", { searching: !!props.navigation.results().term }]} aria-label={props.labels.articles} aria-busy={isPending(props.navigation.results) ? 'true' : 'false'} onKeyDown={searchKey}>
       <For each={props.navigation.groups()}>{group => <Show when={!!group && props.navigation.groups().length > 1} fallback={<EntryList group={group} />}><EntryGroup label={group} reveal={!!props.navigation.results().term || group === (props.navigation.current()?.group || props.navigation.current()?.section)}><EntryList group={group} /></EntryGroup></Show>}</For>
-      <Show when={!props.navigation.results().items.length}><p class="empty">{props.catalog?.full ? props.labels.empty : 'Open a chapter to browse all entries.'}</p></Show>
+      <Show when={!props.navigation.results().items.length}><p class="empty">{props.catalog?.full ? props.labels.empty : props.labels.browseEntries}</p></Show>
     </nav>
   </>;
   return props.layout ? props.layout(() => <Controls />, () => <Results />) : <><Controls /><Results /></>;

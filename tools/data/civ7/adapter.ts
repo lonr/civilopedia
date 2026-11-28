@@ -7,6 +7,7 @@ import { civ7ArticleView, civ7BrowseView } from '../../../src/lib/civ7-view.ts';
 export function loadCiv7Datasets(bundle: GameData): Dataset[] {
   const datasets: Dataset[] = [];
   for (const profile of loadCiv7(bundle)) {
+    const metadata = bundle.manifest.profiles.find(metadata => metadata.id === profile.age)!;
     const art = readArtwork(bundle, profile.age);
     const chapterIcon = (section: { id: string }): Image => {
       const icon = nativeImage(bundle, art.chapters[slug(section.id)]);
@@ -15,8 +16,12 @@ export function loadCiv7Datasets(bundle: GameData): Dataset[] {
     };
     const inlineIcon = (key: string) => nativeImage(bundle, art.icons[key.toUpperCase()]?.small);
     const catalogs: Catalog[] = [], articles: Map<string, Article>[] = [];
-    for (const locale of profile.locales) {
+    const locales: typeof metadata.locales = [];
+    for (const [index, locale] of profile.locales.entries()) {
       const t = civ7Localizer(profile, locale);
+      const ageKey = `LOC_AGE_${profile.age.toUpperCase()}_NAME`;
+      const ageName = plain(t(ageKey));
+      locales.push({ ...metadata.locales[index], profileName: ageName === ageKey ? undefined : ageName });
       const sections = civ7BrowseView(profile, t, locale.slug).map(section => ({ id: slug(section.id), name: section.name, icon: chapterIcon(profile.sections.find(native => native.id === section.id)!), count: section.groups.reduce((n, group) => n + group.items.length, 0), items: section.groups.flatMap(group => group.items.map(item => ({ path: item.path, name: plain(item.name), identity: item.path, group: group.name, variants: {} }))) }));
       const map = new Map<string, Article>();
       for (const entry of profile.pages) {
@@ -37,7 +42,7 @@ export function loadCiv7Datasets(bundle: GameData): Dataset[] {
       }
       catalogs.push({ game: '7', profile: profile.age, locale: locale.slug, full: true, sections }); articles.push(map);
     }
-    datasets.push({ game: '7', profile: bundle.manifest.profiles.find(metadata => metadata.id === profile.age)!, catalogs, articles, sources: datasetSources(bundle, import.meta.url) });
+    datasets.push({ game: '7', profile: { ...metadata, locales }, catalogs, articles, sources: datasetSources(bundle, import.meta.url) });
   }
   return datasets;
 }
