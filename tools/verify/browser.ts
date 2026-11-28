@@ -956,6 +956,26 @@ try {
     await tab.locator('.facts a[href$="/buildings/building-granary/"]').waitFor();
     assert.ok((await tab.locator('.facts').innerText()).includes('Granary'));
     checks.push('VI icon-only unlock rows retain visible names and destination links');
+    await tab.goto(origin + '/civilization/6/gathering-storm/en-US/technologies/tech-currency/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    const currencyUnlocks = tab.locator('.facts section', { has: tab.getByRole('heading', { name: 'Unlocks', exact: true }) });
+    const unlockTargets = await currencyUnlocks.getByRole('link').evaluateAll(links => links.map(link => ({
+      path: link.getAttribute('href')?.split('/').slice(-3, -1).join('/'),
+      decoration: getComputedStyle(link).textDecorationLine,
+    })));
+    assert.deepEqual(unlockTargets, [
+      { path: 'buildings/building-market', decoration: 'none' },
+      { path: 'buildings/building-sukiennice', decoration: 'none' },
+      { path: 'districts/district-commercial-hub', decoration: 'none' },
+      { path: 'districts/district-suguba', decoration: 'none' },
+    ]);
+    await currencyUnlocks.getByRole('link', { name: 'Commercial Hub', exact: true }).click();
+    await tab.waitForURL(origin + '/civilization/6/gathering-storm/en-US/districts/district-commercial-hub/');
+    await tab.getByRole('heading', { name: 'Commercial Hub', level: 1 }).waitFor();
+    await tab.goto(origin + '/civilization/6/gathering-storm/zh-Hans-CN/buildings/building-film-studio/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    await tab.locator('.facts').getByText('基础负荷：3 电力', { exact: true }).waitFor();
+    checks.push('VI Currency unlocks use undecorated links and Film Studio shows power cost without a quantifier');
     await tab.goto(origin + '/civilization/6/gathering-storm/ja-JP/technologies/tech-printing/');
     await tab.locator('[data-hydrated="true"]').waitFor();
     assert.equal(await tab.title(), '印刷 · シヴィロペディア');

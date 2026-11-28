@@ -35,6 +35,10 @@ export function loadCiv6Datasets(bundle: GameData): Dataset[] {
     for (const option of metadata.locales) {
       const locale = content.locales.find(locale => locale.slug === option.id)!;
       const rows = read<TranslationData>(join(directory, 'locales', locale.slug + '.json'));
+      const powerLoad = rows.entries.LOC_UI_PEDIA_BASE_POWER_LOAD;
+      if (powerLoad?.Text && (locale.slug === 'zh-Hans-CN' || locale.slug === 'zh-Hant-HK')) {
+        powerLoad.Text = powerLoad.Text.replace(/(\{1_PowerRequired\})[点點]/u, '$1');
+      }
       const localize = makeLocalizer(rows.entries, english.entries, locale.slug);
       const native = (key: string) => rows.entries[key]?.Text ? plain(localize(key)) : undefined;
       const nameKey = rulesetNames[ruleset];
