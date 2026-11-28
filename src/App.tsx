@@ -508,7 +508,7 @@ export default function App() {
         </Show>
         <div aria-busy={busy() ? 'true' : 'false'}>
           <div class="article-heading"><p class="eyebrow">{route() ? `${displayGame()} · ${route()!.locale}` : 'A REFERENCE ACROSS CIVILIZATIONS'}</p><h1 id="article-title" tabindex="-1">{plain(title())}</h1>
-            <Show when={page().article?.portrait}>{portrait => <figure class="article-portrait"><GameImage image={portrait()} label={plain(title())} class="portrait" /></figure>}</Show>
+            <Show keyed when={page().article?.portrait}>{portrait => <figure class="article-portrait"><GameImage image={portrait} label={plain(title())} class="portrait" /></figure>}</Show>
           </div>
           <Show when={page().status === 404}><p>{ui('unavailableDetail')}</p><a href="/">{ui('library')}</a></Show>
           <Show when={!route()}><p class="intro">Explore the people, ideas and discoveries that shape a civilization. Choose an encyclopedia, then follow its stories across rulesets and Ages.</p><div class="game-grid"><For each={library().games}>{game => <section class="game-card"><span class="edition-numeral">{({ '5': 'V', '6': 'VI', '7': 'VII' })[game.id]}</span><h2>{game.name}</h2><For each={game.profiles}>{edition => <a href={href({ game: game.id, profile: edition.id, locale: 'en-US', section: '', id: '' })}><span>{edition.name}<small>{edition.articles.toLocaleString()} articles · {edition.locales.length} languages{edition.status === 'pilot' ? ' · data preview' : ''}</small></span><span aria-hidden="true">↗</span></a>}</For></section>}</For></div></Show>

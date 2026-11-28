@@ -7,6 +7,7 @@ import { href, parseRoute, plain, type Catalog, type Library } from '../../src/a
 import type { InstalledPack } from '../../src/offline/packs.ts';
 import { checkNavigationRecovery } from './navigation-recovery.ts';
 import { checkOfflineRecovery } from './offline-recovery.ts';
+import { checkPortraitNavigation } from './portrait-navigation.ts';
 const origin = process.env.PROTOTYPE_ORIGIN ?? 'http://127.0.0.1:4421';
 const directory = resolve(paths.reports, 'browser-profile'); rmSync(directory, { recursive: true, force: true }); mkdirSync(directory, { recursive: true });
 const launch = () => chromium.launchPersistentContext(directory, { executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, viewport: { width: 1440, height: 1000 } });
@@ -1013,6 +1014,8 @@ try {
     checks.push('VI Japanese Printing uses native headings and rulesets, localized search and settings, and updates the title and selected ruleset on language change');
   }
   if (paths.target === 'all' || game === '5') {
+    await checkPortraitNavigation(context.browser()!, origin);
+    checks.push('V cross-sheet portrait navigation replaces the old SVG while the destination sheet is pending');
     await tab.goto(origin + '/civilization/5/brave-new-world/en-US/units/unit-caravan/'); await tab.locator('[data-hydrated="true"]').waitFor();
     await checkChapterOrder(tab, '5');
     assert.ok((await tab.locator('.facts').innerText()).includes('75'));
