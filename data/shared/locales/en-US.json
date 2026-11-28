@@ -1,5 +1,9 @@
 {
   "messages": {
+    "homeSubtitle": "The Civilization Encyclopedia",
+    "homeIntro": "Explore the people, ideas and discoveries that shape a civilization. Choose an encyclopedia, then follow its stories across rulesets and Ages.",
+    "languageCount": "{count} languages",
+    "dataPreview": "data preview",
     "brand": "Civilopedia",
     "home": "Civilopedia home",
     "welcome": "Knowledge shapes civilization.",

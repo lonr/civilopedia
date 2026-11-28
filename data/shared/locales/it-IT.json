@@ -1,5 +1,9 @@
 {
   "messages": {
+    "homeSubtitle": "L’enciclopedia di Civilization",
+    "homeIntro": "Esplora le persone, le idee e le scoperte che plasmano una civiltà. Scegli un’enciclopedia e segui le sue storie tra set di regole ed epoche.",
+    "languageCount": "{count} lingue",
+    "dataPreview": "anteprima dei dati",
     "brand": "Civilopedia",
     "home": "Pagina iniziale della Civilopedia",
     "welcome": "La conoscenza plasma la civiltà.",

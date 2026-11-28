@@ -1,5 +1,9 @@
 {
   "messages": {
+    "homeSubtitle": "문명 백과사전",
+    "homeIntro": "문명을 형성하는 인물과 사상, 발견을 살펴보세요. 백과사전을 선택하고 다양한 규칙과 시대에 걸친 이야기를 따라가 보세요.",
+    "languageCount": "언어 {count}개",
+    "dataPreview": "데이터 미리보기",
     "brand": "문명 백과사전",
     "home": "문명 백과사전 홈",
     "welcome": "지식이 문명을 이끕니다.",

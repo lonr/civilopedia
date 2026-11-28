@@ -1,5 +1,9 @@
 {
   "messages": {
+    "homeSubtitle": "《文明》百科全書",
+    "homeIntro": "探索塑造文明的人物、思想與發現。選擇一部百科全書，了解不同規則集和時代的故事。",
+    "languageCount": "{count} 種語言",
+    "dataPreview": "資料預覽",
     "brand": "文明百科",
     "home": "文明百科首頁",
     "welcome": "知識塑造文明。",

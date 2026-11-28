@@ -485,7 +485,7 @@ async function checkLocalizedInterfaces(tab: import('playwright-core').Page) {
       }
       if (locale.id !== 'en-US') {
         assert.notEqual(await tab.locator('#search').getAttribute('placeholder'), english, path);
-        assert.notEqual(await tab.locator('label[for="settings-language"]').innerText(), 'Language', path);
+        assert.notEqual(await tab.locator('#settings-language-title').innerText(), 'Language', path);
       }
       await tab.locator('.settings-link').click();
       const settings = tab.getByRole('dialog');
@@ -633,6 +633,29 @@ try {
   assert.equal(await tab.locator('.downloads').isVisible(), false);
   assert.equal(await tab.getByRole('button', { name: 'Settings', exact: true }).evaluate(element => element === document.activeElement), true);
   checks.push('Settings contains offline downloads, opens from home, and restores focus when closed');
+  await tab.setViewportSize({ width: 320, height: 568 });
+  const homeLanguage = tab.getByRole('combobox', { name: 'Language', exact: true });
+  assert.ok(await homeLanguage.isVisible());
+  const englishIntro = await tab.locator('.library-intro .intro').innerText();
+  await homeLanguage.selectOption('fr-FR');
+  await tab.waitForURL(origin + '/?lang=fr-FR');
+  assert.equal(await tab.locator('html').getAttribute('lang'), 'fr-FR');
+  assert.notEqual(await tab.locator('.library-intro .intro').innerText(), englishIntro);
+  assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await tab.reload();
+  await tab.waitForFunction(() => document.documentElement.lang === 'fr-FR');
+  assert.equal(await tab.locator('#home-language').inputValue(), 'fr-FR');
+  const frenchEdition = tab.locator('.game-card a[href$="/fr-FR/"]').first();
+  await frenchEdition.click();
+  await tab.waitForURL(/\/civilization\/.*\/fr-FR\/$/);
+  await tab.locator('.brand-seal').click();
+  await tab.waitForURL(origin + '/?lang=fr-FR');
+  assert.equal(await tab.locator('#home-language').inputValue(), 'fr-FR');
+  await tab.locator('#home-language').selectOption('en-US');
+  await tab.waitForURL(origin + '/');
+  assert.equal(await tab.locator('.library-intro .intro').innerText(), englishIntro);
+  await tab.setViewportSize({ width: 1440, height: 1000 });
+  checks.push('The home language selector localizes the library, survives reload and opens matching editions');
   await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
   assert.equal(await tab.locator('h1').innerText(), 'Warrior');
   assert.equal(await tab.locator('.header-selectors select').count(), 2);
@@ -1395,6 +1418,14 @@ try {
   }
   await tab.setViewportSize({ width: 320, height: 568 });
   await tab.locator('.settings-link').click();
+  const settings = tab.getByRole('dialog');
+  assert.ok(await settings.getByRole('heading', { name: 'Offline downloads', level: 3, exact: true }).isVisible());
+  assert.ok(await settings.getByRole('combobox', { name: 'Language', exact: true }).isVisible());
+  assert.equal(await settings.getByRole('heading', { name: 'Language', level: 3, exact: true }).evaluate(heading => {
+    const language = getComputedStyle(heading);
+    const downloads = getComputedStyle(document.getElementById('downloads-title')!);
+    return language.font === downloads.font && language.color === downloads.color;
+  }), true, 'Language and offline downloads use the same section heading style');
   assert.equal(await tab.locator('#settings-language').evaluate(select => {
     const icon = getComputedStyle(select, '::picker-icon').maskImage;
     return icon.startsWith('url(') && icon === getComputedStyle(document.querySelector('#edition')!, '::picker-icon').maskImage;

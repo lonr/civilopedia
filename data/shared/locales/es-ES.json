@@ -1,5 +1,9 @@
 {
   "messages": {
+    "homeSubtitle": "La enciclopedia de Civilization",
+    "homeIntro": "Explora las personas, ideas y descubrimientos que dan forma a una civilización. Elige una enciclopedia y recorre sus historias a través de conjuntos de reglas y eras.",
+    "languageCount": "{count} idiomas",
+    "dataPreview": "vista previa de los datos",
     "brand": "Civilopedia",
     "home": "Inicio de la Civilopedia",
     "welcome": "El conocimiento da forma a la civilización.",
