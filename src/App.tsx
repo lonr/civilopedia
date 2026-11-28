@@ -11,12 +11,31 @@ import { installedPacks, installPacks, downloadRoutes, viiAges, removePack, type
 import { setupOffline } from './offline/setup';
 import './app/style.css';
 
-function ArticleChapters(props: { chapters: Article['chapters']; game: Game; icons: Article['icons'] }) {
-  return <For each={props.chapters}>{chapter => <section>
-    <Show when={chapter.title}><h2>{plain(chapter.title)}</h2></Show>
-    <Show when={chapter.subtitle}><h3><RichText text={chapter.subtitle!} icons={props.icons} /></h3></Show>
-    <For each={chapter.paragraphs}>{paragraph => <RichTextBlocks text={paragraph} game={props.game} icons={props.icons} />}</For>
-  </section>}</For>;
+function groupByHeading<T extends { title: string }>(items: T[]) {
+  const groups: { heading: string; items: T[] }[] = [];
+  for (const item of items) {
+    const heading = plain(item.title);
+    const previous = groups.at(-1);
+    if (heading && previous?.heading === heading) previous.items.push(item);
+    else groups.push({ heading, items: [item] });
+  }
+  return groups;
+}
+
+function ArticleChapters(props: { chapters: Article['chapters']; title: string; game: Game; icons: Article['icons'] }) {
+  const groups = createMemo(() => groupByHeading(props.chapters));
+  return <For each={groups()}>{group => {
+    const heading = () => group.heading && group.heading !== props.title;
+    return <section>
+      <Show when={heading()}><h2>{group.heading}</h2></Show>
+      <For each={group.items}>{chapter => <>
+        <Show when={chapter.subtitle}>{subtitle => <Show when={heading()} fallback={<h2><RichText text={subtitle()} icons={props.icons} /></h2>}>
+          <h3><RichText text={subtitle()} icons={props.icons} /></h3>
+        </Show>}</Show>
+        <For each={chapter.paragraphs}>{paragraph => <RichTextBlocks text={paragraph} game={props.game} icons={props.icons} />}</For>
+      </>}</For>
+    </section>;
+  }}</For>;
 }
 
 function ChapterLink(props: { url: string; icon?: Image; label: string; current: boolean }) {
@@ -138,6 +157,7 @@ export default function App() {
     }
     return { body, history };
   });
+  const factGroups = createMemo(() => groupByHeading(page().article?.facts ?? []));
   const messages = createMemo(() => pageMessages(page()));
   const ui = <K extends keyof ReturnType<typeof pageMessages>,>(key: K) => messages()[key];
   const loadingText = () => showLoading() ? ui('loading') : '';
@@ -434,19 +454,19 @@ export default function App() {
           </div>
           <Show when={page().status === 404}><p>{ui('unavailableDetail')}</p><a href="/">{ui('library')}</a></Show>
           <Show when={!route()}><p class="intro">Explore the people, ideas and discoveries that shape a civilization. Choose an encyclopedia, then follow its stories across rulesets and Ages.</p><div class="game-grid"><For each={library().games}>{game => <section class="game-card"><span class="edition-numeral">{({ '5': 'V', '6': 'VI', '7': 'VII' })[game.id]}</span><h2>{game.name}</h2><For each={game.profiles}>{edition => <a href={href({ game: game.id, profile: edition.id, locale: 'en-US', section: '', id: '' })}><span>{edition.name}<small>{edition.articles.toLocaleString()} articles · {edition.locales.length} languages{edition.status === 'pilot' ? ' · data preview' : ''}</small></span><span aria-hidden="true">↗</span></a>}</For></section>}</For></div></Show>
-          <Show when={route() && page().catalog && !page().article && page().status === 200}><div class="chapter-grid"><For each={page().catalog!.sections.filter(section => !route()!.section || section.id === route()!.section)}>{section => <section><h2><a href={chapterLink(section)}>{plain(section.name)}</a></h2><p>{countLabel('articleCount', section.count)}</p><ul><For each={section.items.slice(0, route()!.section ? undefined : 4)}>{item => <li><a href={itemLink(item.path)}>{item.name}</a></li>}</For></ul><a href={chapterLink(section)}>{ui('browseChapter')} ↗</a></section>}</For></div></Show>
+          <Show when={route() && page().catalog && !page().article && page().status === 200}><div class="chapter-grid"><For each={page().catalog!.sections.filter(section => !route()!.section || section.id === route()!.section)}>{section => <section><Show when={plain(section.name) !== plain(title())}><h2><a href={chapterLink(section)}>{plain(section.name)}</a></h2></Show><p>{countLabel('articleCount', section.count)}</p><ul><For each={section.items.slice(0, route()!.section ? undefined : 4)}>{item => <li><a href={itemLink(item.path)}>{item.name}</a></li>}</For></ul><a href={chapterLink(section)}>{ui('browseChapter')} ↗</a></section>}</For></div></Show>
           <Show when={page().article}>{article => <article class={['article-layout', { 'has-portrait': !!article().portrait }]}>
             <Show when={articleChapters().body.length || article().notices.length || !article().chapters.length}>
               <div class="article-copy article-body">
                 <For each={article().notices}>{notice => <p class="notice">{notice}</p>}</For>
-                <ArticleChapters chapters={articleChapters().body} game={route()!.game} icons={article().icons} />
+                <ArticleChapters chapters={articleChapters().body} title={plain(title())} game={route()!.game} icons={article().icons} />
                 <Show when={!article().chapters.length}><p>{ui('referenceOnly')}</p></Show>
               </div>
             </Show>
-            <aside class="facts" aria-label={ui('facts')} aria-hidden={!article().facts.length && !article().quotes.length ? 'true' : undefined} hidden={!article().portrait && !article().facts.length && !article().quotes.length}><div class="facts-panel"><For each={article().facts}>{box => <section><h2>{plain(box.title)}</h2><For each={box.rows}>{row => row.kind === 'separator' ? <hr /> : row.kind === 'header' ? <h3><RichText text={row.text} icons={article().icons} /></h3> : <div class={row.kind === 'icons' ? 'fact-row icon-group' : 'fact-row'}><For each={row.links}>{link => <div class="fact-link"><Show when={link.image}><GameImage image={link.image!} /></Show><div><Show when={link.target} fallback={<RichText text={link.text} icons={article().icons} />}><a href={itemLink(link.target!)}><RichText text={link.text} icons={article().icons} /></a></Show><Show when={link.detail}><small><RichText text={link.detail!} icons={article().icons} /></small></Show></div></div>}</For><For each={row.images}>{image => <GameImage image={image} />}</For><Show when={row.target} fallback={<span><RichText text={row.text} icons={article().icons} /></span>}><a href={itemLink(row.target!)}><RichText text={row.text} icons={article().icons} /></a></Show><Show when={row.value !== undefined}><span class="fact-value"><RichText text={row.value!} icons={article().icons} /></span></Show></div>}</For></section>}</For></div><For each={article().quotes}>{quote => <blockquote><RichText text={quote.text} icons={article().icons} /><Show when={quote.author}><footer>{quote.author}</footer></Show></blockquote>}</For></aside>
+            <aside class="facts" aria-label={ui('facts')} aria-hidden={!article().facts.length && !article().quotes.length ? 'true' : undefined} hidden={!article().portrait && !article().facts.length && !article().quotes.length}><div class="facts-panel"><For each={factGroups()}>{group => <section><Show when={group.heading}><h2>{group.heading}</h2></Show><For each={group.items.flatMap(box => box.rows)}>{row => row.kind === 'separator' ? <hr /> : row.kind === 'header' ? <h3><RichText text={row.text} icons={article().icons} /></h3> : <div class={row.kind === 'icons' ? 'fact-row icon-group' : 'fact-row'}><For each={row.links}>{link => <div class="fact-link"><Show when={link.image}><GameImage image={link.image!} /></Show><div><Show when={link.target} fallback={<RichText text={link.text} icons={article().icons} />}><a href={itemLink(link.target!)}><RichText text={link.text} icons={article().icons} /></a></Show><Show when={link.detail}><small><RichText text={link.detail!} icons={article().icons} /></small></Show></div></div>}</For><For each={row.images}>{image => <GameImage image={image} />}</For><Show when={row.target} fallback={<span><RichText text={row.text} icons={article().icons} /></span>}><a href={itemLink(row.target!)}><RichText text={row.text} icons={article().icons} /></a></Show><Show when={row.value !== undefined}><span class="fact-value"><RichText text={row.value!} icons={article().icons} /></span></Show></div>}</For></section>}</For></div><For each={article().quotes}>{quote => <blockquote><RichText text={quote.text} icons={article().icons} /><Show when={quote.author}><footer>{quote.author}</footer></Show></blockquote>}</For></aside>
             <Show when={articleChapters().history.length}>
               <div class="article-copy article-history">
-                <ArticleChapters chapters={articleChapters().history} game={route()!.game} icons={article().icons} />
+                <ArticleChapters chapters={articleChapters().history} title={plain(title())} game={route()!.game} icons={article().icons} />
               </div>
             </Show>
           </article>}</Show>

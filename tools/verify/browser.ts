@@ -360,6 +360,33 @@ try {
     checks.push('Offline setup can retry, manifest cancellation completes promptly, and saved content survives service-worker release activation');
   }
   let tab = await context.newPage(); observe(tab);
+  if (paths.target === 'all' || game === '6') {
+    const concepts = origin + '/civilization/6/gathering-storm/en-US/concepts/';
+    await tab.goto(concepts + 'consumeable-resources/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.equal(await tab.getByRole('heading', { name: 'Consumable Resources', exact: true, level: 1 }).count(), 1);
+    assert.equal(await tab.getByRole('heading', { name: 'Consumable Resources', exact: true, level: 2 }).count(), 0);
+    assert.match(await tab.locator('.article-body').innerText(), /Strategic Resources are now extracted/);
+    assert.equal(await tab.locator('.article-body .text-list li').count(), 7);
+    await tab.goto(concepts);
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.equal(await tab.locator('.chapter-grid h2').count(), 0);
+    assert.ok(await tab.locator('.chapter-grid li a').count() > 0);
+    await tab.goto(origin + '/civilization/6/gathering-storm/en-US/greatpeople/great-person-individual-francis-drake/');
+    const abilities = tab.locator('.article-body section').filter({ has: tab.getByRole('heading', { name: 'Unique Ability', exact: true, level: 2 }) });
+    assert.equal(await abilities.count(), 1);
+    assert.equal(await abilities.locator('h2').count(), 1);
+    assert.equal(await abilities.locator('p').count(), 2);
+    checks.push('VI article and chapter titles appear once, and consecutive abilities share a heading');
+  }
+  if (paths.target === 'all' || game === '5') {
+    await tab.goto(origin + '/civilization/5/brave-new-world/fr-FR/buildings/building-market/');
+    const gold = tab.locator('.facts section').filter({ has: tab.getByRole('heading', { name: 'Or :', exact: true, level: 2 }) });
+    assert.equal(await gold.count(), 1);
+    assert.equal(await gold.locator('h2').count(), 1);
+    assert.equal(await gold.locator('.fact-row').count(), 2);
+    checks.push('V localized fact rows with matching labels share a heading');
+  }
   await checkLocalizedInterfaces(tab);
   const portraitSizes = new Map<number, { game: string; stage: number; art: number; glow: string }[]>();
   for (const [portraitGame, path] of [
