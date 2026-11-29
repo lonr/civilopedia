@@ -7,6 +7,7 @@ import ArticleNavigator from './app/ArticleNavigator';
 import Rail from './app/Rail';
 import { createArticleNavigation } from './app/article-navigation';
 import Breadcrumb from './app/Breadcrumb';
+import { EntryLabel } from './app/EntryGroup';
 import { chapterKey, createChapterState } from './app/chapter-state';
 import { installedPacks, installPacks, downloadRoutes, viiAges, removePack, type InstalledPack } from './offline/packs';
 import { setupOffline } from './offline/setup';
@@ -607,13 +608,13 @@ export default function App() {
               <Show when={adjacent().previous}>{entry => (
                 <a rel="prev" href={itemLink(entry().path)}>
                   <span class="entry-direction"><span aria-hidden="true">← </span>{ui('previousEntry')}</span>
-                  <span>{plain(entry().name)}</span>
+                  <EntryLabel name={plain(entry().name)} portrait={entry().portrait} />
                 </a>
               )}</Show>
               <Show when={adjacent().next}>{entry => (
                 <a rel="next" href={itemLink(entry().path)}>
                   <span class="entry-direction">{ui('nextEntry')}<span aria-hidden="true"> →</span></span>
-                  <span>{plain(entry().name)}</span>
+                  <EntryLabel name={plain(entry().name)} portrait={entry().portrait} />
                 </a>
               )}</Show>
             </nav>

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
-import { parseRoute, href, packId, siteMessagesPath, type Page, type Pack, type Library, type Catalog, type UiStrings } from '../../src/app/model.ts';
+import { parseRoute, href, packId, siteMessagesPath, type Article, type Page, type Pack, type Library, type Catalog, type UiStrings } from '../../src/app/model.ts';
 import { downloadRoutes } from '../../src/offline/packs.ts';
 import { paths } from '../build/target.ts';
 import { assertInlineIcons } from '../data/inline-icons.ts';
@@ -59,6 +59,7 @@ const packs: Pack[] = JSON.parse(readFileSync(`${paths.generated}/packs.json`, '
 assert.deepEqual(packs.map(pack => pack.id).sort(), library.games.flatMap(game => game.profiles.flatMap(profile => profile.locales.map(locale => [game.id, profile.id, locale.id].join('/')))).sort());
 for (const pack of packs) {
   assert.equal(pack.version, library.version); let bytes = 0;
+  const assetUrls = new Set(pack.assets.map(asset => asset.url));
   for (const asset of pack.assets) {
     assert.match(asset.url, /^\/(?:content|media)\//); assert.ok(!asset.url.endsWith('.html'));
     if (!checked.has(asset.url)) { const data = readFileSync(resolve(root, '.' + asset.url)); checked.set(asset.url, { bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') }); }
@@ -75,11 +76,15 @@ for (const pack of packs) {
   assert.equal(catalog.sections.reduce((n, section) => n + section.items.length, 0), inventory.articles);
   for (const section of catalog.sections) {
     assert.ok(section.icon, `Missing native chapter icon: ${pack.id}/${section.id}`);
-    if (section.icon) assert.ok(pack.assets.some(asset => asset.url === section.icon!.src), `Chapter artwork missing from offline pack: ${pack.id}/${section.id}`);
-  }
-  for (const section of catalog.sections) for (const item of section.items) {
-    const [chapter, id] = item.path.split('/'); assert.ok(expected.has(href({ game: catalog.game, profile, locale, section: chapter, id })));
-    for (const [variant, path] of Object.entries(item.variants)) { const [section, id] = path.split('/'); assert.ok(expected.has(href({ game: catalog.game, profile: variant, locale, section, id }))); }
+    assert.ok(assetUrls.has(section.icon.src), `Chapter artwork missing from offline pack: ${pack.id}/${section.id}`);
+    const articles: Record<string, Article> = JSON.parse(readFileSync(resolve(root, `content/${library.version}/${pack.id}/${section.id}.json`), 'utf8'));
+    for (const item of section.items) {
+      const [chapter, id] = item.path.split('/');
+      assert.ok(expected.has(href({ game: catalog.game, profile, locale, section: chapter, id })));
+      assert.deepEqual(item.portrait, articles[item.path].portrait, `Wrong catalog portrait: ${pack.id}/${item.path}`);
+      if (item.portrait) assert.ok(assetUrls.has(item.portrait.src), `Entry portrait missing from offline pack: ${pack.id}/${item.path}`);
+      for (const [variant, path] of Object.entries(item.variants)) { const [section, id] = path.split('/'); assert.ok(expected.has(href({ game: catalog.game, profile: variant, locale, section, id }))); }
+    }
   }
 }
 assert.deepEqual(Object.keys(library.downloads).sort(), packs.map(pack => pack.id).sort());

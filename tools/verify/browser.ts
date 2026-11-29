@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright-core';
+import { chromium, type Locator } from 'playwright-core';
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { paths } from '../build/target.ts';
-import { href, parseRoute, plain, type Catalog, type Library } from '../../src/app/model.ts';
+import { href, parseRoute, plain, type Catalog, type Image, type Library, type Page } from '../../src/app/model.ts';
 import type { InstalledPack } from '../../src/offline/packs.ts';
 import { checkNavigationRecovery } from './navigation-recovery.ts';
 import { checkOfflineRecovery } from './offline-recovery.ts';
@@ -14,6 +14,26 @@ const launch = () => chromium.launchPersistentContext(directory, { executablePat
 let context = await launch();
 const errors: string[] = [], checks: string[] = [];
 function observe(tab: import('playwright-core').Page) { tab.on('pageerror', error => { errors.push(error.message); console.error(error.message); }); tab.on('console', message => { if (/hydration|mismatch/i.test(message.text()) || message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text()); }); tab.setDefaultTimeout(15000); }
+async function checkEntryIcon(link: Locator, portrait?: Image) {
+  await link.waitFor();
+  const icon = link.locator('.entry-label .breadcrumb-icon');
+  if (!portrait) {
+    assert.equal(await icon.count(), 0);
+    return;
+  }
+  assert.equal(await icon.evaluate(element => {
+    const { width, height } = element.getBoundingClientRect();
+    return width === 27 && height === 27 && getComputedStyle(element.parentElement!).columnGap === '12px';
+  }), true, 'Entry icons match the chapter picker size and gap');
+  if (portrait.cell) {
+    assert.equal(await icon.getAttribute('aria-hidden'), 'true');
+    assert.equal(await icon.getAttribute('viewBox'), `${portrait.x} ${portrait.y} ${portrait.cell} ${portrait.cell}`);
+    assert.equal(await icon.locator('image').getAttribute('href'), portrait.src);
+  } else {
+    assert.equal(await icon.getAttribute('alt'), '');
+    assert.equal(await icon.getAttribute('src'), portrait.src);
+  }
+}
 async function browserInstalledPacks(): Promise<InstalledPack[]> {
   return (await caches.match('/__editions__', { cacheName: 'civilopedia-editions-v2' }))?.json() ?? [];
 }
@@ -692,6 +712,18 @@ try {
     if (paths.target !== 'all' && paths.target !== portraitGame) continue;
     await tab.goto(`${origin}/civilization/${portraitGame}/${path}/`);
     await tab.locator('[data-hydrated="true"]').waitFor();
+    await tab.setViewportSize({ width: 1440, height: 1000 });
+    const initial: Page = await tab.locator('#page-data').evaluate(node => JSON.parse(node.textContent!));
+    const portrait = initial.article?.portrait;
+    assert.ok(portrait);
+    const browse = tab.locator('#article-results a[aria-current="page"]');
+    await checkEntryIcon(browse, portrait);
+    await tab.locator('#search').fill('Warrior');
+    await checkEntryIcon(tab.locator('#article-results.searching[aria-busy="false"] a[aria-current="page"]'), portrait);
+    await tab.locator('#search').fill('');
+    await tab.locator('.breadcrumb-entry').click();
+    await checkEntryIcon(tab.locator('.entry-picker a[aria-current="page"]'), portrait);
+    await tab.keyboard.press('Escape');
     for (const width of [320, 390, 768, 1100, 1440]) {
       await tab.setViewportSize({ width, height: 1000 });
       const sizes = await tab.locator('.article-portrait').evaluate(figure => {
@@ -740,6 +772,9 @@ try {
     await tab.goto(`${origin}/civilization/${articleGame}/${profile}/en-US/concepts/intro/`);
     await tab.locator('[data-hydrated="true"]').waitFor();
     assert.equal(await tab.locator('.article-history, .article-portrait').count(), 0, 'Text-only entries render no empty history or portrait');
+    await tab.locator('.breadcrumb-entry').click();
+    await checkEntryIcon(tab.locator('#mobile-article-results a[aria-current="page"]'));
+    await tab.keyboard.press('Escape');
     assert.ok(await tab.locator('article section').first().isVisible());
   }
   await tab.setViewportSize({ width: 1440, height: 1000 });
@@ -1338,11 +1373,21 @@ try {
   await tab.goto(origin + warrior); await tab.locator('h1').filter({ hasText: /^Warrior$/ }).waitFor();
   const nextEntry = tab.locator('.adjacent-entries a[rel="next"]');
   const nextEntryPath = await nextEntry.getAttribute('href');
-  assert.ok(nextEntryPath?.startsWith(warrior.slice(0, warrior.lastIndexOf('/unit-warrior/')) + '/'));
+  assert.ok(nextEntryPath && nextEntryPath.startsWith(warrior.slice(0, warrior.lastIndexOf('/unit-warrior/')) + '/'));
+  const offlineCatalog: Catalog = await tab.evaluate(async route => {
+    const edition = route.split('/').slice(2, 5).join('/');
+    const { library } = JSON.parse(document.getElementById('page-data')!.textContent!);
+    return (await fetch(`/content/${library.version}/${edition}/catalog.json`)).json();
+  }, warrior);
+  const offlineUnits = offlineCatalog.sections.find(chapter => chapter.id === 'units')!.items;
+  const portraitFor = (url: string) => offlineUnits.find(item => item.path === url.split('/').slice(5, 7).join('/'))?.portrait;
+  await checkEntryIcon(nextEntry, portraitFor(nextEntryPath));
   await nextEntry.press('Enter');
   await tab.waitForURL(origin + nextEntryPath);
   await tab.waitForFunction(() => document.activeElement?.id === 'article-title');
-  await tab.locator('.adjacent-entries a[rel="prev"]').click();
+  const previousEntry = tab.locator('.adjacent-entries a[rel="prev"]');
+  await checkEntryIcon(previousEntry, portraitFor(warrior));
+  await previousEntry.click();
   await tab.waitForURL(origin + warrior);
   await tab.getByRole('heading', { name: 'Warrior', exact: true, level: 1 }).waitFor();
   checks.push('Previous and Next entry links stay within the chapter and work after an offline browser restart');
@@ -1533,7 +1578,7 @@ try {
   await tab.locator('.breadcrumb-entry').click();
   const offlineEntries = tab.locator('[aria-labelledby=browse-tab-entry] #mobile-article-results');
   const selectedEntry = offlineEntries.locator('a[aria-current="page"]');
-  await selectedEntry.waitFor();
+  await checkEntryIcon(selectedEntry, portraitFor(warrior));
   assert.equal(await selectedEntry.evaluate(link => {
     const row = link.getBoundingClientRect();
     const title = link.querySelector('span')!.getBoundingClientRect();
@@ -1543,7 +1588,8 @@ try {
   await tab.keyboard.press('Escape');
   await tab.locator('.breadcrumb-search').click();
   await tab.locator('#mobile-search').fill('Settler');
-  await tab.locator('#mobile-article-results a[href$="/units/unit-settler/"]').waitFor();
+  const settlerResult = tab.locator('#mobile-article-results a[href$="/units/unit-settler/"]');
+  await checkEntryIcon(settlerResult, offlineUnits.find(item => item.path === 'units/unit-settler')!.portrait);
   await tab.locator('#mobile-search').press('ArrowDown');
   await tab.waitForFunction(() => {
     const first = [...document.querySelectorAll('#mobile-article-results a')].find(link => link.checkVisibility());

@@ -1,11 +1,20 @@
 import { createEffect, createMemo, createSignal, untrack, For, Show } from 'solid-js';
 import type { JSX } from '@solidjs/web';
-import { plain } from './model';
+import { plain, type Image } from './model';
+import { GameImage } from './RichText';
 
 export interface EntryRow {
   path: string;
   name: string;
+  portrait?: Image;
   section?: string;
+}
+
+export function EntryLabel(props: { name: string; portrait?: Image; section?: string }) {
+  return <span class="entry-label">
+    <Show keyed when={props.portrait}>{portrait => <GameImage image={portrait} class="breadcrumb-icon" />}</Show>
+    <span class="entry-label-text">{props.name}<Show when={props.section}>{section => <small>{plain(section())}</small>}</Show></span>
+  </span>;
 }
 
 export default function EntryGroup(props: { label: string; reveal: boolean; savedOpen?: boolean; children: JSX.Element }) {
@@ -28,7 +37,11 @@ export function EntryGroups(props: {
   savedOpen?: (group: string) => boolean | undefined;
   showSection?: boolean;
 }) {
-  const EntryList = (row: { group: string }) => <ul><For each={props.items(row.group)}>{item => <li><a href={props.itemLink(item.path)} aria-current={item.path === props.currentPath ? 'page' : undefined}><span>{item.name}</span><Show when={props.showSection && item.section}><small>{plain(item.section!)}</small></Show></a></li>}</For></ul>;
+  const EntryList = (row: { group: string }) => <ul><For each={props.items(row.group)}>{item => <li>
+    <a href={props.itemLink(item.path)} aria-current={item.path === props.currentPath ? 'page' : undefined}>
+      <EntryLabel name={item.name} portrait={item.portrait} section={props.showSection ? item.section : undefined} />
+    </a>
+  </li>}</For></ul>;
   return <For each={props.groups}>{group => <Show when={!!group && props.groups.length > 1} fallback={<EntryList group={group} />}>
     <EntryGroup label={plain(group)} savedOpen={props.savedOpen?.(group)} reveal={props.reveal(group)}><EntryList group={group} /></EntryGroup>
   </Show>}</For>;

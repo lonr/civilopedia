@@ -10,8 +10,9 @@ export type Article = {
   facts: { title: string; rows: Fact[] }[]; quotes: { text: string; author?: string }[];
   portrait?: Image; icons: Record<string, Image>; notices: string[];
 };
-export type Item = { path: string; identity: string; name: string; group: string; variants: Record<string, string> };
-export type AdjacentEntries = { previous?: Pick<Item, 'path' | 'name'>; next?: Pick<Item, 'path' | 'name'> };
+export type Item = { path: string; identity: string; name: string; group: string; variants: Record<string, string>; portrait?: Image };
+type AdjacentEntry = Pick<Item, 'path' | 'name' | 'portrait'>;
+export type AdjacentEntries = { previous?: AdjacentEntry; next?: AdjacentEntry };
 export type UiStrings = typeof english.messages;
 export type Catalog = {
   game: Game; profile: string; locale: string; full: boolean;
@@ -58,8 +59,8 @@ export function adjacentEntries(catalog: Catalog, route: Route): AdjacentEntries
   const previous = items[index - 1], next = items[index + 1];
   if (!previous && !next) return;
   return {
-    previous: previous && { path: previous.path, name: previous.name },
-    next: next && { path: next.path, name: next.name },
+    previous: previous && { path: previous.path, name: previous.name, portrait: previous.portrait },
+    next: next && { path: next.path, name: next.name, portrait: next.portrait },
   };
 }
 export const packId = (route: Route) => [route.game, route.profile, route.locale].join('/');

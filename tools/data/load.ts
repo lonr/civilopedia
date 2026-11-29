@@ -28,7 +28,13 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
       const locale = dataset.profile.locales[index];
       if (catalog.locale !== locale.id || dataset.articles[index].size !== dataset.profile.articles) throw new Error(`Profile inventory mismatch: ${dataset.game}/${dataset.profile.id}/${catalog.locale}`);
       catalog.messages = withNativeMessages(siteLocale(locale.id).messages, locale.ui);
-      for (const section of catalog.sections) if (!section.icon) throw new Error(`Missing native chapter artwork: ${dataset.game}/${dataset.profile.id}/${section.id}`);
+      for (const section of catalog.sections) {
+        if (!section.icon) throw new Error(`Missing native chapter artwork: ${dataset.game}/${dataset.profile.id}/${section.id}`);
+        for (const item of section.items) {
+          const portrait = dataset.articles[index].get(item.path)?.portrait;
+          if (portrait) item.portrait = portrait;
+        }
+      }
     }
   }
   // Availability links refer to distinct resolved variants; no content deduplication.
