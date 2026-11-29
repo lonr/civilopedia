@@ -1,6 +1,6 @@
 import { createSignal, createMemo, createUniqueId, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
-import { href, homeHref, libraryLocales, pageLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
+import { href, articleHref, homeHref, libraryLocales, pageLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
 import { formatCount, gameName, pageDescription, pageHeading, pageMessages, pageTitle, profileName } from './app/localization';
 import RichText, { GameImage, RichTextBlocks } from './app/RichText';
 import ArticleNavigator from './app/ArticleNavigator';
@@ -227,7 +227,7 @@ export default function App() {
     const [section = '', id = ''] = match?.split('/') ?? [];
     return href({ ...next, section, id });
   }
-  const itemLink = (path: string) => { const [section, id] = path.split('/'); return href({ ...route()!, section, id }); };
+  const itemLink = (path: string) => articleHref(route()!, path);
   // Chapter overview routes are reserved for future trees and other chapter tools.
   const chapterLink = (section: Catalog['sections'][number]) => section.items[0] ? itemLink(section.items[0].path) : href({ ...route()!, section: section.id, id: '' });
   function chapterArticle(section: Catalog['sections'][number], target: Route): Route {

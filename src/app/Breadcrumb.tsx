@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, createUniqueId, onSettled, For, Show } from 'solid-js';
 import type { JSX } from '@solidjs/web';
-import { articlePath, href, plain, type Catalog, type Route } from './model';
+import { articleHref, articlePath, plain, type Catalog, type Route } from './model';
 import { GameImage } from './RichText';
 import { EntryGroups } from './EntryGroup';
 import { chapterKey, type createChapterState } from './chapter-state';
@@ -84,7 +84,7 @@ export default function Breadcrumb(props: {
   let mobileDialog!: HTMLDialogElement;
   let openEntryList = '';
   let mobileChapterTop: number | undefined;
-  const itemLink = (path: string) => { const [section, id] = path.split('/'); return href({ ...props.route, section, id }); };
+  const itemLink = (path: string) => articleHref(props.route, path);
   const tabLabel = (tab: Tab) => tab === 'search' ? props.labels.searchTab : props.labels[tab];
   const tabId = (tab: Tab) => `browse-tab-${tab}`;
   function close(panel: HTMLElement) {

@@ -30,6 +30,10 @@ export const slug = (value: string) => value.toLowerCase().replaceAll('_', '-');
 export function href(route: Route) {
   return '/civilization/' + [route.game, route.profile, route.locale, route.section, route.id].filter(Boolean).map(encodeURIComponent).join('/') + '/';
 }
+export function articleHref(route: Route, path: string) {
+  const [section, id = ''] = path.split('/');
+  return href({ ...route, section, id });
+}
 export function parseRoute(path: string): Route | null {
   const segments = path.split('/').filter(Boolean);
   if (segments.length < 4 || segments.length > 6 || segments[0] !== 'civilization' || !['5', '6', '7'].includes(segments[1])) return null;

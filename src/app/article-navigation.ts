@@ -1,5 +1,5 @@
 import { createSignal, createMemo, createDeferred } from 'solid-js';
-import { href, articlePath, packId, type Route, type Catalog } from './model';
+import { articleHref, articlePath, packId, type Route, type Catalog } from './model';
 import { indexCatalog, searchCatalog, yieldToInput } from './search';
 import type { createChapterState } from './chapter-state';
 
@@ -27,7 +27,7 @@ export function createArticleNavigation(source: { route: () => Route | null; cat
     };
     return import.meta.env.SSR ? compute() : yieldToInput().then(compute);
   });
-  const itemLink = (path: string) => { const [section, id] = path.split('/'); return href({ ...route()!, section, id }); };
+  const itemLink = (path: string) => articleHref(route()!, path);
   function updateQuery(value: string, composing: boolean) {
     if (!composing && !searchQuery().trim() && value.trim()) chapterState.saveBrowseList();
     setQuery(value);
