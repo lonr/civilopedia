@@ -74,8 +74,10 @@ for (const path of routes) {
 const checked = new Map<string, { bytes: number; sha256: string }>();
 for (const pack of packs) {
   assert.equal(pack.version, library.version); let bytes = 0;
-  const assetUrls = new Set(pack.assets.map(asset => asset.url));
+  const assetUrls = new Set<string>();
   for (const asset of pack.assets) {
+    assert.ok(!assetUrls.has(asset.url), `Duplicate asset URL in offline pack: ${pack.id} (${asset.url})`);
+    assetUrls.add(asset.url);
     assert.match(asset.url, /^\/(?:content|media)\//); assert.ok(!asset.url.endsWith('.html'));
     if (!checked.has(asset.url)) { const data = readFileSync(resolve(root, '.' + asset.url)); checked.set(asset.url, { bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') }); }
     assert.deepEqual(checked.get(asset.url), { bytes: asset.bytes, sha256: asset.sha256 }); bytes += asset.bytes;

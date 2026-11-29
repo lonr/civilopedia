@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-test('release gate verifies deployed manifests and rejects unlisted files', t => {
+test('release gate rejects invalid manifests and unlisted files', t => {
   const root = mkdtempSync(join(tmpdir(), 'civilopedia-verify-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   function json(path: string, value: unknown) {
@@ -55,6 +55,16 @@ test('release gate verifies deployed manifests and rejects unlisted files', t =>
   json(manifest, { ...pack, assets: [] });
   verify(/Incorrect deployed manifest/);
   json(manifest, pack);
-  json(client + base + '/translations.json', {});
+  const translations = client + base + '/translations.json';
+  json(translations, {});
   verify(/Unexpected deployed file: .*translations\.json/);
+  rmSync(join(root, translations));
+
+  const duplicatePack = { ...pack, assets: [asset, asset], bytes: 2 * asset.bytes };
+  const duplicateLibrary = { ...library, downloads: { [id]: { files: 2, bytes: duplicatePack.bytes } } };
+  json('generated/packs.json', [duplicatePack]);
+  json(manifest, duplicatePack);
+  json('generated/public/library.json', duplicateLibrary);
+  json(client + '/library.json', duplicateLibrary);
+  verify(/Duplicate asset URL in offline pack: 6\/standard\/en-US/);
 });
