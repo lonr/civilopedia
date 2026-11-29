@@ -113,6 +113,6 @@ BUILD_GAME=5 pnpm test:browser
 
 `artifacts/research/civ5-coverage.json` records per-key missing, fallback and unavailable lists, capture hashes, native field checks, numbered prose checks, missing portraits, absent native artwork requests and acceptance flags.
 
-On 2026-11-29, the scoped V build and its static verifier passed. The separate `BUILD_GAME=5 pnpm verify:civ5` page audit failed on the German home article because it expects an English preview notice. The scoped Chrome suite stopped at the breadcrumb entry-list scrolling assertion, before the offline restart checks.
+On 2026-11-29, the scoped V build and its static verifier passed. The dedicated `BUILD_GAME=5 pnpm verify:civ5` page audit passed for all 19,785 articles across three profiles and five languages, including chapter introductions. It checked pilot profile status and rendered noindex metadata. The scoped Chrome suite stopped at the breadcrumb entry-list scrolling assertion, before the offline restart checks.
 
 Outstanding release checks are a matched live-game review of native panels and grammar, and visual sampling of the expanded portrait inventory. No missing translation keys or English fallback remain in the current five-language audit. Requested portrait extraction coverage alone does not certify all possible UI artwork or font glyphs.

@@ -8,7 +8,7 @@ import { siteLocale } from '../site-locales.ts';
 const nice = (text: string) => readableKey(text.replace(/^(?:TXT_KEY_|LOC_)/, ''));
 // Native V lists chapter introductions together under Home. Present each in
 // its own chapter so every chapter entry point shares the same introduction.
-const pageRoute = (page: { section: string; id: string }) => {
+export const civ5PageRoute = (page: { section: string; id: string }) => {
   const section = page.section === 'home' ? page.id : page.section;
   return { section, path: slug(section) + '/' + (page.section === 'home' && page.id !== 'home' ? 'intro' : slug(page.id)) };
 };
@@ -27,8 +27,8 @@ export function loadCiv5Datasets(bundle: GameData): Dataset[] {
       return icon;
     };
     const portraitFor = (key: string) => nativeImage(bundle, key.startsWith('icons/') ? art.icons[key.slice(6)]?.small : art.portraits[key]);
-    const referencePaths = new Map<string, string>(inventory.pages.map((page: any) => [page.key, pageRoute(page).path]));
-    const introductions = new Set<string>(inventory.pages.filter((page: any) => page.section === 'home').map((page: any) => pageRoute(page).path));
+    const referencePaths = new Map<string, string>(inventory.pages.map((page: any) => [page.key, civ5PageRoute(page).path]));
+    const introductions = new Set<string>(inventory.pages.filter((page: any) => page.section === 'home').map((page: any) => civ5PageRoute(page).path));
     const sectionTitles = new Map<string, string>(inventory.pages.filter((page: any) => page.section === 'home')
       .map((page: any) => [page.id, page.name]));
     const english = read(join(directory, 'locales/en-US.json'));
@@ -49,7 +49,7 @@ export function loadCiv5Datasets(bundle: GameData): Dataset[] {
       const map = new Map<string, Article>();
       for (const entry of inventory.pages) {
         const { t, missing, fallback } = civ5Localizer(translations, english, locale, entry.nativeExpressions ?? {});
-        const { path, section: sectionId } = pageRoute(entry);
+        const { path, section: sectionId } = civ5PageRoute(entry);
         const title = t(entry.name);
         if (!Array.isArray(entry.chapters)) throw new Error('V bundle lacks native prose; re-export with tools/data/civ5/capture.py');
         const numberedHistory = entry.layout === 'Civilizations' || entry.layout === 'Leaders';
