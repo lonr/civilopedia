@@ -18,6 +18,33 @@ def normalize(builder, identifier, content, locales, portraits, chapter, provena
                     provenance, len(content['pages']), {'audit.json': audit})
 
 
+def load_artwork(directory, audit, profile, source, content):
+    if audit['candidate'] != record(source / 'manifest.json', 'manifest.json'):
+        raise ValueError('Wrong V artwork candidate: ' + profile)
+
+    pages = content['pages']
+    absent = [page['key'] for page in pages if not page.get('artwork')]
+    requests = {page['key']: page['artwork'] for page in pages + content.get('artworkRequests', [])
+                if page.get('artwork')}
+    expected = set(requests) | {'icons/' + name for name in content.get('inlineIcons', [])}
+    if (audit['missing'] != {} or audit['requested'] != len(expected)
+            or audit['resolved'] != len(expected) or sorted(audit['withoutRequest']) != sorted(absent)):
+        raise ValueError('Incomplete V artwork coverage: ' + profile)
+
+    rows = read(directory / 'artwork-report.json')
+    if set(rows) != {profile + '/' + key for key in expected}:
+        raise ValueError('V artwork report differs from captured requests: ' + profile)
+    portraits = {}
+    for key in sorted(expected):
+        row = rows[profile + '/' + key]
+        if (row['profile'] != profile or row['key'] != key
+                or (key in requests and requests[key] != {'atlas': row['atlas'], 'index': row['index']})):
+            raise ValueError(f'Wrong V artwork reference: {profile}/{key}')
+        image = row['sprite']['image'] if row.get('sprite') else row['image']
+        portraits[key] = (check(directory, image), row)
+    return portraits
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for identifier, _ in PROFILES['5']:
@@ -28,17 +55,15 @@ def main():
     parser.add_argument('--output', type=Path, default=ROOT / 'data/civ5')
     parser.add_argument('--replace', action='store_true')
     args = parser.parse_args()
-    portraits, audits = {}, {}
+    directories = {}
     for directory in args.artwork:
-        for key, row in read(directory / 'artwork-report.json').items():
-            if key in portraits:
-                raise ValueError('Duplicate V artwork reference: ' + key)
-            image = row['sprite']['image'] if row.get('sprite') else row['image']
-            portraits[key] = (check(directory, image), row)
         audit = read(directory / 'artwork-coverage.json')
-        source = getattr(args, audit['profile'].replace('-', '_'))
-        check(source, audit['candidate'])
-        audits[audit['profile']] = audit
+        profile = audit['profile']
+        if profile in directories:
+            raise ValueError('Duplicate V artwork coverage: ' + profile)
+        directories[profile] = (directory, audit)
+    if set(directories) != set(dict(PROFILES['5'])):
+        raise ValueError('Expected V artwork coverage for every profile')
     chapters = read(args.chapters)
     if record(args.chapter_image, chapters['image']['path']) != chapters['image']:
         raise ValueError('Invalid V chapter sprite')
@@ -52,7 +77,7 @@ def main():
                 check(source, file)
             content = read(source / 'inventory.json')
             locales = {file.stem: read(file) for file in sorted((source / 'locales').glob('*.json'))}
-            selected = {key[len(identifier) + 1:]: value for key, value in portraits.items() if key.startswith(identifier + '/')}
+            selected = load_artwork(*directories[identifier], identifier, source, content)
             normalize(builder, identifier, content, locales, selected, (args.chapter_image, chapters),
                       {'capture': manifest, 'source': record(source / 'manifest.json', 'manifest.json')},
                       read(source / 'localization-report.json'))
