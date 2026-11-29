@@ -105,9 +105,8 @@ body::before {
     content: '';
     position: fixed;
     z-index: -1;
-    /* Keep the artwork at the bottom when mobile browser controls retract. */
-    inset-block-start: 100svh;
-    translate: 0 -100%;
+    /* Bottom anchoring lets Chrome compensate for the collapsing address bar. */
+    bottom: 0;
     right: 0;
     inline-size: min(88%, 1440px);
     aspect-ratio: 1844 / 853;
