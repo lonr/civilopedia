@@ -107,9 +107,11 @@ async function checkChapterOrder(tab: import('playwright-core').Page, game: stri
   await linksForTooltip.nth(1).click();
   await tab.waitForURL(origin + destination!);
   await tab.locator('main > [aria-busy="false"]').waitFor();
+  await tab.waitForFunction(() => document.activeElement?.id === 'article-title');
   await tab.locator('#search').fill('');
-  await tab.locator('.article-list a[aria-current]').waitFor();
-  assert.equal(await tab.locator('.article-list a[aria-current]').getAttribute('href'), destination);
+  const activeEntry = tab.locator('#article-results a[aria-current]');
+  await activeEntry.waitFor();
+  assert.equal(await activeEntry.getAttribute('href'), destination);
   assert.equal(await tab.locator('.chapter-grid').count(), 0);
   assert.equal(await tab.locator('.breadcrumb > ol > li').count(), 2);
   checks.push(`Civilization ${game}: chapter navigation opens an article and hides overview links`);
@@ -150,7 +152,11 @@ async function checkChapterResume() {
   const tab = await context.newPage();
   observe(tab);
   const route = parseRoute(warrior)!;
-  const chapter = (section: string, picker = false) => tab.locator(`${picker ? '.chapter-picker' : '.chapter-nav'} a[href*="/${section}/"]`);
+  const chapter = (section: string, picker = false) => {
+    const mobile = tab.viewportSize()!.width <= 850;
+    const navigation = picker ? mobile ? '[aria-labelledby=browse-tab-chapter]' : '.chapter-picker' : '.chapter-nav';
+    return tab.locator(`${navigation} a[href*="/${section}/"]`);
+  };
   const scroller = tab.locator('.entry-picker .breadcrumb-picker-scroll');
   const chapterButton = tab.locator('.breadcrumb-chapter');
   const rail = tab.locator('#article-results');
@@ -247,7 +253,8 @@ async function checkChapterResume() {
     await switchTo('technologies', technologies);
     await switchTo('units', warrior, true);
     await tab.locator('.breadcrumb-entry').click();
-    assert.equal(await scroller.evaluate(list => list.scrollTop), pickerTop, 'Mobile chapter resume restores entry scroll after reload');
+    assert.equal(await tab.locator('[aria-labelledby=browse-tab-entry] #mobile-article-results').evaluate((list, top) =>
+      list.scrollTop === Math.min(top, list.scrollHeight - list.clientHeight), pickerTop), true, 'Mobile chapter resume restores entry scroll within the shared list');
     await tab.keyboard.press('Escape');
     await tab.setViewportSize({ width: 1440, height: 900 });
 
@@ -270,119 +277,101 @@ async function checkChapterResume() {
 
 async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
   const startingURL = tab.url(), viewport = tab.viewportSize()!;
-  for (const width of [320, 390, 1440]) {
-    await tab.setViewportSize({ width, height: 844 });
-    await tab.goto(startingURL); await tab.locator('[data-hydrated="true"]').waitFor();
-    await tab.evaluate(() => window.scrollTo(0, 24));
-    await tab.evaluate(() => new Promise(requestAnimationFrame));
-    const chapterButton = tab.locator('.breadcrumb-chapter'), entryButton = tab.locator('.breadcrumb-entry');
-    const checkSelectionScroll = async (before: number) => {
-      await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      const { top, max } = await tab.evaluate(() => ({ top: scrollY, max: document.documentElement.scrollHeight - innerHeight }));
-      assert.equal(top, Math.min(before, Math.max(0, max)), 'Breadcrumb selection preserves the page scroll position');
-    };
+  const width = 1440;
+  await tab.setViewportSize({ width, height: 844 });
+  await tab.goto(startingURL); await tab.locator('[data-hydrated="true"]').waitFor();
+  await tab.evaluate(() => window.scrollTo(0, 24));
+  await tab.evaluate(() => new Promise(requestAnimationFrame));
+  const chapterButton = tab.locator('.breadcrumb-chapter'), entryButton = tab.locator('.breadcrumb-entry');
+  const checkSelectionScroll = async (before: number) => {
+    await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const { top, max } = await tab.evaluate(() => ({ top: scrollY, max: document.documentElement.scrollHeight - innerHeight }));
+    assert.equal(top, Math.min(before, Math.max(0, max)), 'Breadcrumb selection preserves the page scroll position');
+  };
+  await chapterButton.click();
+  await tab.locator('.chapter-picker a').first().waitFor();
+  const chapters = await tab.locator('.chapter-picker a').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname));
+  const topChapters = await tab.locator('.chapter-nav a').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname));
+  assert.deepEqual(chapters, topChapters, 'Breadcrumb picker preserves complete native chapter order');
+  const panel = await tab.locator('.chapter-picker').boundingBox();
+  assert.ok(panel && panel.x >= 0 && panel.y >= 0 && panel.x + panel.width <= width && panel.y + panel.height <= 844, 'Chapter picker stays inside the viewport');
+  const chapterAligned = await tab.locator('.chapter-picker a').first().evaluate(link => {
+    const style = getComputedStyle(link);
+    const first = link.firstElementChild!.getBoundingClientRect();
+    const box = link.getBoundingClientRect();
+    return Math.round(first.left - box.left) === Math.round(parseFloat(style.borderInlineStartWidth) + parseFloat(style.paddingInlineStart));
+  });
+  assert.equal(chapterAligned, true, 'Chapter picker items are start-aligned rather than horizontally centered');
+  await tab.keyboard.press('Escape');
+  assert.equal(await chapterButton.evaluate(element => element === document.activeElement), true);
+  for (const height of [480, 1800]) {
+    await tab.setViewportSize({ width, height });
     await chapterButton.click();
-    await tab.locator('.chapter-picker a').first().waitFor();
-    const chapters = await tab.locator('.chapter-picker a').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname));
-    const topChapters = await tab.locator('.chapter-nav a').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname));
-    assert.deepEqual(chapters, topChapters, 'Breadcrumb picker preserves complete native chapter order');
-    const panel = await tab.locator('.chapter-picker').boundingBox();
-    assert.ok(panel && panel.x >= 0 && panel.y >= 0 && panel.x + panel.width <= width && panel.y + panel.height <= 844, 'Chapter picker stays inside the viewport');
+    const chapterList = tab.locator('.chapter-picker .breadcrumb-picker-scroll');
+    await chapterList.waitFor();
+    const overflow = await chapterList.evaluate(list => list.scrollHeight > list.clientHeight);
+    const bounds = (await tab.locator('.chapter-picker').boundingBox())!;
+    assert.equal(overflow, height === 480);
+    if (overflow) assert.equal(bounds.height, height - 24, 'Long chapter lists use the available viewport height');
+    else assert.ok(bounds.height < height - 24, 'Short chapter lists fit their content');
     await tab.keyboard.press('Escape');
-    assert.equal(await chapterButton.evaluate(element => element === document.activeElement), true);
-    if (width === 1440) {
-      for (const height of [480, 1800]) {
-        await tab.setViewportSize({ width, height });
-        await chapterButton.click();
-        const chapterList = tab.locator('.chapter-picker .breadcrumb-picker-scroll');
-        await chapterList.waitFor();
-        const overflow = await chapterList.evaluate(list => list.scrollHeight > list.clientHeight);
-        const bounds = (await tab.locator('.chapter-picker').boundingBox())!;
-        assert.equal(overflow, height === 480);
-        if (overflow) assert.equal(bounds.height, height - 24, 'Long chapter lists use the available viewport height');
-        else assert.ok(bounds.height < height - 24, 'Short chapter lists fit their content');
-        await tab.keyboard.press('Escape');
-      }
-      await tab.setViewportSize({ width, height: 844 });
-    }
-    await entryButton.click();
-    await tab.locator('.entry-picker a').first().waitFor();
-    const entryBounds = await tab.locator('.entry-picker').boundingBox();
-    assert.ok(entryBounds && entryBounds.x >= 0 && entryBounds.y >= 0 && entryBounds.x + entryBounds.width <= width && entryBounds.y + entryBounds.height <= 844, 'Entry picker stays inside the viewport');
-    const currentSection = new URL(tab.url()).pathname.split('/')[5];
-    assert.equal(await tab.locator('.entry-picker a').evaluateAll((links, section) => links.every(link => new URL((link as HTMLAnchorElement).href).pathname.split('/')[5] === section), currentSection), true);
-    assert.equal(await tab.locator('.entry-picker a[aria-current="page"]').count(), 1);
-    const entries = tab.locator('.entry-picker .breadcrumb-picker-scroll');
-    const entryListScroll = await entries.evaluate(list => { list.scrollTop = 160; return list.scrollTop; });
-    assert.ok(entryListScroll > 0, 'The entry list can scroll');
-    const reopenEntries = async () => {
-      await entries.waitFor({ state: 'detached' });
-      await entryButton.click();
-      await entries.waitFor();
-      assert.equal(await entries.evaluate(list => list.scrollTop), entryListScroll, 'Reopening restores the entry list scroll position');
-    };
-    await tab.keyboard.press('Escape');
-    await reopenEntries();
-    const siblings = tab.locator('.entry-picker a:not([aria-current])');
-    const sibling = siblings.nth(await siblings.evaluateAll(links => links.findIndex(link => {
-      const row = link.getBoundingClientRect(), list = link.closest('.breadcrumb-picker-scroll')!.getBoundingClientRect();
-      return row.top >= list.top && row.bottom <= list.bottom;
-    })));
-    const destination = await sibling.getAttribute('href');
-    const entryScroll = await tab.evaluate(() => scrollY);
-    await sibling.click(); await tab.waitForURL(origin + destination!);
-    await tab.waitForFunction(() => !document.querySelector('.entry-picker')?.matches(':popover-open'));
-    await checkSelectionScroll(entryScroll);
-    assert.equal(await tab.locator('.breadcrumb-entry > span:not([aria-hidden="true"])').innerText(), await tab.locator('h1').innerText());
-    await reopenEntries();
-    await tab.keyboard.press('Escape');
-    await chapterButton.click();
-    const otherChapter = tab.locator('.chapter-picker a:not([aria-current])').first();
-    const chapterDestination = await otherChapter.getAttribute('href');
-    await otherChapter.click(); await tab.waitForURL(origin + chapterDestination!);
-    await tab.waitForFunction(() => !document.querySelector('.chapter-picker')?.matches(':popover-open'));
-    await tab.waitForFunction(() => document.activeElement?.id === 'article-title');
-    assert.equal(await tab.locator('.breadcrumb-chapter .breadcrumb-chevron').count(), 1, 'The chapter picker has a visible dropdown indicator');
-    if (width <= 850) {
-      assert.equal(await entryButton.evaluate(element => getComputedStyle(element).fontWeight), '400');
-      const chapterBounds = (await chapterButton.boundingBox())!;
-      const searchBounds = (await tab.locator('.breadcrumb-search').boundingBox())!;
-      assert.ok(Math.abs(searchBounds.y - chapterBounds.y) < 3, 'Search aligns with the first breadcrumb row');
-      const pageLayout = () => tab.locator('.article-heading').evaluate(heading => ({
-        articleTop: heading.getBoundingClientRect().top + scrollY,
-        pageHeight: document.documentElement.scrollHeight,
-      }));
-      const closedLayout = await pageLayout();
-      await tab.locator('.breadcrumb-search').click();
-      await tab.waitForFunction(() => document.activeElement?.id === 'mobile-search');
-      assert.equal(await tab.locator('.rail').isVisible(), false);
-      assert.equal(await tab.locator('#mobile-article-results').isVisible(), true);
-      assert.equal(await chapterButton.isVisible(), false, 'Search occupies the breadcrumb row');
-      await tab.waitForFunction(() => {
-        const panel = document.getElementById('breadcrumb-search-panel')!.getBoundingClientRect();
-        return Math.abs(panel.bottom - (innerHeight - 16)) < 2;
-      });
-      const alignment = await tab.locator('.breadcrumb #mobile-search').evaluate(input => {
-        const bar = input.closest('.breadcrumb')!.getBoundingClientRect(), field = input.getBoundingClientRect();
-        const panel = document.getElementById('breadcrumb-search-panel')!.getBoundingClientRect();
-        const close = input.closest('.rail-controls')!.querySelector('.search-close')!.getBoundingClientRect();
-        return Math.abs(field.top - bar.top) < 1 && Math.abs(panel.top - field.bottom - 4) < 1
-          && Math.abs(field.left - panel.left) < 1 && Math.abs(field.right - panel.right) < 1
-          && Math.abs(close.right - field.right) < 1 && close.width >= 44;
-      });
-      assert.equal(alignment, true, 'The search field and results panel share their side edges, with the close button inside the field outline');
-      assert.deepEqual(await pageLayout(), closedLayout, 'Expanded search preserves article position and page height');
-    } else {
-      assert.equal(await tab.locator('.breadcrumb-search').isVisible(), false);
-      assert.equal(await tab.locator('.rail').isVisible(), true);
-    }
-    assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   }
-  await tab.setViewportSize({ width: 390, height: 844 });
-  await tab.locator('.brand-seal').click(); await tab.waitForURL(origin + '/');
-  await tab.locator('.game-card a').first().click();
-  await tab.locator('.breadcrumb-search').waitFor();
-  assert.equal(await tab.locator('.breadcrumb-search').getAttribute('aria-expanded'), 'false', 'Returning from home leaves mobile search closed');
+  await tab.setViewportSize({ width, height: 844 });
+  await entryButton.click();
+  await tab.locator('.entry-picker a').first().waitFor();
+  const entryBounds = await tab.locator('.entry-picker').boundingBox();
+  assert.ok(entryBounds && entryBounds.x >= 0 && entryBounds.y >= 0 && entryBounds.x + entryBounds.width <= width && entryBounds.y + entryBounds.height <= 844, 'Entry picker stays inside the viewport');
+  const currentSection = new URL(tab.url()).pathname.split('/')[5];
+  assert.equal(await tab.locator('.entry-picker a').evaluateAll((links, section) => links.every(link => new URL((link as HTMLAnchorElement).href).pathname.split('/')[5] === section), currentSection), true);
+  assert.equal(await tab.locator('.entry-picker a[aria-current="page"]').count(), 1);
+  const entries = tab.locator('.entry-picker .breadcrumb-picker-scroll');
+  const pickerSpacing = await entries.evaluate(list => {
+    const group = list.querySelector('details.entry-group');
+    if (!group) return { hasGroup: false, groupToItem: 0, samePadding: true, matchesEm: true, ulMarginStart: '16px' };
+    const summary = group.querySelector(':scope > summary')!;
+    const ul = group.querySelector(':scope > ul')!;
+    const item = group.querySelector('a')!;
+    const sStyle = getComputedStyle(summary), aStyle = getComputedStyle(item);
+    const expected = parseFloat(aStyle.fontSize) * 0.4;
+    return {
+      hasGroup: true,
+      groupToItem: Math.round(item.getBoundingClientRect().top - summary.getBoundingClientRect().bottom),
+      samePadding: sStyle.paddingBlockStart === aStyle.paddingBlockStart && sStyle.paddingBlockEnd === aStyle.paddingBlockEnd,
+      matchesEm: Math.abs(parseFloat(aStyle.paddingBlockStart) - expected) < 0.1,
+      ulMarginStart: getComputedStyle(ul).marginInlineStart,
+    };
+  });
+  assert.deepEqual(pickerSpacing, { hasGroup: true, groupToItem: 0, samePadding: true, matchesEm: true, ulMarginStart: '16px' }, 'Entry picker uses collapsible EntryGroup with 0.4em vertical padding and 16px guide margin');
+  const entryListScroll = await entries.evaluate(list => { list.scrollTop = 160; return list.scrollTop; });
+  assert.ok(entryListScroll > 0, 'The entry list can scroll');
+  const reopenEntries = async () => {
+    await entries.waitFor({ state: 'detached' });
+    await entryButton.click();
+    await entries.waitFor();
+    assert.equal(await entries.evaluate(list => list.scrollTop), entryListScroll, 'Reopening restores the entry list scroll position');
+  };
+  await tab.keyboard.press('Escape');
+  await reopenEntries();
+  const siblings = tab.locator('.entry-picker a:not([aria-current])');
+  const sibling = siblings.nth(await siblings.evaluateAll(links => links.findIndex(link => {
+    const row = link.getBoundingClientRect(), list = link.closest('.breadcrumb-picker-scroll')!.getBoundingClientRect();
+    return row.top >= list.top && row.bottom <= list.bottom;
+  })));
+  const destination = await sibling.getAttribute('href');
+  const entryScroll = await tab.evaluate(() => scrollY);
+  await sibling.click(); await tab.waitForURL(origin + destination!);
+  await tab.waitForFunction(() => !document.querySelector('.entry-picker')?.matches(':popover-open'));
+  await checkSelectionScroll(entryScroll);
+  assert.equal(await tab.locator('.breadcrumb-entry > span:not([aria-hidden="true"])').innerText(), await tab.locator('h1').innerText());
+  await reopenEntries();
+  await tab.keyboard.press('Escape');
+  await chapterButton.click();
+  const otherChapter = tab.locator('.chapter-picker a:not([aria-current])').first();
+  const chapterDestination = await otherChapter.getAttribute('href');
+  await otherChapter.click(); await tab.waitForURL(origin + chapterDestination!);
+  await tab.waitForFunction(() => !document.querySelector('.chapter-picker')?.matches(':popover-open'));
+  await tab.waitForFunction(() => document.activeElement?.id === 'article-title');
+  assert.equal(await tab.locator('.breadcrumb-chapter .breadcrumb-chevron').count(), 1, 'The chapter picker has a visible dropdown indicator');
   await tab.setViewportSize(viewport); await tab.goto(startingURL); await tab.locator('[data-hydrated="true"]').waitFor();
   checks.push('Breadcrumb pickers preserve native chapter order, keep page scroll during entry selection, fit chapters to the available height, and restore entry scroll after dismissal and selection');
 }
@@ -406,18 +395,150 @@ async function checkWrappedBreadcrumb(tab: import('playwright-core').Page) {
     return { entryWraps: entry.top >= chapter.bottom, iconsFollowText, iconsMatch, separatorAbsent: separator.content === 'none' };
   });
   assert.deepEqual(geometry, { entryWraps: true, iconsFollowText: true, iconsMatch: true, separatorAbsent: true });
-  await tab.locator('.breadcrumb-chapter .breadcrumb-chevron').click();
-  await tab.locator('.chapter-picker:popover-open').waitFor();
+  const dialog = tab.getByRole('dialog', { name: 'Browse' });
+  const headerRow = dialog.locator('.browse-header');
+  const close = dialog.getByRole('button', { name: 'Close', exact: true });
+  const originalLayout = await tab.locator('.article-heading').evaluate(element => ({
+    top: element.getBoundingClientRect().top + scrollY, height: document.documentElement.scrollHeight,
+  }));
+  const search = tab.locator('.breadcrumb-search');
+  const chapter = tab.locator('.breadcrumb-chapter');
+  const entry = tab.locator('.breadcrumb-entry');
+  const chapterBounds = (await chapter.boundingBox())!;
+  assert.equal((await search.boundingBox())!.y, chapterBounds.y, 'Search aligns with the first breadcrumb row');
+  const dialogSize = await tab.evaluate(() => ({ x: 0, y: 0, width: document.documentElement.clientWidth, height: visualViewport!.height }));
+  let header: Awaited<ReturnType<typeof headerRow.boundingBox>> = null;
+  for (const [trigger, tabName] of [[chapter, 'Chapter'], [entry, 'Entry'], [search, 'Search']] as const) {
+    await trigger.click();
+    const selected = dialog.getByRole('tab', { name: tabName, selected: true });
+    await selected.waitFor();
+    assert.deepEqual(await dialog.boundingBox(), dialogSize);
+    assert.ok((await close.boundingBox())!.width >= 44);
+    assert.equal(await dialog.getByRole('heading', { name: 'Browse', exact: true }).count(), 0);
+    if (header) assert.deepEqual(await headerRow.boundingBox(), header, 'All tabs share the same compact header');
+    else header = await headerRow.boundingBox();
+    await close.click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await trigger.evaluate(button => button === document.activeElement), true);
+  }
+  assert.deepEqual(await tab.locator('.article-heading').evaluate(element => ({
+    top: element.getBoundingClientRect().top + scrollY, height: document.documentElement.scrollHeight,
+  })), originalLayout, 'Opening and dismissing the dialog preserves the article layout');
+  await chapter.click();
+  const chapterTab = dialog.getByRole('tab', { name: 'Chapter' });
+  assert.deepEqual(await dialog.getByRole('tabpanel').getByRole('link').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname)),
+    await tab.locator('.chapter-nav a').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname)));
+  await chapterTab.press('ArrowRight');
+  const entryTab = dialog.getByRole('tab', { name: 'Entry', selected: true });
+  await entryTab.waitFor();
+  assert.equal(await entryTab.evaluate(element => element === document.activeElement), true);
+  const list = dialog.locator('#mobile-article-results');
+  assert.equal(await list.locator('a[aria-current="page"]').innerText(), await tab.locator('#article-title').innerText());
+  const sectionLabel = dialog.locator('.browse-section-label');
+  const entryBar = dialog.locator('.browse-section-bar');
+  const entrySearch = dialog.getByRole('button', { name: 'Search articles', exact: true });
+  const query = dialog.getByRole('searchbox');
+  assert.equal(await query.count(), 0, 'Entry shows a compact search control');
+  const tabHeader = (await headerRow.boundingBox())!;
+  const bar = (await entryBar.boundingBox())!;
+  const button = (await entrySearch.boundingBox())!;
+  const label = (await sectionLabel.boundingBox())!;
+  const barBorder = await entryBar.evaluate(row => {
+    const style = getComputedStyle(row);
+    return { style: style.borderBlockEndStyle, width: parseFloat(style.borderBlockEndWidth), color: style.borderBlockEndColor };
+  });
+  assert.equal(barBorder.style, 'solid', 'The pinned row has a bottom border');
+  assert.ok(barBorder.width > 0, 'The pinned row has a visible bottom border');
+  assert.equal(bar.y, tabHeader.y + tabHeader.height, 'The pinned row sits flush below the tab header');
+  assert.equal(button.x + button.width, bar.x + bar.width, 'Search sits at the end of the pinned bar');
+  const center = (bounds: { y: number; height: number }) => bounds.y + bounds.height / 2;
+  const barInnerCenter = bar.y + (bar.height - barBorder.width) / 2;
+  assert.equal(center(button), barInnerCenter, 'The search button is vertically centered in the pinned row');
+  assert.equal(center(label), barInnerCenter, 'The header label is vertically centered in the pinned row');
+  const chapterName = await sectionLabel.innerText();
+  const group = list.locator('.entry-group > summary').last();
+  const groupName = await group.innerText();
+  const alignment = await group.evaluate(summary => {
+    const row = summary.closest('.browse-panel')!.querySelector('.browse-section-bar')!;
+    const label = row.querySelector('.browse-section-label')!;
+    const button = row.querySelector('.browse-search')!;
+    const textStart = (element: Element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      return text.getBoundingClientRect().left;
+    };
+    const labelStyle = getComputedStyle(label), buttonStyle = getComputedStyle(button);
+    return {
+      matchesList: labelStyle.fontSize === getComputedStyle(summary).fontSize && textStart(label) === textStart(summary),
+      evenPadding: labelStyle.paddingBlockStart === labelStyle.paddingBlockEnd
+        && labelStyle.paddingBlockStart === buttonStyle.paddingBlockStart
+        && labelStyle.paddingBlockEnd === buttonStyle.paddingBlockEnd,
+    };
+  });
+  assert.deepEqual(alignment, { matchesList: true, evenPadding: true });
+  const sectionTop = (await sectionLabel.boundingBox())!.y;
+  const entryListTop = (await list.boundingBox())!.y;
+  const mobileSpacing = await list.evaluate(nav => {
+    const summary = nav.querySelector('.entry-group > summary')!;
+    const item = nav.querySelector('.entry-group a')!;
+    const sStyle = getComputedStyle(summary), aStyle = getComputedStyle(item);
+    const expected = parseFloat(aStyle.fontSize) * 0.4;
+    return {
+      matchesEm: Math.abs(parseFloat(aStyle.paddingBlockStart) - expected) < 0.1,
+      samePadding: sStyle.paddingBlockStart === aStyle.paddingBlockStart && sStyle.paddingBlockEnd === aStyle.paddingBlockEnd,
+      minHeight: aStyle.minBlockSize,
+    };
+  });
+  assert.deepEqual(mobileSpacing, { matchesEm: true, samePadding: true, minHeight: '0px' }, 'Mobile entry list matches desktop 0.4em article-list vertical spacing');
+  const groupTop = await group.evaluate(summary => {
+    const list = summary.closest('nav')!;
+    list.scrollTop += summary.getBoundingClientRect().top - list.getBoundingClientRect().top + 2;
+    return list.scrollTop;
+  });
+  assert.ok(groupTop > 0);
+  await sectionLabel.filter({ hasText: groupName }).waitFor();
+  assert.equal((await sectionLabel.boundingBox())!.y, sectionTop, 'The group name replaces the chapter name in the fixed bar');
+  await entryTab.press('End');
+  await dialog.getByRole('tab', { name: 'Search', selected: true }).waitFor();
+  assert.equal(await list.evaluate(element => element.scrollTop), groupTop, 'Blank Search shares Entry’s scroll position');
+  assert.equal((await query.boundingBox())!.y, label.y, 'The search field takes the pinned bar’s row');
+  assert.equal((await list.boundingBox())!.y, entryListTop, 'Switching between Entry and Search does not shift the list');
+  const searchBarStyle = await dialog.locator('.browse-panel .rail-search').evaluate(bar => {
+    const style = getComputedStyle(bar);
+    return { paddingTop: style.paddingBlockStart, paddingBottom: style.paddingBlockEnd, borderBottomColor: style.borderBlockEndColor };
+  });
+  assert.deepEqual(searchBarStyle, { paddingTop: '4px', paddingBottom: '4px', borderBottomColor: 'rgba(0, 0, 0, 0)' }, 'Active mobile search uses 4px vertical padding and a transparent bottom border');
+  assert.equal(await sectionLabel.count(), 0, 'The expanded field uses the full row');
+  await list.evaluate(element => { element.scrollTop = 0; });
+  await dialog.getByRole('tab', { name: 'Entry' }).click();
+  await sectionLabel.filter({ hasText: chapterName }).waitFor();
+  await entrySearch.click();
+  await dialog.getByRole('tab', { name: 'Search', selected: true }).waitFor();
+  await tab.waitForFunction(() => document.activeElement?.id === 'mobile-search');
+  const focusStyle = await query.evaluate(input => {
+    const focused = getComputedStyle(input);
+    const { outlineStyle, borderBottomColor, borderBottomWidth } = focused;
+    (input as HTMLElement).blur();
+    return { outlineStyle, borderBottomWidth, highlighted: borderBottomColor !== getComputedStyle(input).borderBottomColor };
+  });
+  assert.deepEqual(focusStyle, { outlineStyle: 'none', borderBottomWidth: '1px', highlighted: true });
+  await query.fill('Harald');
+  await dialog.getByRole('tab', { name: 'Entry' }).click();
+  assert.equal(await query.count(), 0, 'Returning to Entry collapses the field');
+  await sectionLabel.filter({ hasText: chapterName }).waitFor();
+  await dialog.getByRole('tab', { name: 'Search' }).click();
+  assert.equal(await query.inputValue(), 'Harald', 'Search retains its query when returning from Entry');
+  const clear = dialog.getByRole('button', { name: 'Clear search' });
+  const clearBounds = (await clear.boundingBox())!;
+  assert.ok(clearBounds.width >= 48 && clearBounds.height >= 48);
+  await clear.click();
+  assert.equal(await query.inputValue(), '');
+  assert.equal(await query.evaluate(element => element === document.activeElement), true);
+  await dialog.getByRole('tab', { name: 'Entry' }).click();
+  await sectionLabel.filter({ hasText: chapterName }).waitFor();
   await tab.keyboard.press('Escape');
-  await tab.locator('.breadcrumb-entry .breadcrumb-chevron').click();
-  await tab.locator('.entry-picker:popover-open').waitFor();
-  await tab.keyboard.press('Escape');
-  await tab.locator('.breadcrumb-search').click();
-  const searchRow = await tab.locator('#mobile-search').boundingBox();
-  const results = await tab.locator('#breadcrumb-search-panel').boundingBox();
-  const bar = await tab.locator('.breadcrumb').boundingBox();
-  assert.ok(searchRow && results && bar && searchRow.y === bar.y && results.y < bar.y + bar.height, 'Search and its results occupy the space of the wrapped rows');
-  await tab.locator('.search-close').click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await chapter.evaluate(element => element === document.activeElement), true);
   await tab.setViewportSize({ width: 580, height: 844 });
   const singleRow = await trail.evaluate(list => {
     const [chapter, entry] = list.children;
@@ -425,8 +546,22 @@ async function checkWrappedBreadcrumb(tab: import('playwright-core').Page) {
       && getComputedStyle(entry, '::before').content === 'none';
   });
   assert.ok(singleRow, 'Both pickers share a row when they fit, with no separator');
+  await tab.setViewportSize({ width: 320, height: 844 });
+  await tab.goto(origin + '/civilization/6/gathering-storm/zh-Hans-CN/civilizations/leader-harald-alt/');
+  await tab.locator('[data-hydrated="true"]').waitFor();
+  await entry.click();
+  const localized = tab.getByRole('dialog', { name: '浏览' });
+  const current = localized.getByRole('tabpanel').locator('a[aria-current="page"]');
+  assert.equal(await current.innerText(), await tab.locator('#article-title').innerText());
+  assert.equal(await current.evaluate(link => {
+    const title = document.createRange();
+    title.selectNodeContents(link);
+    const row = link.getBoundingClientRect();
+    return [...title.getClientRects()].every(line => line.top >= row.top && line.bottom <= row.bottom && line.right <= row.right);
+  }), true, 'The full Chinese title fits in the current entry row');
+  await tab.keyboard.press('Escape');
   await tab.setViewportSize(viewport); await tab.goto(startingURL); await tab.locator('[data-hydrated="true"]').waitFor();
-  checks.push('Breadcrumb labels keep matching chevrons across single and wrapped rows, and search opens directly below the first row');
+  checks.push('Mobile Entry keeps a sticky group label and a search button in one row, expands and focuses search in that row, and preserves list state across tabs');
 }
 const game = paths.target === 'all' ? '7' : paths.target;
 const profiles = { '5': ['brave-new-world', 'base'], '6': ['gathering-storm', 'standard'], '7': ['antiquity', 'exploration'] }[game];
@@ -689,6 +824,14 @@ try {
       const intro = tab.locator('.article-list a[href$="/concepts/intro/"]');
       assert.equal(await intro.isVisible(), true);
       assert.equal(await intro.evaluate(element => element.closest('.entry-group') === null), true, 'Getting Started is outside General Concepts');
+      const spacing = await intro.evaluate(element => {
+        const list = element.closest('.article-list')!;
+        const summary = list.querySelector('.entry-group > summary')!;
+        const firstChild = list.querySelector('.entry-group a')!;
+        const a = element.getBoundingClientRect(), b = summary.getBoundingClientRect(), c = firstChild.getBoundingClientRect();
+        return { introToGroup: Math.round(b.top - a.bottom), groupToItem: Math.round(c.top - b.bottom), sameHeight: Math.round(a.height) === Math.round(b.height) };
+      });
+      assert.deepEqual(spacing, { introToGroup: 0, groupToItem: 0, sameHeight: true }, 'Standalone intro, group headers and entries share consistent vertical spacing');
       const links = await tab.locator('.article-list a').evaluateAll(elements => elements.slice(0, 5).map(element => new URL((element as HTMLAnchorElement).href).pathname.split('/').at(-2)));
       assert.deepEqual(links, ['intro', 'ages-1', 'attribute-1', 'projects', 'tiles-1'], 'VII rail uses native page sort indices');
       assert.equal(await tab.locator('.chapter-nav a[href*="/religion/"]').count(), age === 'modern' ? 0 : 1);
@@ -869,12 +1012,11 @@ try {
   if (paths.target === 'all' || game === '6') {
     const promotions = origin + '/civilization/6/rise-and-fall/en-US/unitpromotions/';
     const viewport = tab.viewportSize()!;
-    await tab.setViewportSize({ width: 579, height: 844 });
+    await tab.setViewportSize({ width: 860, height: 844 });
     await tab.goto(promotions + 'promotion-tactical-maintenance/');
     await tab.locator('[data-hydrated="true"]').waitFor();
-    await tab.mouse.move(32, 500);
-    await tab.mouse.wheel(0, 132);
-    await tab.waitForFunction(() => scrollY === 132);
+    await tab.evaluate(() => window.scrollTo(0, 132));
+    await tab.waitForFunction(() => scrollY === Math.min(132, document.documentElement.scrollHeight - innerHeight));
     const entryButton = tab.locator('.breadcrumb-entry');
     const picker = tab.locator('.entry-picker');
     for (const [title, id] of [['Long Range', 'promotion-long-range'], ['Tactical Maintenance', 'promotion-tactical-maintenance']]) {
@@ -1015,7 +1157,7 @@ try {
     await tab.getByRole('button', { name: '記事を検索', exact: true }).click();
     assert.equal(await tab.locator('#mobile-search').getAttribute('placeholder'), '記事を検索…');
     await tab.locator('#mobile-search').fill('印刷');
-    await tab.locator('#breadcrumb-search-panel').getByRole('status').filter({ hasText: /一致する記事/ }).waitFor();
+    await tab.locator('#mobile-navigation').getByRole('status').filter({ hasText: /一致する記事/ }).waitFor();
     await tab.getByRole('button', { name: '閉じる', exact: true }).click();
     await tab.setViewportSize(viewport);
     await tab.locator('#language').selectOption('en-US');
@@ -1283,13 +1425,13 @@ try {
   await tab.evaluate(() => window.scrollTo(0, 0));
   await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.equal(await tab.locator('.rail').isVisible(), false, 'The entire mobile rail is hidden');
-  assert.equal(await tab.locator('#breadcrumb-search-panel').isVisible(), false);
+  assert.equal(await tab.locator('#mobile-navigation').isVisible(), false);
   assert.equal(await tab.locator('#mobile-search').count(), 0, 'Closed mobile search does not duplicate navigation markup');
   await tab.locator('.breadcrumb-search').click();
   await tab.waitForFunction(() => document.activeElement?.id === 'mobile-search');
   assert.equal(await tab.locator('#mobile-article-results').isVisible(), true);
   assert.ok(await tab.locator('#mobile-article-results a:visible').count() > 0);
-  const searchPanel = tab.locator('#breadcrumb-search-panel');
+  const searchPanel = tab.locator('#mobile-navigation');
   const expandedHeight = (await searchPanel.boundingBox())!.height;
   const scrollPosition = await tab.evaluate(() => scrollY);
   await tab.evaluate(() => window.scrollTo(0, scrollY > 0 ? 0 : 80));
@@ -1320,26 +1462,36 @@ try {
   assert.ok(visibleResult >= 0);
   const resultLink = mobileResults.locator('a:not([aria-current])').nth(visibleResult);
   await Promise.all([tab.waitForURL(origin + (await resultLink.getAttribute('href'))), resultLink.click()]);
-  await mobileResults.locator('a[aria-current="page"]').waitFor();
-  await tab.evaluate(() => new Promise(requestAnimationFrame));
-  assert.equal(await mobileResults.evaluate(results => results.scrollTop), resultScroll, 'Selecting a result preserves the expanded panel and its scroll position');
+  await searchPanel.waitFor({ state: 'hidden' });
+  await tab.waitForFunction(() => document.activeElement?.id === 'article-title');
   await tab.goBack();
+  await tab.waitForURL(origin + warrior);
+  assert.equal(await searchPanel.isVisible(), false, 'Back keeps mobile search closed');
+  await tab.locator('.breadcrumb-search').click();
   await mobileResults.locator(`a[href="${warrior}"][aria-current="page"]`).waitFor();
-  assert.equal(await mobileResults.evaluate(results => results.scrollTop), resultScroll, 'Back preserves the expanded panel and its scroll position');
+  assert.equal(await tab.locator('#mobile-search').inputValue(), 'a', 'Reopening after selection restores the query');
+  assert.equal(await mobileResults.evaluate(results => results.scrollTop), resultScroll, 'Reopening after selection restores the results scroll position');
   await tab.locator('#mobile-search').fill('');
   await tab.screenshot({ path: `${paths.reports}/mobile-browse.png` });
-  await tab.locator('.search-close').click();
-  assert.equal(await tab.locator('#breadcrumb-search-panel').isVisible(), false);
+  await tab.locator('.browse-close').click();
+  assert.equal(await tab.locator('#mobile-navigation').isVisible(), false);
   assert.equal(await tab.locator('.breadcrumb-search').evaluate(element => element === document.activeElement), true);
   // Breadcrumb pickers and the shared search index also work offline.
   await context.setOffline(true);
   await tab.locator('.breadcrumb-chapter').click();
-  await tab.locator('.chapter-picker a').first().waitFor();
-  assert.ok(await tab.locator('.chapter-picker a').count() > 1);
+  await tab.locator('[aria-labelledby=browse-tab-chapter] a').first().waitFor();
+  assert.ok(await tab.locator('[aria-labelledby=browse-tab-chapter] a').count() > 1);
   await tab.keyboard.press('Escape');
   await tab.locator('.breadcrumb-entry').click();
-  await tab.locator('.entry-picker a').first().waitFor();
-  assert.ok(await tab.locator('.entry-picker a').count() > 1);
+  const offlineEntries = tab.locator('[aria-labelledby=browse-tab-entry] #mobile-article-results');
+  const selectedEntry = offlineEntries.locator('a[aria-current="page"]');
+  await selectedEntry.waitFor();
+  assert.equal(await selectedEntry.evaluate(link => {
+    const row = link.getBoundingClientRect();
+    const title = link.querySelector('span')!.getBoundingClientRect();
+    return Math.abs((title.top - row.top) - (row.bottom - title.bottom)) < 1;
+  }), true, 'The selected entry title is vertically centered in its highlight');
+  assert.ok(await offlineEntries.locator('a:visible').count() > 1);
   await tab.keyboard.press('Escape');
   await tab.locator('.breadcrumb-search').click();
   await tab.locator('#mobile-search').fill('Settler');
@@ -1350,7 +1502,7 @@ try {
     return first === document.activeElement;
   });
   await tab.keyboard.press('Escape');
-  assert.equal(await tab.locator('#breadcrumb-search-panel').isVisible(), false);
+  assert.equal(await tab.locator('#mobile-navigation').isVisible(), false);
   assert.equal(await tab.locator('#search').inputValue(), 'Settler');
   assert.equal(await tab.locator('.breadcrumb-search').evaluate(element => element === document.activeElement), true);
   await tab.locator('.breadcrumb-search').click();
@@ -1358,18 +1510,20 @@ try {
   await tab.locator('#mobile-search').press('ArrowDown');
   await tab.keyboard.press('Enter');
   await tab.waitForURL(/unit-settler\/$/);
-  await mobileResults.locator('a[aria-current="page"]').waitFor();
-  assert.equal(await searchPanel.isVisible(), true, 'Keyboard selection keeps mobile search expanded');
+  await searchPanel.waitFor({ state: 'hidden' });
+  await tab.waitForFunction(() => document.activeElement?.id === 'article-title');
+  await tab.locator('.breadcrumb-search').click();
   assert.equal(await tab.locator('#mobile-search').inputValue(), 'Settler', 'Article navigation preserves the search query');
   await tab.locator('#mobile-search').fill('');
   await tab.waitForFunction(() => !document.querySelector('#mobile-article-results')?.classList.contains('searching'));
   assert.ok(await tab.locator('#mobile-article-results a[aria-current="page"]').count() > 0);
   await context.setOffline(false);
   await tab.locator('#mobile-search').fill('Warrior');
+  await tab.locator('.browse-close').click();
   await tab.locator('#edition').selectOption(profiles[1]);
   await tab.waitForURL(new RegExp(`/civilization/${game}/${profiles[1]}/en-US/`));
   assert.equal(await tab.locator('#search').inputValue(), '', 'Edition changes reset the query');
-  assert.equal(await tab.locator('#breadcrumb-search-panel').isVisible(), false);
+  assert.equal(await tab.locator('#mobile-navigation').isVisible(), false);
   await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
   await tab.locator('.breadcrumb-search').click();
   await tab.locator('#mobile-search').fill('Warrior');
@@ -1383,10 +1537,10 @@ try {
   await tab.waitForFunction(() => document.activeElement?.id === 'mobile-search');
   assert.equal(await tab.locator('#mobile-search').inputValue(), 'Warrior');
   await tab.locator('#mobile-search').fill('');
-  await tab.locator('.search-close').click();
+  await tab.locator('.browse-close').click();
   await tab.evaluate(() => window.scrollTo(0, 0));
   await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  checks.push('Mobile breadcrumb search preserves its expanded state and results scroll through selection, restores scroll on reopen, and supports offline selection, Escape, responsive focus, and edition reset');
+  checks.push('Mobile breadcrumb search closes after pointer and keyboard selection, restores the query and scroll on reopen, and supports offline selection, Escape, responsive focus, and edition reset');
   await tab.screenshot({ path: `${paths.reports}/mobile.png`, fullPage: true });
   for (const width of [320, 390, 580, 850]) {
     await tab.setViewportSize({ width, height: 844 });

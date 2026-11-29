@@ -1,7 +1,7 @@
 import { packId, type Route } from './model';
 
 type BrowseState = { article?: string; top: number; groups: Record<string, boolean> };
-type ChapterState = { article?: string; pickerTop?: number; browse?: BrowseState };
+type ChapterState = { article?: string; pickerTop?: number; browse?: BrowseState; mobileBrowse?: BrowseState };
 
 export const chapterKey = (route: Route) => `${packId(route)}/${route.section}`;
 

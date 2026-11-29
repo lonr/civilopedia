@@ -1,69 +1,107 @@
-import { createEffect, createMemo, isPending, until, onSettled, For, Show } from 'solid-js';
-import type { JSX } from '@solidjs/web';
+import { createEffect, createMemo, createSignal, isPending, until, onSettled, untrack, Show } from 'solid-js';
 import { articlePath, plain, type Route, type Catalog } from './model';
-import EntryGroup from './EntryGroup';
+import { EntryGroups } from './EntryGroup';
 import type { ArticleNavigation } from './article-navigation';
 
 export default function ArticleNavigator(props: {
   route: Route;
   catalog: Catalog | null;
   navigation: ArticleNavigation;
-  layout?: (input: () => JSX.Element, results: () => JSX.Element) => JSX.Element;
-  labels: { search: string; placeholder: string; close: string; empty: string; articles: string; browseEntries: string; matchingArticles: (count: number) => string };
+  mobile?: boolean;
+  browseOnly?: boolean;
+  onSearch?: () => void;
+  labels: { search: string; placeholder: string; clear: string; empty: string; articles: string; browseEntries: string; matchingArticles: (count: number) => string };
 }) {
-  const mobile = !!props.layout;
+  const mobile = !!props.mobile;
   const inputId = mobile ? 'mobile-search' : 'search';
   const resultsId = mobile ? 'mobile-article-results' : 'article-results';
+  const query = () => props.browseOnly ? '' : props.navigation.query();
+  const results = () => props.browseOnly ? props.navigation.browseResults() : props.navigation.results();
+  const groups = createMemo(() => [...results().groups.keys()]);
+  const chapterName = () => plain(props.catalog?.sections.find(section => section.id === props.route.section)?.name ?? '');
+  const [activeGroup, setActiveGroup] = createSignal('');
   let input!: HTMLInputElement;
+  let searchButton: HTMLButtonElement | undefined;
   let list!: HTMLElement;
+  function updateSearch(value: string, composing = false) {
+    if (mobile && !results().term && value.trim() && !composing) props.navigation.rememberSearchScroll(list);
+    props.navigation.updateQuery(value, composing);
+  }
+  function updateGroupLabel() {
+    if (list.classList.contains('searching') || !list.scrollTop) {
+      setActiveGroup('');
+      return;
+    }
+    const edge = list.getBoundingClientRect().top;
+    const current = [...list.querySelectorAll('summary')].findLast(summary => summary.getBoundingClientRect().top <= edge);
+    setActiveGroup(current ? plain(current.textContent ?? '') : '');
+  }
   async function searchKey(event: KeyboardEvent) {
     if (event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const target = event.target;
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (mobile) props.navigation.closeSearch();
-      else input.focus({ preventScroll: true });
+      if (mobile) {
+        // A populated search input handles Escape itself in some browsers.
+        const dialog = list.closest('dialog');
+        if (dialog?.requestClose) dialog.requestClose();
+        else dialog?.close();
+      } else input.focus({ preventScroll: true });
       return;
     }
     if (!(target === input || target instanceof HTMLAnchorElement) || !['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
     if (event.key === 'Enter' && target !== input) return;
-    if (!input.value.trim() && (event.key === 'Enter' || !mobile)) return;
+    const value = query();
+    if (!value.trim() && (event.key === 'Enter' || !mobile)) return;
     event.preventDefault();
-    const value = input.value;
-    await until(props.navigation.results);
-    if (!input.isConnected || input.value !== value || document.activeElement !== target) return;
+    if (!props.browseOnly) await until(props.navigation.results);
+    if (!list.isConnected || query() !== value || document.activeElement !== target) return;
     const links = [...list.querySelectorAll<HTMLAnchorElement>('a')].filter(link => link.checkVisibility());
     if (!links.length) return;
     if (event.key === 'Enter') { links[0].click(); return; }
     const position = links.indexOf(target as HTMLAnchorElement);
-    if (event.key === 'ArrowUp' && position === 0) { input.focus({ preventScroll: true }); return; }
+    if (event.key === 'ArrowUp' && position === 0) {
+      (input?.isConnected ? input : searchButton)?.focus({ preventScroll: true });
+      return;
+    }
     const next = position < 0 ? (event.key === 'ArrowDown' ? 0 : links.length - 1)
       : Math.min(links.length - 1, position + (event.key === 'ArrowDown' ? 1 : -1));
     links[next].focus({ preventScroll: true });
     links[next].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   }
-  const EntryList = (row: { group: string }) => <ul><For each={props.navigation.results().groups.get(row.group) ?? []}>{item => <li><a href={props.navigation.itemLink(item.path)} aria-current={item.path === articlePath(props.route) ? 'page' : undefined}><span>{item.name}</span><small>{plain(item.section)}</small></a></li>}</For></ul>;
   function Controls() {
-    if (mobile) onSettled(() => input.focus({ preventScroll: true }));
     return (
     <search class="rail-search" aria-label={props.labels.search}>
       <label class="sr-only" for={inputId}>{props.labels.search}</label>
       <div class="rail-controls">
-        <div class="search-field"><input ref={input} id={inputId} name="q" type="search" placeholder={props.labels.placeholder} aria-controls={resultsId} value={props.navigation.query()} spellcheck={false} autocapitalize="none" onKeyDown={searchKey} onInput={event => props.navigation.updateQuery(event.currentTarget.value, event.isComposing)} onCompositionEnd={event => props.navigation.updateQuery(event.currentTarget.value, false)} /><span class="search-symbol" aria-hidden="true" /></div>
-        <Show when={mobile}><button class="search-close" type="button" aria-label={props.labels.close} onKeyDown={searchKey} onClick={() => props.navigation.closeSearch()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></Show>
+        <div class="search-field">
+          <input ref={input} id={inputId} name="q" type="search" placeholder={props.labels.placeholder} aria-controls={resultsId}
+            value={query()} spellcheck={false} autocapitalize="none" onKeyDown={searchKey}
+            onInput={event => updateSearch(event.currentTarget.value, event.isComposing)}
+            onCompositionEnd={event => updateSearch(event.currentTarget.value)} />
+          <Show when={mobile && query()} fallback={<span class="search-symbol" aria-hidden="true" />}>
+            <button class="search-clear" type="button" aria-label={props.labels.clear} onClick={() => {
+              updateSearch('');
+              input.focus({ preventScroll: true });
+            }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19" /></svg></button>
+          </Show>
+        </div>
       </div>
       <Show when={!mobile}><Status /></Show>
     </search>);
   }
-  const Status = () => <p class="search-status" role="status">{props.navigation.results().term ? props.labels.matchingArticles(props.navigation.results().items.length) : ''}</p>;
+  const Status = () => <p class="search-status" role="status">{results().term ? props.labels.matchingArticles(results().items.length) : ''}</p>;
   const currentGroup = () => props.navigation.current()?.group || props.navigation.current()?.section;
   function Results() {
-    const scrollKey = createMemo(() => props.navigation.results().scrollKey);
-    const browseKey = createMemo(() => !mobile && props.catalog?.full ? props.navigation.results().browseKey : undefined);
+    const scrollKey = createMemo(() => results().scrollKey);
+    const browseKey = createMemo(() => mobile || props.catalog?.full ? results().browseKey : undefined);
     if (mobile) {
-      const restoreScroll = (key: string) => { list.scrollTop = props.navigation.searchScrollTop(key); };
+      const restoreScroll = (key: string) => {
+        list.scrollTop = props.navigation.searchScrollTop(key, list.dataset.mobileBrowse);
+        updateGroupLabel();
+      };
       createEffect(scrollKey, restoreScroll, { defer: true });
-      onSettled(() => restoreScroll(scrollKey()));
+      onSettled(() => restoreScroll(untrack(scrollKey)));
     } else {
       createEffect(browseKey, key => {
         if (key) list.scrollTop = props.navigation.chapterState.read(key).browse?.top ?? 0;
@@ -71,20 +109,32 @@ export default function ArticleNavigator(props: {
     }
     return <>
       <Show when={mobile}><Status /></Show>
-      <nav ref={list} id={resultsId} data-chapter-list={browseKey()} data-chapter-article={browseKey() ? articlePath(props.route) : undefined} class={["article-list", { searching: !!props.navigation.results().term }]} aria-label={props.labels.articles} aria-busy={isPending(props.navigation.results) ? 'true' : 'false'} onKeyDown={searchKey}
-        onScroll={mobile ? event => props.navigation.rememberSearchScroll(event.currentTarget) : undefined}>
+      <nav ref={list} id={resultsId} data-chapter-list={mobile ? undefined : browseKey()} data-chapter-article={browseKey() ? articlePath(props.route) : undefined}
+        data-mobile-browse={mobile ? browseKey() : undefined} data-scroll-key={mobile ? scrollKey() : undefined}
+        class={["article-list", { searching: !!results().term }]} aria-label={props.labels.articles}
+        aria-busy={!props.browseOnly && isPending(props.navigation.results) ? 'true' : 'false'} onKeyDown={searchKey}
+        onScroll={mobile ? updateGroupLabel : undefined}>
         <Show when={browseKey() ?? 'results'} keyed>{key => {
-          const browse = key === 'results' ? undefined : props.navigation.chapterState.read(key).browse;
-          return <For each={props.navigation.groups()}>{group => {
-            const savedOpen = () => group === currentGroup() && browse?.article !== articlePath(props.route) ? undefined : browse?.groups?.[group];
-            return <Show when={!!group && props.navigation.groups().length > 1} fallback={<EntryList group={group} />}>
-              <EntryGroup label={group} savedOpen={savedOpen()} reveal={!!props.navigation.results().term || group === currentGroup()}><EntryList group={group} /></EntryGroup>
-            </Show>;
-          }}</For>;
+          const chapter = key === 'results' ? undefined : props.navigation.chapterState.read(key);
+          const browse = mobile ? chapter?.mobileBrowse : chapter?.browse;
+          return <EntryGroups groups={groups()} items={group => results().groups.get(group) ?? []}
+            currentPath={articlePath(props.route)} itemLink={props.navigation.itemLink}
+            savedOpen={group => group === currentGroup() && browse?.article !== articlePath(props.route) ? undefined : browse?.groups?.[group]}
+            reveal={group => !!results().term || group === currentGroup()} showSection />;
         }}</Show>
-        <Show when={!props.navigation.results().items.length}><p class="empty">{props.catalog?.full ? props.labels.empty : props.labels.browseEntries}</p></Show>
+        <Show when={!results().items.length}><p class="empty">{props.catalog?.full ? props.labels.empty : props.labels.browseEntries}</p></Show>
       </nav>
     </>;
   }
-  return props.layout ? props.layout(() => <Controls />, () => <Results />) : <><Controls /><Results /></>;
+  return <>
+    <Show when={mobile && props.browseOnly} fallback={<Controls />}>
+      <div class="browse-section-bar">
+        <h2 class="browse-section-label">{activeGroup() || chapterName()}</h2>
+        <button ref={searchButton} class="browse-search" type="button" aria-label={props.labels.search} onClick={props.onSearch}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
+        </button>
+      </div>
+    </Show>
+    <Results />
+  </>;
 }

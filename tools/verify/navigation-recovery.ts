@@ -130,17 +130,15 @@ export async function checkNavigationRecovery(browser: Browser, origin: string) 
     const mobileSearch = tab.locator('#mobile-search');
     const panel = tab.locator('#mobile-article-results');
     await mobileSearch.fill('zzzz-no-match');
-    await tab.locator('#breadcrumb-search-panel').getByRole('status').filter({ hasText: '0 matching articles' }).waitFor();
-    await tab.keyboard.press('Tab');
-    assert.equal(await tab.locator('.search-close').evaluate(button => button === document.activeElement), true);
-    await tab.keyboard.press('Tab');
-    await panel.waitFor({ state: 'hidden' });
-    assert.equal(await tab.evaluate(() => {
-      const focused = document.activeElement;
-      if (!focused?.closest('.article-layout') || !focused.matches(':focus-visible')) return false;
-      const box = focused.getBoundingClientRect();
-      return focused.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
-    }), true, 'Tab dismisses search and reveals keyboard focus on the article link');
+    const browse = tab.getByRole('dialog', { name: 'Browse' });
+    await browse.getByRole('status').filter({ hasText: '0 matching articles' }).waitFor();
+    for (let i = 0; i < 4; i++) {
+      await tab.keyboard.press('Tab');
+      assert.ok(await browse.evaluate(dialog => document.activeElement === document.body || dialog.contains(document.activeElement)), 'Tab cannot reach the article while Browse is open');
+    }
+    await browse.getByRole('button', { name: 'Close', exact: true }).click();
+    await browse.waitFor({ state: 'hidden' });
+    await tab.waitForFunction(() => document.activeElement?.matches('.breadcrumb-search'));
 
     await tab.setViewportSize({ width: 390, height: 253 });
     await searchButton.click();
@@ -151,6 +149,51 @@ export async function checkNavigationRecovery(browser: Browser, origin: string) 
     await tab.waitForFunction(height => document.getElementById('mobile-article-results')!.clientHeight > height, shortHeight);
     await mobileSearch.press('Escape');
     await tab.waitForFunction(() => document.activeElement?.matches('.breadcrumb-search'));
+
+    await open(warrior);
+    await searchButton.click();
+    await mobileSearch.fill('Settler');
+    const mobileResult = panel.locator(`a[href="${settler}"]`);
+    await mobileResult.waitFor();
+    let releaseResult!: () => void;
+    const heldResult = new Promise<void>(resolve => { releaseResult = resolve; });
+    await tab.route('**/content/**/units.json', async route => {
+      await heldResult;
+      await route.fulfill({ status: 503 });
+    }, { times: 1 });
+    await mobileResult.click();
+    try {
+      await browse.getByRole('status').filter({ hasText: 'Loading content…' }).waitFor();
+      assert.equal(tab.url(), origin + warrior);
+    } finally { releaseResult(); }
+    const retryResult = browse.getByRole('button', { name: 'Retry', exact: true });
+    await retryResult.waitFor();
+    assert.equal(await mobileSearch.inputValue(), 'Settler');
+    assert.equal(await mobileResult.isVisible(), true);
+    await retryResult.click();
+    await tab.waitForURL(origin + settler);
+    await browse.waitFor({ state: 'hidden' });
+    await tab.waitForFunction(() => document.activeElement?.id === 'article-title');
+
+    await open(warrior);
+    await tab.locator('.breadcrumb-chapter').click();
+    const otherChapter = browse.getByRole('tabpanel').locator('a[href*="/technologies/"]');
+    let releaseDismissed!: () => void;
+    const heldDismissed = new Promise<void>(resolve => { releaseDismissed = resolve; });
+    const technologyResource = '**/content/**/technologies.json';
+    await tab.route(technologyResource, async route => {
+      await heldDismissed;
+      await route.continue();
+    }, { times: 1 });
+    const startedDismissed = tab.waitForRequest(technologyResource);
+    await otherChapter.click();
+    try {
+      await startedDismissed;
+      await browse.getByRole('button', { name: 'Close', exact: true }).click();
+      await tab.locator('main > [aria-busy="false"]').waitFor();
+    } finally { releaseDismissed(); }
+    await browse.waitFor({ state: 'hidden' });
+    assert.equal(tab.url(), origin + warrior, 'Closing Browse cancels an uncommitted chapter selection');
 
     await tab.setViewportSize({ width: 320, height: 640 });
     await open(base + 'en-US/');

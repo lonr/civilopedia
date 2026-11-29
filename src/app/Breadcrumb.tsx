@@ -2,41 +2,24 @@ import { createEffect, createMemo, createSignal, createUniqueId, onSettled, For,
 import type { JSX } from '@solidjs/web';
 import { articlePath, href, plain, type Catalog, type Route } from './model';
 import { GameImage } from './RichText';
+import { EntryGroups } from './EntryGroup';
 import { chapterKey, type createChapterState } from './chapter-state';
 
-function SearchPanel(props: { label: string; children: JSX.Element }) {
-  let panel!: HTMLElement;
-  onSettled(() => {
-    const viewport = window.visualViewport;
-    let frame = 0;
-    function measure() {
-      frame = 0;
-      const viewportTop = viewport?.offsetTop ?? 0;
-      const top = Math.max(viewportTop, panel.getBoundingClientRect().top);
-      const available = viewportTop + (viewport?.height ?? innerHeight) - top;
-      panel.style.setProperty('--search-available-height', `${available}px`);
-      return available;
-    }
-    const resize = () => { if (!frame) frame = requestAnimationFrame(measure); };
-    if (measure() < panel.offsetHeight) panel.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-    viewport?.addEventListener('resize', resize);
-    addEventListener('resize', resize);
-    return () => {
-      cancelAnimationFrame(frame);
-      viewport?.removeEventListener('resize', resize);
-      removeEventListener('resize', resize);
-    };
-  });
-  return <section ref={panel} id="breadcrumb-search-panel" class="breadcrumb-search-panel" aria-label={props.label}>{props.children}</section>;
-}
+const tabs = ['chapter', 'entry', 'search'] as const;
+type Tab = typeof tabs[number];
 
-function PickerScroll(props: { initialScrollTop?: number; children: JSX.Element }) {
+function PickerScroll(props: { initialScrollTop?: number; revealCurrent?: boolean; onScrollTop?: (top: number) => void; children: JSX.Element }) {
   let scroller!: HTMLDivElement;
   let point: { x: number; y: number } | undefined;
   let hovered: Element | null = null;
 
   onSettled(() => {
-    if (props.initialScrollTop) scroller.scrollTop = props.initialScrollTop;
+    if (props.initialScrollTop !== undefined) scroller.scrollTop = props.initialScrollTop;
+    else if (props.revealCurrent) {
+      const current = scroller.querySelector('a[aria-current]')?.getBoundingClientRect();
+      const viewport = scroller.getBoundingClientRect();
+      if (current && current.bottom > viewport.bottom) scroller.scrollTop = current.bottom - viewport.bottom;
+    }
   });
 
   function updateHover() {
@@ -61,7 +44,10 @@ function PickerScroll(props: { initialScrollTop?: number; children: JSX.Element 
   }
 
   return <div ref={scroller} class="breadcrumb-picker-scroll" onPointerEnter={trackPointer} onPointerMove={trackPointer}
-    onPointerLeave={clearPointer} onPointerCancel={clearPointer} onScroll={updateHover}>{props.children}</div>;
+    onPointerLeave={clearPointer} onPointerCancel={clearPointer} onScroll={() => {
+      updateHover();
+      if (scroller.clientHeight) props.onScrollTop?.(scroller.scrollTop);
+    }}>{props.children}</div>;
 }
 
 export default function Breadcrumb(props: {
@@ -71,28 +57,36 @@ export default function Breadcrumb(props: {
   chapterState: ReturnType<typeof createChapterState>;
   chapterLabel: string;
   title: string;
-  labels: { breadcrumb: string; chapter: string; entry: string; search: string };
-  searchOpen: boolean;
-  onSearch: () => void;
-  searchInput: () => JSX.Element;
-  searchResults: () => JSX.Element;
+  labels: { breadcrumb: string; browse: string; chapter: string; entry: string; search: string; searchTab: string; close: string };
+  onMobileDismiss: () => void;
+  rememberSearchScroll: (list: HTMLElement) => void;
+  mobileStatus: () => JSX.Element;
+  mobileArticles: (browseOnly: () => boolean, onSearch: () => void) => JSX.Element;
 }) {
   const chaptersId = createUniqueId(), entriesId = createUniqueId();
   const [chaptersOpen, setChaptersOpen] = createSignal(false), [entriesOpen, setEntriesOpen] = createSignal(false);
+  const [mobile, setMobile] = createSignal(false);
+  const [mobileOpen, setMobileOpen] = createSignal(false);
+  const [activeTab, setActiveTab] = createSignal<Tab>('chapter');
   const section = createMemo(() => props.catalog?.sections.find(row => row.id === props.route.section));
-  const groups = createMemo(() => {
+  const groupedEntries = createMemo(() => {
     const grouped = new Map<string, NonNullable<ReturnType<typeof section>>['items']>();
     for (const item of section()?.items ?? []) {
       const rows = grouped.get(item.group);
       if (rows) rows.push(item);
       else grouped.set(item.group, [item]);
     }
-    return [...grouped];
+    return grouped;
   });
-  let chapterButton!: HTMLButtonElement, entryButton!: HTMLButtonElement;
+  const groups = createMemo(() => [...groupedEntries().keys()]);
+  let chapterButton!: HTMLButtonElement, entryButton!: HTMLButtonElement, searchButton!: HTMLButtonElement;
   let chapterPanel!: HTMLDivElement, entryPanel!: HTMLDivElement;
+  let mobileDialog!: HTMLDialogElement;
   let openEntryList = '';
+  let mobileChapterTop: number | undefined;
   const itemLink = (path: string) => { const [section, id] = path.split('/'); return href({ ...props.route, section, id }); };
+  const tabLabel = (tab: Tab) => tab === 'search' ? props.labels.searchTab : props.labels[tab];
+  const tabId = (tab: Tab) => `browse-tab-${tab}`;
   function close(panel: HTMLElement) {
     if (panel.matches(':is(:popover-open, .\\:popover-open)')) panel.hidePopover();
   }
@@ -114,7 +108,69 @@ export default function Breadcrumb(props: {
       if (scroller) props.chapterState.save(openEntryList, { pickerTop: scroller.scrollTop });
     }
   }
+  function sizeMobileDialog() {
+    const viewport = window.visualViewport;
+    if (!mobileDialog.open || !viewport) return;
+    mobileDialog.style.setProperty('--browse-height', `${viewport.height}px`);
+    mobileDialog.style.setProperty('--browse-top', `${viewport.offsetTop}px`);
+  }
+  function saveMobileTabScroll() {
+    const searchResults = mobileDialog.querySelector<HTMLElement>('#mobile-article-results');
+    if (searchResults) props.rememberSearchScroll(searchResults);
+  }
+  function selectTab(tab: Tab, focusSearch = false) {
+    if (tab !== activeTab()) saveMobileTabScroll();
+    setActiveTab(tab);
+    if (focusSearch) onSettled(() => mobileDialog.querySelector<HTMLInputElement>('#mobile-search')?.focus({ preventScroll: true }));
+  }
+  function openMobile(tab: Tab, opener: HTMLButtonElement) {
+    close(chapterPanel); close(entryPanel);
+    opener.focus({ preventScroll: true });
+    mobileDialog.returnValue = '';
+    setMobileOpen(true);
+    selectTab(tab);
+    mobileDialog.showModal();
+    sizeMobileDialog();
+    onSettled(() => {
+      const target = tab === 'search' ? '#mobile-search' : `#${tabId(tab)}`;
+      mobileDialog.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
+    });
+  }
+  function openPicker(event: MouseEvent & { currentTarget: HTMLButtonElement }, tab: 'chapter' | 'entry') {
+    if (!mobile()) return;
+    event.preventDefault();
+    openMobile(tab, event.currentTarget);
+  }
+  function moveTab(event: KeyboardEvent, tab: Tab) {
+    const index = tabs.indexOf(tab);
+    const rtl = getComputedStyle(mobileDialog).direction === 'rtl';
+    const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1)
+      : event.key === (rtl ? 'ArrowRight' : 'ArrowLeft') ? tabs[(index + tabs.length - 1) % tabs.length]
+      : event.key === (rtl ? 'ArrowLeft' : 'ArrowRight') ? tabs[(index + 1) % tabs.length] : undefined;
+    if (!next) return;
+    event.preventDefault();
+    selectTab(next);
+    mobileDialog.querySelector<HTMLButtonElement>(`#${tabId(next)}`)?.focus();
+  }
   onSettled(() => {
+    const narrow = matchMedia('(max-width: 850px)');
+    const viewport = window.visualViewport;
+    let railFocused = false;
+    const rememberFocus = (event: FocusEvent) => { railFocused = (event.target as Element).closest('.rail') !== null; };
+    const changeLayout = () => {
+      setMobile(narrow.matches);
+      if (narrow.matches && railFocused && props.catalog) {
+        onSettled(() => openMobile('search', searchButton));
+      } else if (!narrow.matches && mobileDialog.open) {
+        mobileDialog.close();
+        if (activeTab() === 'search') document.getElementById('search')?.focus({ preventScroll: true });
+      }
+    };
+    changeLayout();
+    narrow.addEventListener('change', changeLayout);
+    document.addEventListener('focusin', rememberFocus);
+    viewport?.addEventListener('resize', sizeMobileDialog);
+    viewport?.addEventListener('scroll', sizeMobileDialog);
     const dismiss = (event: Event) => {
       // Scrolling a picker keeps it open; page scrolling or resizing closes it.
       if (event.target !== document && event.target !== window) return;
@@ -122,31 +178,33 @@ export default function Breadcrumb(props: {
     };
     addEventListener('scroll', dismiss, true); addEventListener('resize', dismiss);
     return () => {
+      narrow.removeEventListener('change', changeLayout);
+      document.removeEventListener('focusin', rememberFocus);
+      viewport?.removeEventListener('resize', sizeMobileDialog);
+      viewport?.removeEventListener('scroll', sizeMobileDialog);
       removeEventListener('scroll', dismiss, true);
       removeEventListener('resize', dismiss);
     };
   });
-  function search() {
-    close(chapterPanel); close(entryPanel);
-    props.onSearch();
-  }
+  const ChapterLinks = () => <ul><For each={props.catalog?.sections ?? []}>{chapter => <li><a href={props.chapterLink(chapter)} data-chapter-switch="" aria-current={chapter.id === props.route.section ? 'location' : undefined}><Show when={chapter.icon}><GameImage image={chapter.icon!} class="breadcrumb-icon chapter-native-icon" /></Show><span>{plain(chapter.name)}</span></a></li>}</For></ul>;
+  const EntryLinks = () => <EntryGroups groups={groups()} items={group => groupedEntries().get(group) ?? []} currentPath={articlePath(props.route)} itemLink={itemLink} reveal={() => true} />;
   const Chevron = () => <span class="breadcrumb-chevron" aria-hidden="true">{'\u2060'}</span>; // Keep the icon with the preceding text.
-  return <div class="breadcrumb-region"><nav class={["breadcrumb", { searching: props.searchOpen }]} aria-label={props.labels.breadcrumb}>
+  return <><nav class="breadcrumb" aria-label={props.labels.breadcrumb}>
     <ol>
       <li>
-        <button ref={chapterButton} id="breadcrumb-chapter" class="breadcrumb-choice breadcrumb-chapter" type="button" disabled={!props.catalog} popovertarget={chaptersId} aria-controls={chaptersId} aria-expanded={chaptersOpen() ? 'true' : 'false'} aria-label={`${props.labels.chapter}: ${plain(section()?.name ?? props.chapterLabel)}`}><span>{plain(section()?.name ?? props.chapterLabel)}</span><Chevron /></button>
+        <button ref={chapterButton} id="breadcrumb-chapter" class="breadcrumb-choice breadcrumb-chapter" type="button" disabled={!props.catalog} popovertarget={mobile() ? undefined : chaptersId} aria-controls={mobile() ? 'mobile-navigation' : chaptersId} aria-haspopup={mobile() ? 'dialog' : undefined} aria-expanded={mobile() ? undefined : chaptersOpen() ? 'true' : 'false'} onClick={event => openPicker(event, 'chapter')} aria-label={`${props.labels.chapter}: ${plain(section()?.name ?? props.chapterLabel)}`}><span>{plain(section()?.name ?? props.chapterLabel)}</span><Chevron /></button>
         <div ref={chapterPanel} id={chaptersId} class="breadcrumb-picker chapter-picker" popover="auto"
           onBeforeToggle={event => position(event.currentTarget, event.newState, chapterButton)}
           onToggle={event => setChaptersOpen(event.newState === 'open')}>
           <Show when={chaptersOpen()}><PickerScroll>
             <h2>{props.labels.chapter}</h2>
-            <ul><For each={props.catalog?.sections ?? []}>{chapter => <li><a href={props.chapterLink(chapter)} data-chapter-switch="" aria-current={chapter.id === props.route.section ? 'location' : undefined}><Show when={chapter.icon}><GameImage image={chapter.icon!} class="breadcrumb-icon chapter-native-icon" /></Show><span>{plain(chapter.name)}</span></a></li>}</For></ul>
+            <ChapterLinks />
           </PickerScroll></Show>
         </div>
       </li>
       <Show when={props.route.id}>
         <li>
-          <button ref={entryButton} class="breadcrumb-choice breadcrumb-entry" type="button" disabled={!section()} popovertarget={entriesId} aria-controls={entriesId} aria-expanded={entriesOpen() ? 'true' : 'false'} aria-label={`${props.labels.entry}: ${plain(props.title)}`} aria-current="page"><span>{plain(props.title)}</span><Chevron /></button>
+          <button ref={entryButton} class="breadcrumb-choice breadcrumb-entry" type="button" disabled={!section()} popovertarget={mobile() ? undefined : entriesId} aria-controls={mobile() ? 'mobile-navigation' : entriesId} aria-haspopup={mobile() ? 'dialog' : undefined} aria-expanded={mobile() ? undefined : entriesOpen() ? 'true' : 'false'} onClick={event => openPicker(event, 'entry')} aria-label={`${props.labels.entry}: ${plain(props.title)}`} aria-current="page"><span>{plain(props.title)}</span><Chevron /></button>
         </li>
       </Show>
     </ol>
@@ -155,11 +213,35 @@ export default function Breadcrumb(props: {
       onToggle={event => setEntriesOpen(event.newState === 'open')}>
       <Show when={entriesOpen()}><PickerScroll initialScrollTop={props.chapterState.read(openEntryList).pickerTop}>
         <h2>{plain(section()?.name ?? props.chapterLabel)}</h2>
-        <For each={groups()}>{([group, items]) => <section><Show when={group}><h3>{plain(group)}</h3></Show><ul><For each={items}>{item => <li><a href={itemLink(item.path)} aria-current={item.path === articlePath(props.route) ? 'page' : undefined}>{item.name}</a></li>}</For></ul></section>}</For>
+        <EntryLinks />
       </PickerScroll></Show>
     </div>
-    <button class="breadcrumb-search" type="button" disabled={!props.catalog} aria-label={props.labels.search} aria-expanded={props.searchOpen ? 'true' : 'false'} aria-controls={props.searchOpen ? 'breadcrumb-search-panel' : undefined} onClick={search}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg></button>
-    <Show when={props.searchOpen}>{props.searchInput()}</Show>
+    <button ref={searchButton} class="breadcrumb-search" type="button" disabled={!props.catalog} aria-label={props.labels.search} aria-haspopup="dialog" aria-controls="mobile-navigation" onClick={() => openMobile('search', searchButton)}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg></button>
   </nav>
-  <Show when={props.searchOpen}><SearchPanel label={props.labels.search}>{props.searchResults()}</SearchPanel></Show></div>;
+  <dialog ref={mobileDialog} id="mobile-navigation" class="mobile-navigation" aria-label={props.labels.browse}
+    onBeforeToggle={event => { if (event.newState === 'closed') saveMobileTabScroll(); }} onClose={() => {
+    if (mobileDialog.open) return;
+    setMobileOpen(false);
+    if (!mobileDialog.returnValue) props.onMobileDismiss();
+  }}>
+    <header class="browse-header">
+      <div class="browse-tabs" role="tablist" aria-label={props.labels.browse}>
+        <For each={tabs}>{tab => <button id={tabId(tab)} role="tab" type="button" aria-selected={activeTab() === tab ? 'true' : 'false'} tabindex={activeTab() === tab ? 0 : -1}
+          onClick={event => selectTab(tab, tab === 'search' && event.detail > 0)} onKeyDown={event => moveTab(event, tab)}>{tabLabel(tab)}</button>}</For>
+      </div>
+      <form method="dialog"><button class="browse-close" type="submit" aria-label={props.labels.close} autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></form>
+    </header>
+    <Show when={mobileOpen()}>{props.mobileStatus()}</Show>
+    <Show when={mobileOpen()}>
+      <Show when={activeTab() !== 'chapter'} fallback={
+        <div class="browse-panel" role="tabpanel" aria-labelledby={tabId('chapter')}>
+          <div class="mobile-picker"><PickerScroll initialScrollTop={mobileChapterTop} revealCurrent onScrollTop={top => { mobileChapterTop = top; }}><ChapterLinks /></PickerScroll></div>
+        </div>
+      }>
+        <div class="browse-panel" role="tabpanel" aria-labelledby={tabId(activeTab())}>
+          {props.mobileArticles(() => activeTab() === 'entry', () => selectTab('search', true))}
+        </div>
+      </Show>
+    </Show>
+  </dialog></>;
 }

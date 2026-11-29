@@ -137,6 +137,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   let settingsDialog: HTMLDialogElement | undefined;
   let ticket = 0, controller: AbortController | null = null, setupController: AbortController | null = null;
+  let mobileNavigationRequest: number | undefined;
   let retryNavigation: (() => void) | undefined;
   let entry: string, renderedEntry: string | undefined;
   let entryCount = 0;
@@ -192,7 +193,7 @@ export default function App() {
     .format(Math.floor(progress() * 100) / 100);
   const countLabel = (key: 'matchingArticles' | 'articleCount' | 'fileCount' | 'languageCount', count: number) => formatCount(ui(key), count, locale());
   const searchLabels = () => ({
-    search: ui('search'), placeholder: ui('searchPlaceholder'), close: ui('close'), empty: ui('empty'),
+    search: ui('search'), placeholder: ui('searchPlaceholder'), clear: ui('clearSearch'), empty: ui('empty'),
     articles: ui('articles'), browseEntries: ui('browseEntries'), matchingArticles: (count: number) => countLabel('matchingArticles', count),
   });
   function savedEdition(pack: InstalledPack) {
@@ -247,10 +248,21 @@ export default function App() {
     const requested = url.searchParams.get('lang');
     return requested && homeLocales.has(requested) ? requested : 'en-US';
   }
-  async function navigate(url: URL, mode: 'push' | 'pop' | 'replace' = 'push', scroll: number | 'preserve' | 'heading' = 0) {
+  function dismissMobileNavigation() {
+    const request = mobileNavigationRequest;
+    mobileNavigationRequest = undefined;
+    if (request !== ticket) return;
+    ++ticket;
+    retryNavigation = undefined;
+    setError(undefined);
+    setBusy(false);
+    setShowLoading(false);
+  }
+  async function navigate(url: URL, mode: 'push' | 'pop' | 'replace' = 'push', scroll: number | 'preserve' | 'heading' = 0, browse?: HTMLDialogElement) {
     dismissChapterTooltips();
     let next = parseRoute(url.pathname);
     const request = ++ticket;
+    if (browse) mobileNavigationRequest = request;
     const changingHomeLanguage = mode === 'push' && url.pathname === '/' && document.activeElement?.id === 'home-language';
     const focusArticle = !settingsDialog?.open && !changingHomeLanguage;
     retryNavigation = undefined;
@@ -271,7 +283,11 @@ export default function App() {
       }
       const fallbackMessages = homeLocale && homeLocale !== 'en-US' ? await siteMessages(homeLocale)
         : next && !content.catalog?.messages ? await siteMessages(next.locale).catch(() => undefined) : undefined;
-      if (request !== ticket) return;
+      if (request !== ticket || (browse && !browse.open)) return;
+      if (browse) {
+        mobileNavigationRequest = undefined;
+        browse.close('selected');
+      }
       const same = next && route() && packId(next) === packId(route()!);
       if (!same) setDownloadStatus(undefined);
       if (mode === 'push') {
@@ -305,12 +321,6 @@ export default function App() {
       requestAnimationFrame(() => {
         if (request !== ticket) return;
         renderedEntry = entry;
-        if (same && navigation.expanded() && scroll !== 'heading') {
-          // Keep focus in the search UI while its results cover the article.
-          if (document.activeElement === document.body) document.getElementById('mobile-search')?.focus({ preventScroll: true });
-          if (mode === 'pop' && typeof scroll === 'number') window.scrollTo(0, scroll);
-          return;
-        }
         const heading = document.getElementById('article-title');
         if (focusArticle && !settingsDialog?.open) heading?.focus({ preventScroll: true });
         if (scroll === 'heading') {
@@ -324,7 +334,7 @@ export default function App() {
       });
     } catch (failure) {
       if (request === ticket) {
-        retryNavigation = () => void navigate(url, mode, scroll);
+        retryNavigation = () => void navigate(url, mode, scroll, browse);
         setError(uiError(failure, 'loadFailed'));
         if (mode !== 'push') {
           renderedEntry = undefined;
@@ -414,6 +424,12 @@ export default function App() {
       const url = new URL(anchor.href);
       if (url.origin !== location.origin || url.hash || !(url.pathname === '/' || parseRoute(url.pathname))) return;
       event.preventDefault();
+      const browse = anchor.closest<HTMLDialogElement>('.mobile-navigation') ?? undefined;
+      if (browse && anchor.hasAttribute('aria-current')) {
+        dismissMobileNavigation();
+        browse.close('selected');
+        return;
+      }
       if (anchor.hasAttribute('data-chapter-switch')) {
         if (anchor.hasAttribute('aria-current')) {
           if (busy() && url.pathname === location.pathname) {
@@ -428,10 +444,13 @@ export default function App() {
           if (picker?.matches(':is(:popover-open, .\\:popover-open)')) picker.hidePopover();
           return;
         }
-        void navigate(url, 'push', 'heading');
-      } else void navigate(url, 'push', anchor.closest('.entry-picker') ? 'preserve' : 0);
+        void navigate(url, 'push', 'heading', browse);
+      } else {
+        void navigate(url, 'push', anchor.closest('.entry-picker') ? 'preserve' : 0, browse);
+      }
     };
     const pop = (event: PopStateEvent) => {
+      document.querySelector<HTMLDialogElement>('.mobile-navigation[open]')?.close('history');
       rememberScroll();
       entry = currentHistoryEntry(event.state);
       void navigate(new URL(location.href), 'pop', scrollPositions.get(entry) ?? event.state?.scroll ?? 0);
@@ -524,10 +543,14 @@ export default function App() {
         <p class="navigation-status" role="status">{settingsOpen() ? '' : loadingText()}</p>
         <Show when={error() && !settingsOpen()}><NavigationError /></Show>
         <Show when={route()}>
-          <ArticleNavigator route={route()!} catalog={page().catalog} navigation={navigation} labels={searchLabels()}
-            layout={(input, results) => <Breadcrumb route={route()!} catalog={page().catalog} chapterLink={chapterSwitchLink} chapterState={chapterState} chapterLabel={page().article?.section ?? currentEditionName()} title={title()}
-              labels={{ breadcrumb: ui('breadcrumb'), chapter: ui('chapter'), entry: ui('entry'), search: ui('search') }} searchOpen={navigation.expanded()} onSearch={() => navigation.setExpanded(true)}
-              searchInput={input} searchResults={results} />} />
+          <Breadcrumb route={route()!} catalog={page().catalog} chapterLink={chapterSwitchLink} chapterState={chapterState} chapterLabel={page().article?.section ?? currentEditionName()} title={title()}
+              labels={{ breadcrumb: ui('breadcrumb'), browse: ui('browse'), chapter: ui('chapter'), entry: ui('entry'), search: ui('search'), searchTab: ui('searchTab'), close: ui('close') }}
+              onMobileDismiss={dismissMobileNavigation} rememberSearchScroll={navigation.rememberSearchScroll} mobileStatus={() => <>
+                <p class="navigation-status" role="status">{loadingText()}</p>
+                <Show when={error()}><NavigationError /></Show>
+              </>}
+              mobileArticles={(browseOnly, onSearch) => <ArticleNavigator mobile browseOnly={browseOnly()} onSearch={onSearch}
+                route={route()!} catalog={page().catalog} navigation={navigation} labels={searchLabels()} />} />
         </Show>
         <div aria-busy={busy() ? 'true' : 'false'}>
           <div class="article-heading"><Show when={route()}><p class="eyebrow">{displayGame()} · {route()!.locale}</p></Show><h1 id="article-title" tabindex="-1">{plain(title())}</h1>
