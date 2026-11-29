@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Game, Profile, Image } from '../app/model.ts';
+import requiredLocales from './required-locales.json' with { type: 'json' };
 
 export const gameProfiles = {
   '5': ['base', 'gods-and-kings', 'brave-new-world'],
@@ -63,8 +64,9 @@ export function loadGameData(game: Game, root = 'data'): GameData {
   for (const profile of manifest.profiles) {
     if (!Number.isSafeInteger(profile.articles) || profile.articles <= 0 || !['pilot', 'verified'].includes(profile.status) || !Array.isArray(profile.locales) || !profile.locales.length) throw new Error(`Invalid profile metadata: ${game}/${profile.id}`);
     const locales = profile.locales.map(locale => locale.id);
-    const count = game === '5' ? 5 : 12;
-    if (new Set(locales).size !== count || locales.length !== count || !locales.includes('en-US')) throw new Error(`Incomplete locale set: ${game}/${profile.id}`);
+    const required = requiredLocales[game];
+    const declaredLocales = new Set(locales);
+    if (locales.length !== required.length || !required.every(id => declaredLocales.has(id))) throw new Error(`Incomplete locale set: ${game}/${profile.id}`);
     const prefix = `profiles/${profile.id}/`;
     for (const name of ['content.json', 'artwork.json', 'provenance.json', ...(game === '6' ? ['expressions.json'] : []), ...locales.map(locale => `locales/${locale}.json`)]) {
       if (!files.has(prefix + name)) throw new Error(`Missing dataset file: civ${game}/${prefix}${name}`);

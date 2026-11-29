@@ -3,12 +3,12 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from tools.data.bundle import Bundle, PROFILES, LOCALES, read, publish
+from tools.data.bundle import Bundle, PROFILES, REQUIRED_LOCALES, read, publish
 
 
 class GameBundleTests(unittest.TestCase):
     def populate(self, game, builder):
-        locales = dict.fromkeys(list(LOCALES)[:5] if game == '5' else LOCALES, {})
+        locales = dict.fromkeys(REQUIRED_LOCALES[game], {})
         for identifier, _ in PROFILES[game]:
             builder.profile(identifier, {'native': game}, locales, {'chapters': {}, 'icons': {}, 'portraits': {}},
                             {'capture': 'test'}, 1, {'expressions.json': {}} if game == '6' else {})

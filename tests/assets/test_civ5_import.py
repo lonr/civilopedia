@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.data.bundle import LOCALES, PROFILES, read, record
+from tools.data.bundle import REQUIRED_LOCALES, PROFILES, read, record
 from tools.data.civ5.import_data import main
 
 
@@ -34,7 +34,7 @@ class Civ5ImportTests(unittest.TestCase):
                 source = root / profile
                 (source / 'locales').mkdir(parents=True)
                 args.extend(['--' + profile, str(source)])
-                for locale in list(LOCALES)[:5]:
+                for locale in REQUIRED_LOCALES['5']:
                     write(source / 'locales' / (locale + '.json'), {})
                 write(source / 'inventory.json', inventory)
                 write(source / 'localization-report.json', {})

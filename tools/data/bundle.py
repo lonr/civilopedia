@@ -20,6 +20,9 @@ def read(path):
     return json.loads(Path(path).read_text())
 
 
+REQUIRED_LOCALES = read(ROOT / 'src/lib/required-locales.json')
+
+
 def record(path, relative):
     data = Path(path).read_bytes()
     return {'path': relative, 'bytes': len(data), 'sha256': sha256(data).hexdigest()}
@@ -85,9 +88,9 @@ class Bundle:
             raise ValueError('Invalid or duplicate profile: ' + identifier)
         prefix = 'profiles/' + identifier + '/'
         normalized = {locale.replace('_', '-'): rows for locale, rows in locales.items()}
-        required = set(list(LOCALES)[:5] if self.game == '5' else LOCALES)
+        required = set(REQUIRED_LOCALES[self.game])
         if len(normalized) != len(locales) or set(normalized) != required:
-            raise ValueError('Duplicate locales or missing English in ' + identifier)
+            raise ValueError('Invalid locales for profile: ' + identifier)
         self.json(prefix + 'content.json', content)
         self.json(prefix + 'artwork.json', artwork)
         self.json(prefix + 'provenance.json', provenance)

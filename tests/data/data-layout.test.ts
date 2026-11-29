@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { loadGameData, gameProfiles } from '../../src/lib/game-data.ts';
+import requiredLocales from '../../src/lib/required-locales.json' with { type: 'json' };
 
-function fixture(root: string, game: '5' | '6' | '7') {
+function fixture(root: string, game: '5' | '6' | '7', locales = requiredLocales[game].toReversed()) {
   const directory = join(root, 'civ' + game);
   mkdirSync(directory, { recursive: true });
-  const locales = game === '5' ? ['en-US','de-DE','fr-FR','it-IT','es-ES'] : ['en-US','de-DE','fr-FR','it-IT','es-ES','ja-JP','ko-KR','pl-PL','pt-BR','ru-RU','zh-Hans-CN','zh-Hant-HK'];
   const files: {path:string;bytes:number;sha256:string}[] = [];
   for (const id of gameProfiles[game]) for (const name of ['content.json','artwork.json','provenance.json',...(game==='6'?['expressions.json']:[]),...locales.map(locale=>`locales/${locale}.json`)]) {
     const path=`profiles/${id}/${name}`;
@@ -36,6 +36,16 @@ test('every game uses the same complete-profile contract and fails when inputs a
       assert.throws(()=>loadGameData(game,root),/checksum mismatch/);
     }
   } finally {rmSync(root,{recursive:true,force:true});}
+});
+
+test('a complete, registered locale set with a same-count substitution is rejected', () => {
+  const root = mkdtempSync(join(tmpdir(), 'civilopedia-contract-'));
+  try {
+    fixture(root, '5', ['en-US', 'ja-JP', 'fr-FR', 'it-IT', 'es-ES']);
+    assert.throws(() => loadGameData('5', root), /Incomplete locale set/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('unlisted files and path traversal fail the shared validator', () => {
