@@ -1,4 +1,4 @@
-import {applyNativeLayout} from './native-layout.ts';
+import {applyNativeArticleLayout} from './native-layout.ts';
 import {captureNativeFacts,type NativePortrait} from './native-facts.ts';
 import {auditResearchFacts} from './research-facts.ts';
 import {addPromotionLinks} from './promotion-links.ts';
@@ -140,7 +140,6 @@ for (const p of descriptors) {
   const spec = entitySpecs[template];
   const entity = spec ? one(spec[0], spec[1], id) : undefined;
   const chapters: Chapter[] = [], stats: Statistic[] = [], related: RelatedGroup[] = [];
-  const nativeSidebar: NonNullable<GameEntry["nativeSidebar"]> = [];
   const textArguments: Record<string, Record<string, string>> = {};
   function addChapter(title: string, ...paragraphs: Array<string | null | undefined>) {
     const values = paragraphs.filter((s): s is string => !!s && (!s.startsWith("LOC_") || has(s)));
@@ -221,28 +220,12 @@ for (const p of descriptors) {
         addRelation("uniqueInfrastructure", ...matching(table, "TraitType", str(association.TraitType)).map((r) => r[keyField]));
       }
     }
-    if (type === "Civilization") {
+    if (template === "Civilization") {
+      // Keep civilization relationships out of the pre-capture content audit.
+      related.length = 0;
+    } else if (template === "CityState") {
       addRelation("leaders", ...matching("CivilizationLeaders", "CivilizationType", id).map((r) => r.LeaderType));
-      if (template === "Civilization") {
-        const links = (ids: Array<string | number | null>) => [...new Set(ids.map(value => pagesById.get(str(value))).filter((key):key is string => !!key))];
-        const unitKeys = related.flatMap(g => g.label === "uniqueInfrastructure" ? g.keys.filter(k => k.startsWith("UNITS/")) : []);
-        const infrastructureKeys = related.flatMap(g => g.label === "uniqueInfrastructure" ? g.keys.filter(k => !k.startsWith("UNITS/")) : []);
-        const leaderKeys = related.flatMap(g => g.label === "leaders" ? g.keys : []);
-        const sections = [
-          {title:"LOC_UI_PEDIA_LEADERS",keys:leaderKeys},
-          {title:"LOC_UI_PEDIA_SPECIAL_UNITS",keys:unitKeys},
-          {title:"LOC_UI_PEDIA_SPECIAL_INFRASTRUCTURE",keys:infrastructureKeys},
-        ].filter(s => s.keys.length);
-        if (sections.length) nativeSidebar.push({title:"LOC_UI_PEDIA_TRAITS",sections});
-        const religions = matching("FavoredReligions", "CivilizationType", id).filter(r => r.LeaderType == null);
-        const religionKeys = links(religions.map(r => r.ReligionType));
-        if (religionKeys.length) nativeSidebar.push({title:"LOC_UI_PEDIA_PREFERENCES",sections:[{title:"LOC_UI_PEDIA_PREFERRED_RELIGION",keys:religionKeys}]});
-        const info = matching("CivilizationInfo", "CivilizationType", id).sort((a,b) => Number(a.SortIndex)-Number(b.SortIndex));
-        if (info.length) nativeSidebar.push({title:"LOC_UI_PEDIA_GEOGRAPHY_AND_SOCIAL_DATA",sections:info.map(r => ({title:str(r.Header),paragraphs:[str(r.Caption)]}))});
-        related.length = 0;
-      } else {
-        for (const info of matching("CivilizationInfo", "CivilizationType", id)) addChapter(str(info.Header), str(info.Caption));
-      }
+      for (const info of matching("CivilizationInfo", "CivilizationType", id)) addChapter(str(info.Header), str(info.Caption));
     } else {
       addRelation("civilization", ...matching("CivilizationLeaders", "LeaderType", id).map((r) => r.CivilizationType));
       for (const info of matching("LeaderInfo", "LeaderType", id)) addChapter(str(info.Header), str(info.Caption));
@@ -286,9 +269,9 @@ for (const p of descriptors) {
       else { const values: string[] = []; for (let i = 1; i < 200; i++) { const key = chapterKey(p, cid, `PARA_${i}`); if (!key) break; values.push(key); } addChapter(title, ...values); }
     }
   }
-  const entry: GameEntry = { key: `${section}/${id}`, id, section, layout: template, name: pageTextKey(p, "TAB_NAME") || str(p.Name) || id, group: p.PageGroupId ? `${section}/${p.PageGroupId}` : null, prefix: p.TextKeyPrefix ? str(p.TextKeyPrefix) : null, sort: Number(p.SortIndex) || 0, chapters, stats, related, textArguments, ...(nativeSidebar.length ? {nativeSidebar} : {}) };
+  const entry: GameEntry = { key: `${section}/${id}`, id, section, layout: template, name: pageTextKey(p, "TAB_NAME") || str(p.Name) || id, group: p.PageGroupId ? `${section}/${p.PageGroupId}` : null, prefix: p.TextKeyPrefix ? str(p.TextKeyPrefix) : null, sort: Number(p.SortIndex) || 0, chapters, stats, related, textArguments };
   if (!chapters.length && !stats.length && !related.length) missingContent.push(entry.key);
-  applyNativeLayout(entry,{rows,one,matching,pagesById,has});
+  applyNativeArticleLayout(entry, entity?.Quote, { rows, one, matching, has });
   entries.push(entry);
 }
 if (new Set(entries.map((e) => e.key)).size !== entries.length) throw new Error("Duplicate section/page identity in snapshot");
