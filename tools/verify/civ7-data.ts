@@ -93,20 +93,21 @@ for (const profile of civ7Profiles) {
     db.close();
   }
 
-  assert.equal(profile.locales.length, 12, ageId);
-  for (const locale of profile.locales) {
-    const resolveText = civ7Localizer(profile, locale);
+  const { locales } = profile.metadata;
+  assert.equal(locales.length, 12, ageId);
+  for (const { id } of locales) {
+    const resolveText = civ7Localizer(profile, id);
     const localize: typeof resolveText = (key, args, depth) => {
       const value = resolveText(key, args, depth);
-      if (key?.startsWith('LOC_')) assert.notEqual(value, key, `${ageId}/${locale.slug}: unresolved ${key}`);
+      if (key?.startsWith('LOC_')) assert.notEqual(value, key, `${ageId}/${id}: unresolved ${key}`);
       return value;
     };
-    const browse = civ7BrowseView(profile, localize, locale.slug);
+    const browse = civ7BrowseView(profile, localize, id);
     const items = browse.flatMap(section => section.groups.flatMap(group => group.items));
-    assert.deepEqual(items.map(item => item.path).sort(), [...profile.entries.keys()].sort(), `${ageId}/${locale.slug}`);
+    assert.deepEqual(items.map(item => item.path).sort(), [...profile.entries.keys()].sort(), `${ageId}/${id}`);
     for (const page of profile.pages) {
-      const context = `${ageId}/${locale.slug}/${page.key}`;
-      const view = civ7ArticleView(profile, page, localize, locale.slug);
+      const context = `${ageId}/${id}/${page.key}`;
+      const view = civ7ArticleView(profile, page, localize, id);
       assert.ok(view.title.trim(), context);
       verifyText(view.title, context);
       verifyText(view.subtitle, context);
@@ -131,8 +132,8 @@ for (const profile of civ7Profiles) {
       }
     }
   }
-  reports.push({ age: profile.age, articles: profile.pages.length, locales: profile.locales.length,
-    localizedArticles: profile.pages.length * profile.locales.length, unitsComparedWithSQLite: units,
+  reports.push({ age: profile.age, articles: profile.pages.length, locales: locales.length,
+    localizedArticles: profile.pages.length * locales.length, unitsComparedWithSQLite: units,
     buildingCostPanelsComparedWithSQLite: buildingCosts, resourceClassPanelsComparedWithSQLite: resourceClasses,
     pagesWithoutProse: profile.pages.filter(page => page.chapters.length === 0).length, nativePanels });
 }

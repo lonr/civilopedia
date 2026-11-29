@@ -7,7 +7,7 @@ import { civ7ArticleView, civ7BrowseView } from '../../../src/lib/civ7-view.ts';
 export function loadCiv7Datasets(bundle: GameData): Dataset[] {
   const datasets: Dataset[] = [];
   for (const profile of loadCiv7(bundle)) {
-    const metadata = bundle.manifest.profiles.find(metadata => metadata.id === profile.age)!;
+    const { metadata } = profile;
     const art = readArtwork(bundle, profile.age);
     const chapterIcon = (section: { id: string }): Image => {
       const icon = nativeImage(bundle, art.chapters[slug(section.id)]);
@@ -17,15 +17,15 @@ export function loadCiv7Datasets(bundle: GameData): Dataset[] {
     const inlineIcon = (key: string) => nativeImage(bundle, art.icons[key.toUpperCase()]?.small);
     const catalogs: Catalog[] = [], articles: Map<string, Article>[] = [];
     const locales: typeof metadata.locales = [];
-    for (const [index, locale] of profile.locales.entries()) {
-      const t = civ7Localizer(profile, locale);
-      const ageKey = `LOC_AGE_${profile.age.toUpperCase()}_NAME`;
+    const ageKey = `LOC_AGE_${profile.age.toUpperCase()}_NAME`;
+    for (const locale of metadata.locales) {
+      const t = civ7Localizer(profile, locale.id);
       const ageName = plain(t(ageKey));
-      locales.push({ ...metadata.locales[index], profileName: ageName === ageKey ? undefined : ageName });
-      const sections = civ7BrowseView(profile, t, locale.slug).map(section => ({ id: slug(section.id), name: section.name, icon: chapterIcon(profile.sections.find(native => native.id === section.id)!), count: section.groups.reduce((n, group) => n + group.items.length, 0), items: section.groups.flatMap(group => group.items.map(item => ({ path: item.path, name: plain(item.name), identity: item.path, group: group.name, variants: {} }))) }));
+      locales.push({ ...locale, profileName: ageName === ageKey ? undefined : ageName });
+      const sections = civ7BrowseView(profile, t, locale.id).map(section => ({ id: slug(section.id), name: section.name, icon: chapterIcon(profile.sections.find(native => native.id === section.id)!), count: section.groups.reduce((n, group) => n + group.items.length, 0), items: section.groups.flatMap(group => group.items.map(item => ({ path: item.path, name: plain(item.name), identity: item.path, group: group.name, variants: {} }))) }));
       const map = new Map<string, Article>();
       for (const entry of profile.pages) {
-        const view = civ7ArticleView(profile, entry, t, locale.slug), path = civ7Path(entry);
+        const view = civ7ArticleView(profile, entry, t, locale.id), path = civ7Path(entry);
         const article: Article = { path, identity: path, title: view.title, section: view.section,
           chapters: view.chapters.map(chapter => ({ ...chapter, history: chapter.id === 'HISTORY' || undefined })),
           facts: view.sidebar.map(box => ({ title: box.title, rows: box.rows.map(row => row.icon
@@ -40,7 +40,7 @@ export function loadCiv7Datasets(bundle: GameData): Dataset[] {
         }
         map.set(path, article);
       }
-      catalogs.push({ game: '7', profile: profile.age, locale: locale.slug, full: true, sections }); articles.push(map);
+      catalogs.push({ game: '7', profile: profile.age, locale: locale.id, full: true, sections }); articles.push(map);
     }
     datasets.push({ game: '7', profile: { ...metadata, locales }, catalogs, articles, sources: datasetSources(bundle, import.meta.url) });
   }

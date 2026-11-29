@@ -30,9 +30,7 @@ function nativeAdjacency(gameplay: DatabaseSync, assets: string, keyExists: (key
 }
 
 export function verifyCiv7Panels(profile: Civ7Profile, gameplay: DatabaseSync, snapshot: string, assets: string) {
-  const locale = profile.locales.find(row => row.id === 'en_US');
-  assert.ok(locale, profile.age);
-  const t = civ7Localizer(profile, locale);
+  const t = civ7Localizer(profile, 'en-US');
   const parseAdjacency = nativeAdjacency(gameplay, assets, key => t(key) !== key);
 
   const baseYields = gameplay.prepare(`SELECT c.YieldChange, y.Name FROM Constructible_YieldChanges c

@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import type { Profile } from '../app/model.ts';
 import { makeLocalizer } from './civ-format.ts';
 import type { TranslationRow } from './content-types.ts';
 import { readJSON } from './profiles.ts';
@@ -32,8 +33,7 @@ type Civ7Content = {
   groups: { section: string; id: string; name: string }[];
   pages: Civ7Page[];
 };
-export type Civ7Locale = { id: string; slug: string; name: string };
-export type Civ7Profile = Civ7Content & { age: Civ7Age; entries: Map<string, Civ7Page>; locales: Civ7Locale[]; directory: string };
+export type Civ7Profile = Civ7Content & { age: Civ7Age; entries: Map<string, Civ7Page>; metadata: Profile; directory: string };
 
 export function loadCiv7(bundle: GameData = loadGameData('7')): Civ7Profile[] {
   return bundle.manifest.profiles.map(metadata => {
@@ -41,10 +41,9 @@ export function loadCiv7(bundle: GameData = loadGameData('7')): Civ7Profile[] {
     const directory = join(bundle.directory, 'profiles', age);
     const content = readJSON<Civ7Content>(join(directory, 'content.json'));
     for (const page of content.pages) if (!Number.isFinite(page.sort)) throw new Error(`Missing native VII page order: ${age}/${page.key}`);
-    const locales = metadata.locales.map(locale => ({ id: locale.id.replaceAll('-', '_'), slug: locale.id, name: locale.name }));
     const entries = new Map(content.pages.map(page => [civ7Path(page), page]));
     if (entries.size !== content.pages.length) throw new Error(`Duplicate Civilization VII routes for ${age}`);
-    return { ...content, age, directory, entries, locales };
+    return { ...content, age, directory, entries, metadata };
   });
 }
 
@@ -52,9 +51,9 @@ export function civ7Path(page: Civ7Page) {
   return [page.section, page.id].map(id => id.toLowerCase().replaceAll('_', '-')).join('/');
 }
 
-export function civ7Localizer(profile: Civ7Profile, locale: Civ7Locale) {
-  const read = (id: string) => readJSON<Record<string, TranslationRow>>(join(profile.directory, 'locales', id.replaceAll('_', '-') + '.json'));
-  return makeLocalizer(read(locale.id), locale.id === 'en_US' ? {} : read('en_US'), locale.slug);
+export function civ7Localizer(profile: Civ7Profile, localeId: string) {
+  const read = (id: string) => readJSON<Record<string, TranslationRow>>(join(profile.directory, 'locales', id + '.json'));
+  return makeLocalizer(read(localeId), localeId === 'en-US' ? {} : read('en-US'), localeId);
 }
 
 export function civ7Title(t: ReturnType<typeof makeLocalizer>, page: Civ7Page, tab = false) {
