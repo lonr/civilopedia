@@ -8,7 +8,7 @@ import { downloadRoutes } from '../../src/offline/packs.ts';
 import { paths } from '../build/target.ts';
 import { assertInlineIcons } from '../data/inline-icons.ts';
 const root = resolve(paths.client);
-const library: Library = JSON.parse(readFileSync(`${paths.generated}/library.json`, 'utf8'));
+const library: Library = JSON.parse(readFileSync(`${paths.public}/library.json`, 'utf8'));
 const siteMessages: Record<string, UiStrings> = JSON.parse(readFileSync(resolve(root, '.' + siteMessagesPath(library.version)), 'utf8'));
 const routes: string[] = JSON.parse(readFileSync(`${paths.generated}/routes.json`, 'utf8'));
 assert.ok(library.games.length > 0);
@@ -115,7 +115,8 @@ assert.ok(files.every(file => !/\.(?:tsx?|map|sqlite|db)$/.test(file)), 'Build-o
 assert.ok(!files.some(file => file.includes('/server/')));
 const js = files.filter(file => file.endsWith('.js') && !file.endsWith('/sw.js'));
 const limit = Number(process.env.ASSET_FILE_LIMIT ?? 100000); assert.ok([20000, 100000].includes(limit));
-const report = { target: paths.target, version: library.version, inventories: JSON.parse(readFileSync(`${paths.generated}/inventory.json`, 'utf8')), htmlPages: html.length, files: files.length, contentJSON: files.filter(file => file.includes('/content/') && file.endsWith('.json')).length, mediaFiles: files.filter(file => file.includes('/media/')).length, offlinePacks: packs.length, htmlBytes, totalBytes: files.reduce((sum, file) => sum + statSync(file).size, 0), largestHTMLBytes, largestFileBytes: Math.max(...files.map(file => statSync(file).size)), javascriptBytes: js.reduce((sum, file) => sum + statSync(file).size, 0), javascriptGzipBytes: js.reduce((sum, file) => sum + gzipSync(readFileSync(file)).length, 0), limit, remainingFiles: limit - files.length };
+const inventories = Object.fromEntries(library.games.flatMap(game => game.profiles.map(profile => [`${game.id}/${profile.id}`, profile.articles])));
+const report = { target: paths.target, version: library.version, inventories, htmlPages: html.length, files: files.length, contentJSON: files.filter(file => file.includes('/content/') && file.endsWith('.json')).length, mediaFiles: files.filter(file => file.includes('/media/')).length, offlinePacks: packs.length, htmlBytes, totalBytes: files.reduce((sum, file) => sum + statSync(file).size, 0), largestHTMLBytes, largestFileBytes: Math.max(...files.map(file => statSync(file).size)), javascriptBytes: js.reduce((sum, file) => sum + statSync(file).size, 0), javascriptGzipBytes: js.reduce((sum, file) => sum + gzipSync(readFileSync(file)).length, 0), limit, remainingFiles: limit - files.length };
 assert.ok(report.files <= limit, `Static asset limit exceeded: ${report.files}/${limit}`); assert.ok(report.largestFileBytes <= 25 * 1024 * 1024);
 if (report.files > limit * 0.9) console.warn('Static asset inventory exceeds the 90% file-budget warning threshold.');
 mkdirSync(paths.reports, { recursive: true }); writeFileSync(`${paths.reports}/build-report.json`, JSON.stringify(report, null, 2) + '\n'); console.log(JSON.stringify(report, null, 2));

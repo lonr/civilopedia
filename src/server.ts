@@ -4,7 +4,7 @@ import type { StartServerRenderSetup } from '@solidjs/vite-plugin';
 import { httpStatus } from '@solidjs/web';
 import { paths } from '../tools/build/target.ts';
 import { adjacentEntries, libraryLocales, pageLocale, parseRoute, profileFor, siteMessagesPath, type Library, type Catalog, type Article, type Page, type UiStrings } from './app/model';
-const library: Library = JSON.parse(readFileSync(resolve(paths.generated, 'library.json'), 'utf8'));
+const library: Library = JSON.parse(readFileSync(resolve(paths.public, 'library.json'), 'utf8'));
 const homeLocales = libraryLocales(library);
 const cache = new Map<string, any>();
 const read = (path: string) => { if (!cache.has(path)) cache.set(path, JSON.parse(readFileSync(resolve(paths.public, path), 'utf8'))); return cache.get(path); };

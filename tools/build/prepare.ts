@@ -9,8 +9,8 @@ import { siteLocales, siteLocaleSources } from '../data/site-locales.ts';
 import { paths } from './target.ts';
 const start = performance.now();
 // Watch-mode preparation is published only after the complete dataset validates.
-const generated = process.argv.includes('--staging') ? `${paths.generated}/.next` : paths.generated;
-const publicDirectory = `${generated}/public`;
+const staging = process.argv.includes('--staging');
+const root = resolve(staging ? `${paths.generated}/.next` : paths.public);
 const datasets = await loadDatasets(paths.target);
 const digest = createHash('sha256');
 for (const file of [...new Set(datasets.flatMap(dataset => dataset.sources)), ...siteLocaleSources, 'pnpm-lock.yaml', 'tools/data/site-locales.ts', 'tools/data/load.ts', 'tools/build/prepare.ts', 'tools/build/target.ts'].sort()) digest.update(file).update(readFileSync(file));
@@ -36,7 +36,7 @@ const library: Library = { downloads: {}, version, site: site?.origin ?? null, n
   }));
   return [{ id: games[0].game, name, names, profiles: games.map(dataset => dataset.profile) }];
 }) };
-const root = resolve(publicDirectory); rmSync(root, { recursive: true, force: true }); mkdirSync(root, { recursive: true });
+rmSync(root, { recursive: true, force: true }); mkdirSync(root, { recursive: true });
 function json(path: string, value: unknown): Asset {
   const bytes = Buffer.from(JSON.stringify(value)); const file = resolve(root, '.' + path); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes);
   return { url: path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
@@ -44,9 +44,7 @@ function json(path: string, value: unknown): Asset {
 json(siteMessagesPath(version), Object.fromEntries([...siteLocales].map(([locale, source]) => [locale, source.messages])));
 const routes = ['/', '/offline/'];
 const packs: Pack[] = [];
-const inventories: Record<string, number> = {};
- for (const dataset of datasets) {
-  inventories[dataset.game + '/' + dataset.profile.id] = dataset.profile.articles;
+for (const dataset of datasets) {
   for (const [index, catalog] of dataset.catalogs.entries()) {
     const route: Route = { game: dataset.game, profile: dataset.profile.id, locale: catalog.locale, section: '', id: '' };
     const prefix = `/content/${version}/${route.game}/${route.profile}/${route.locale}`;
@@ -87,13 +85,12 @@ const icons = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 for (const name of icons) { mkdirSync(resolve(root, 'icons'), { recursive: true }); copyFileSync('public/images/icons/' + name, resolve(root, 'icons', name)); }
 json('/manifest.webmanifest', { id: '/', name: 'Civilopedia', short_name: 'Civilopedia', start_url: '/', scope: '/', display: 'standalone', background_color: '#101c22', theme_color: '#14232a', icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] });
 writeFileSync(resolve(root, '_headers'), `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n${noindex ? '  X-Robots-Tag: noindex\n' : ''}${library.games.some(game => game.id === '5') ? '/civilization/5/*\n  X-Robots-Tag: noindex\n' : ''}/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/media/*\n  Cache-Control: public, max-age=31536000, immutable\n/content/*\n  Cache-Control: public, max-age=31536000, immutable\n/sw.js\n  Cache-Control: no-cache\n`);
-mkdirSync(generated, { recursive: true });
-writeFileSync(`${generated}/library.json`, JSON.stringify(library));
-writeFileSync(`${generated}/routes.json`, JSON.stringify(routes));
-writeFileSync(`${generated}/public-files.json`, JSON.stringify([
-  '/library.json', siteMessagesPath(version), '/manifest.webmanifest', '/_headers',
-  ...icons.map(name => '/icons/' + name), ...media.keys(),
-]));
-writeFileSync(`${generated}/packs.json`, JSON.stringify(packs));
-writeFileSync(`${generated}/inventory.json`, JSON.stringify(inventories));
+if (!staging && process.env.CIVILOPEDIA_DEV !== '1') {
+  writeFileSync(`${paths.generated}/routes.json`, JSON.stringify(routes));
+  writeFileSync(`${paths.generated}/public-files.json`, JSON.stringify([
+    '/library.json', siteMessagesPath(version), '/manifest.webmanifest', '/_headers',
+    ...icons.map(name => '/icons/' + name), ...media.keys(),
+  ]));
+  writeFileSync(`${paths.generated}/packs.json`, JSON.stringify(packs));
+}
 console.log(`Prepared ${routes.length} routes, ${packs.length} offline editions and ${media.size} images in ${((performance.now() - start) / 1000).toFixed(1)}s.`);

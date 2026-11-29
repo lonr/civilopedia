@@ -44,9 +44,7 @@ export function dataPlugin(): Plugin {
             const previous = resolve(generated, '.previous-public');
             rmSync(previous, { recursive: true, force: true });
             if (existsSync(publicDirectory)) renameSync(publicDirectory, previous);
-            renameSync(resolve(staging, 'public'), publicDirectory);
-            for (const file of ['library.json', 'routes.json', 'packs.json', 'inventory.json']) renameSync(resolve(staging, file), resolve(generated, file));
-            rmSync(staging, { recursive: true, force: true });
+            renameSync(staging, publicDirectory);
             rmSync(previous, { recursive: true, force: true });
             for (const environment of Object.values(server.environments)) {
               environment.moduleGraph.invalidateAll();

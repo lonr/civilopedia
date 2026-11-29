@@ -7,7 +7,7 @@ import { paths } from './target.ts';
 const { handleRequest } = await import(pathToFileURL(resolve(paths.server, 'server.js')).href);
 const inventory: string[] = JSON.parse(readFileSync(`${paths.generated}/routes.json`, 'utf8'));
 const routes = process.env.PRERENDER_SAMPLE === '1' ? inventory.filter(path => path.split('/').filter(Boolean).length <= 5 || /unit-warrior|unit-settler|unit-alim|civilization-abbasid|unit-caravan|unit-archaeologist/.test(path)) : inventory;
-const library: Library = JSON.parse(readFileSync(`${paths.generated}/library.json`, 'utf8'));
+const library: Library = JSON.parse(readFileSync(`${paths.public}/library.json`, 'utf8'));
 const start = performance.now(); let cursor = 0;
 await Promise.all(Array.from({ length: 4 }, async () => {
   while (cursor < routes.length) {

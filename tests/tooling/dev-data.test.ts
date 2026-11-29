@@ -15,7 +15,7 @@ test('dev data publishes complete generations, queues edits and recovers from fa
   const messages: any[] = [], errors: string[] = [];
   let middleware: any, invalidations = 0;
   const plugin = dataPlugin();
-  const read = () => readFileSync(join(root, paths.generated, 'library.json'), 'utf8');
+  const read = () => readFileSync(join(root, paths.public, 'library.json'), 'utf8');
   const until = async (check: () => boolean) => {
     const deadline = Date.now() + 5000;
     while (!check()) { assert.ok(Date.now() < deadline, 'Watcher timed out'); await delay(20); }
@@ -28,7 +28,7 @@ test('dev data publishes complete generations, queues edits and recovers from fa
     mkdirSync(join(root, 'tools/build'), { recursive: true });
     mkdirSync(join(root, 'data'));
     mkdirSync(join(root, paths.public), { recursive: true });
-    writeFileSync(join(root, paths.generated, 'library.json'), 'original');
+    writeFileSync(join(root, paths.public, 'library.json'), 'original');
     writeFileSync(join(root, paths.public, 'catalog.json'), 'original');
     // Use a real child process to test staging, process failures and queued saves.
     writeFileSync(join(root, 'tools/build/prepare.ts'), `
@@ -38,9 +38,9 @@ test('dev data publishes complete generations, queues edits and recovers from fa
       writeFileSync('started', value);
       await setTimeout(150);
       const staging = ${JSON.stringify(paths.generated)} + '/.next';
-      mkdirSync(staging + '/public', { recursive: true });
-      writeFileSync(staging + '/public/catalog.json', value);
-      for (const file of ['library.json', 'routes.json', 'packs.json', 'inventory.json']) writeFileSync(staging + '/' + file, value);
+      mkdirSync(staging, { recursive: true });
+      writeFileSync(staging + '/catalog.json', value);
+      writeFileSync(staging + '/library.json', value);
       if (value === 'invalid') process.exit(1);
     `);
     const configure = plugin.configureServer as (server: ViteDevServer) => void;
@@ -67,6 +67,7 @@ test('dev data publishes complete generations, queues edits and recovers from fa
     assert.equal(messages.at(-1).type, 'error');
     change('recovered');
     await until(() => read() === 'recovered');
+    assert.equal(readFileSync(join(root, paths.public, 'catalog.json'), 'utf8'), 'recovered');
     assert.equal(invalidations, 3);
   } finally {
     const close = plugin.closeServer as () => Promise<void>;

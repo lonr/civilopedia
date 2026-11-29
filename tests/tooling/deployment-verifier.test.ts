@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -25,10 +25,9 @@ test('release gate verifies deployed manifests and rejects unlisted files', t =>
   const asset = { url: base + '/catalog.json', bytes: Buffer.byteLength(catalog), sha256: createHash('sha256').update(catalog).digest('hex') };
   const pack = { id, version: 'test', title: 'Standard', assets: [asset], bytes: asset.bytes };
   const library = { version: 'test', games: [{ id: '6', profiles: [{ id: 'standard', articles: 0, locales: [{ id: 'en-US' }] }] }], downloads: { [id]: { files: 1, bytes: asset.bytes } } };
-  json('generated/library.json', library);
+  json('generated/public/library.json', library);
   json('generated/routes.json', []);
   json('generated/packs.json', [pack]);
-  json('generated/inventory.json', {});
   json('generated/public-files.json', ['/library.json', '/content/test/site-messages.json']);
   json('generated/compiler-files.json', []);
   json('generated/shell-files.json', ['/404.html']);
@@ -46,6 +45,11 @@ test('release gate verifies deployed manifests and rejects unlisted files', t =>
   }
   json(manifest, pack);
   verify();
+  const report = JSON.parse(readFileSync(join(root, 'artifacts/solid/build-report.json'), 'utf8'));
+  assert.deepEqual(report.inventories, { '6/standard': 0 });
+  json(client + '/library.json', { ...library, version: 'different' });
+  verify(/Expected values to be strictly deep-equal/);
+  json(client + '/library.json', library);
   rmSync(join(root, manifest));
   verify(/ENOENT.*pack\.json/);
   json(manifest, { ...pack, assets: [] });
