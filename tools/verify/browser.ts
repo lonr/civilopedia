@@ -1427,11 +1427,41 @@ try {
   assert.equal(await tab.locator('.rail').isVisible(), false, 'The entire mobile rail is hidden');
   assert.equal(await tab.locator('#mobile-navigation').isVisible(), false);
   assert.equal(await tab.locator('#mobile-search').count(), 0, 'Closed mobile search does not duplicate navigation markup');
+  const searchPanel = tab.locator('#mobile-navigation');
+  const mobileResults = tab.locator('#mobile-article-results');
+  const pagePosition = () => tab.evaluate(() => ({ scroll: scrollY, entries: history.length }));
+  const expectArticleLanding = () => tab.waitForFunction(() => {
+    const main = document.querySelector('main')!;
+    const title = document.getElementById('article-title')!;
+    const breadcrumb = document.querySelector('.breadcrumb')!.getBoundingClientRect();
+    const maxScroll = document.documentElement.scrollHeight - innerHeight;
+    const expectedScroll = Math.min(maxScroll, main.getBoundingClientRect().top + scrollY);
+    return document.activeElement === title && Math.abs(scrollY - expectedScroll) <= 1
+      && breadcrumb.top >= -1 && title.getBoundingClientRect().bottom <= innerHeight;
+  });
+  await tab.evaluate(() => window.scrollTo(0, 24));
+  const beforeEntry = await pagePosition();
+  await tab.locator('.breadcrumb-entry').click();
+  await tab.keyboard.press('Escape');
+  await searchPanel.waitFor({ state: 'hidden' });
+  assert.deepEqual(await pagePosition(), beforeEntry, 'Escape preserves page scroll and history');
+  assert.equal(await tab.locator('.breadcrumb-entry').evaluate(button => button === document.activeElement), true);
+  await tab.locator('.breadcrumb-entry').click();
+  await mobileResults.locator('a[aria-current="page"]').click();
+  await searchPanel.waitFor({ state: 'hidden' });
+  assert.deepEqual(await pagePosition(), beforeEntry, 'Reselecting the current Entry preserves page scroll and history');
+  assert.equal(await tab.locator('.breadcrumb-entry').evaluate(button => button === document.activeElement), true);
+  await tab.locator('.breadcrumb-entry').click();
+  await mobileResults.locator('a:not([aria-current]):visible').first().click();
+  await searchPanel.waitFor({ state: 'hidden' });
+  await expectArticleLanding();
+  await tab.goBack();
+  await tab.waitForURL(origin + warrior);
+  await tab.waitForFunction(position => scrollY === position, beforeEntry.scroll);
   await tab.locator('.breadcrumb-search').click();
   await tab.waitForFunction(() => document.activeElement?.id === 'mobile-search');
   assert.equal(await tab.locator('#mobile-article-results').isVisible(), true);
   assert.ok(await tab.locator('#mobile-article-results a:visible').count() > 0);
-  const searchPanel = tab.locator('#mobile-navigation');
   const expandedHeight = (await searchPanel.boundingBox())!.height;
   const scrollPosition = await tab.evaluate(() => scrollY);
   await tab.evaluate(() => window.scrollTo(0, scrollY > 0 ? 0 : 80));
@@ -1444,7 +1474,6 @@ try {
     const results = document.getElementById('mobile-article-results')!;
     return results.classList.contains('searching') && results.scrollHeight > results.clientHeight;
   });
-  const mobileResults = tab.locator('#mobile-article-results');
   const resultScroll = await mobileResults.evaluate(results => {
     results.scrollTop = 100;
     return results.scrollTop;
@@ -1461,20 +1490,39 @@ try {
   }));
   assert.ok(visibleResult >= 0);
   const resultLink = mobileResults.locator('a:not([aria-current])').nth(visibleResult);
-  await Promise.all([tab.waitForURL(origin + (await resultLink.getAttribute('href'))), resultLink.click()]);
+  const searchDestination = origin + (await resultLink.getAttribute('href'));
+  const beforeSearchSelection = await pagePosition();
+  await Promise.all([tab.waitForURL(searchDestination), resultLink.click()]);
   await searchPanel.waitFor({ state: 'hidden' });
-  await tab.waitForFunction(() => document.activeElement?.id === 'article-title');
+  await expectArticleLanding();
+  await tab.evaluate(() => window.scrollTo(0, 0));
+  const searchReadingPosition = await pagePosition();
   await tab.goBack();
   await tab.waitForURL(origin + warrior);
+  await tab.waitForFunction(position => scrollY === position, beforeSearchSelection.scroll);
+  await tab.goForward();
+  await tab.waitForURL(searchDestination);
+  await tab.waitForFunction(position => scrollY === position, searchReadingPosition.scroll);
+  await tab.goBack();
+  await tab.waitForURL(origin + warrior);
+  await tab.waitForFunction(position => scrollY === position, beforeSearchSelection.scroll);
   assert.equal(await searchPanel.isVisible(), false, 'Back keeps mobile search closed');
   await tab.locator('.breadcrumb-search').click();
   await mobileResults.locator(`a[href="${warrior}"][aria-current="page"]`).waitFor();
   assert.equal(await tab.locator('#mobile-search').inputValue(), 'a', 'Reopening after selection restores the query');
   assert.equal(await mobileResults.evaluate(results => results.scrollTop), resultScroll, 'Reopening after selection restores the results scroll position');
+  const beforeCurrentSearch = await pagePosition();
+  await mobileResults.locator(`a[href="${warrior}"][aria-current="page"]`).press('Enter');
+  await searchPanel.waitFor({ state: 'hidden' });
+  assert.deepEqual(await pagePosition(), beforeCurrentSearch, 'Reselecting the current Search result preserves page scroll and history');
+  assert.equal(await tab.locator('.breadcrumb-search').evaluate(button => button === document.activeElement), true);
+  await tab.locator('.breadcrumb-search').click();
   await tab.locator('#mobile-search').fill('');
   await tab.screenshot({ path: `${paths.reports}/mobile-browse.png` });
+  const beforeClose = await pagePosition();
   await tab.locator('.browse-close').click();
   assert.equal(await tab.locator('#mobile-navigation').isVisible(), false);
+  assert.deepEqual(await pagePosition(), beforeClose, 'Closing Search preserves page scroll and history');
   assert.equal(await tab.locator('.breadcrumb-search').evaluate(element => element === document.activeElement), true);
   // Breadcrumb pickers and the shared search index also work offline.
   await context.setOffline(true);
@@ -1511,7 +1559,7 @@ try {
   await tab.keyboard.press('Enter');
   await tab.waitForURL(/unit-settler\/$/);
   await searchPanel.waitFor({ state: 'hidden' });
-  await tab.waitForFunction(() => document.activeElement?.id === 'article-title');
+  await expectArticleLanding();
   await tab.locator('.breadcrumb-search').click();
   assert.equal(await tab.locator('#mobile-search').inputValue(), 'Settler', 'Article navigation preserves the search query');
   await tab.locator('#mobile-search').fill('');
@@ -1524,6 +1572,24 @@ try {
   await tab.waitForURL(new RegExp(`/civilization/${game}/${profiles[1]}/en-US/`));
   assert.equal(await tab.locator('#search').inputValue(), '', 'Edition changes reset the query');
   assert.equal(await tab.locator('#mobile-navigation').isVisible(), false);
+  if (paths.target === 'all' || game === '5') {
+    const from = '/civilization/5/brave-new-world/en-US/';
+    const to = '/civilization/5/base/en-US/';
+    for (const [article, destination] of [['units/unit-warrior/', 'units/unit-warrior/'], ['units/unit-caravan/', '']] as const) {
+      await tab.goto(origin + from + article);
+      await tab.locator('.breadcrumb-entry:enabled').waitFor();
+      const editionSelect = tab.locator('#edition');
+      await editionSelect.focus();
+      await tab.evaluate(() => window.scrollTo(0, 24));
+      assert.equal((await pagePosition()).scroll, 24);
+      await editionSelect.selectOption('base');
+      await tab.waitForURL(origin + to + destination);
+      await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal((await pagePosition()).scroll, 24, 'Switching editions preserves the page scroll');
+      assert.equal(await editionSelect.evaluate(select => select === document.activeElement && select.getBoundingClientRect().bottom > 0), true,
+        'Switching editions keeps the header selector visible and focused');
+    }
+  }
   await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
   await tab.locator('.breadcrumb-search').click();
   await tab.locator('#mobile-search').fill('Warrior');
@@ -1540,7 +1606,7 @@ try {
   await tab.locator('.browse-close').click();
   await tab.evaluate(() => window.scrollTo(0, 0));
   await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  checks.push('Mobile breadcrumb search closes after pointer and keyboard selection, restores the query and scroll on reopen, and supports offline selection, Escape, responsive focus, and edition reset');
+  checks.push('Mobile Entry and Search land at the article or keep scroll for the current entry, history restores scroll, and edition switching keeps the header in view');
   await tab.screenshot({ path: `${paths.reports}/mobile.png`, fullPage: true });
   for (const width of [320, 390, 580, 850]) {
     await tab.setViewportSize({ width, height: 844 });

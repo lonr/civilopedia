@@ -118,6 +118,7 @@ async function loadEdition(library: Library, route: Route, offlineShell: boolean
   }
 }
 type HistoryEntry = { civilopediaEntry?: string; scroll?: number };
+type ScrollIntent = number | 'article' | 'chapter' | 'edition' | 'preserve';
 type FailureKey = 'loadFailed' | 'setupFailed' | 'downloadFailed' | 'removalFailed' | 'storageFailed';
 type UiError = { key: FailureKey | ContentErrorKey | 'downloadCancelled'; detail?: string };
 
@@ -258,13 +259,13 @@ export default function App() {
     setBusy(false);
     setShowLoading(false);
   }
-  async function navigate(url: URL, mode: 'push' | 'pop' | 'replace' = 'push', scroll: number | 'preserve' | 'heading' = 0, browse?: HTMLDialogElement) {
+  async function navigate(url: URL, mode: 'push' | 'pop' | 'replace' = 'push', scroll: ScrollIntent = 0, browse?: HTMLDialogElement) {
     dismissChapterTooltips();
     let next = parseRoute(url.pathname);
     const request = ++ticket;
     if (browse) mobileNavigationRequest = request;
     const changingHomeLanguage = mode === 'push' && url.pathname === '/' && document.activeElement?.id === 'home-language';
-    const focusArticle = !settingsDialog?.open && !changingHomeLanguage;
+    const focusArticle = scroll !== 'edition' && !settingsDialog?.open && !changingHomeLanguage;
     retryNavigation = undefined;
     setBusy(true); setError(undefined); setShowLoading(false);
     const loadingTimer = setTimeout(() => {
@@ -276,10 +277,10 @@ export default function App() {
       if (url.pathname !== '/') {
         if (!next || !profileFor(library(), next)) throw new ContentError('editionMissing');
         const { route: loadedRoute, ...loaded } = await loadEdition(library(), next, !!page().offline,
-          scroll === 'heading' ? (catalog, target) => chapterArticle(catalog.sections.find(section => section.id === target.section)!, target) : undefined);
+          scroll === 'chapter' ? (catalog, target) => chapterArticle(catalog.sections.find(section => section.id === target.section)!, target) : undefined);
         next = loadedRoute;
         content = loaded;
-        if (scroll === 'heading') url.pathname = href(next);
+        if (scroll === 'chapter') url.pathname = href(next);
       }
       const fallbackMessages = homeLocale && homeLocale !== 'en-US' ? await siteMessages(homeLocale)
         : next && !content.catalog?.messages ? await siteMessages(next.locale).catch(() => undefined) : undefined;
@@ -288,11 +289,12 @@ export default function App() {
         mobileNavigationRequest = undefined;
         browse.close('selected');
       }
+      const previousScroll = scrollY;
       const same = next && route() && packId(next) === packId(route()!);
       if (!same) setDownloadStatus(undefined);
       if (mode === 'push') {
         rememberScroll();
-        if (entry === renderedEntry) history.replaceState({ ...history.state, scroll: scrollY }, '');
+        if (entry === renderedEntry) history.replaceState({ ...history.state, scroll: previousScroll }, '');
         entry = newHistoryEntry();
         history.pushState({ civilopediaEntry: entry, scroll: 0 }, '', url.pathname + url.search);
       }
@@ -323,14 +325,19 @@ export default function App() {
         renderedEntry = entry;
         const heading = document.getElementById('article-title');
         if (focusArticle && !settingsDialog?.open) heading?.focus({ preventScroll: true });
-        if (scroll === 'heading') {
+        if (scroll === 'chapter') {
           window.scrollTo(0, 0);
           heading?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
           return;
         }
         if (scroll === 'preserve' || changingHomeLanguage) return;
-        if (mode === 'push' && next?.id && matchMedia('(max-width: 850px)').matches) document.querySelector('main')?.scrollIntoView({ block: 'start', behavior: 'instant' });
-        else window.scrollTo(0, scroll);
+        if (scroll === 'article') {
+          // While the keyboard closes, scrollIntoView can pan only the visual viewport.
+          const main = document.querySelector('main');
+          if (main) window.scrollTo({ top: main.getBoundingClientRect().top + scrollY, left: scrollX, behavior: 'instant' });
+          return;
+        }
+        window.scrollTo({ top: scroll === 'edition' ? previousScroll : scroll, left: 0, behavior: 'instant' });
       });
     } catch (failure) {
       if (request === ticket) {
@@ -422,7 +429,9 @@ export default function App() {
       const anchor = (event.target as Element).closest?.('a[href]') as HTMLAnchorElement | null;
       if (!anchor || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || anchor.target || anchor.download) return;
       const url = new URL(anchor.href);
-      if (url.origin !== location.origin || url.hash || !(url.pathname === '/' || parseRoute(url.pathname))) return;
+      if (url.origin !== location.origin || url.hash) return;
+      const target = parseRoute(url.pathname);
+      if (!target && url.pathname !== '/') return;
       event.preventDefault();
       const browse = anchor.closest<HTMLDialogElement>('.mobile-navigation') ?? undefined;
       if (browse && anchor.hasAttribute('aria-current')) {
@@ -444,10 +453,12 @@ export default function App() {
           if (picker?.matches(':is(:popover-open, .\\:popover-open)')) picker.hidePopover();
           return;
         }
-        void navigate(url, 'push', 'heading', browse);
-      } else {
-        void navigate(url, 'push', anchor.closest('.entry-picker') ? 'preserve' : 0, browse);
+        void navigate(url, 'push', 'chapter', browse);
+        return;
       }
+      const scrollToArticle = browse || (target?.id && matchMedia('(max-width: 850px)').matches);
+      const scroll = anchor.closest('.entry-picker') ? 'preserve' : scrollToArticle ? 'article' : 0;
+      void navigate(url, 'push', scroll, browse);
     };
     const pop = (event: PopStateEvent) => {
       document.querySelector<HTMLDialogElement>('.mobile-navigation[open]')?.close('history');
@@ -497,9 +508,9 @@ export default function App() {
       history.scrollRestoration = originalRestoration;
     };
   });
-  function navigateFromSelect(select: HTMLSelectElement, current: string, path: string) {
+  function navigateFromSelect(select: HTMLSelectElement, current: string, path: string, scroll: ScrollIntent = 0) {
     select.value = current;
-    void navigate(new URL(path, location.href));
+    void navigate(new URL(path, location.href), 'push', scroll);
   }
   function skipToChapter(event: MouseEvent) {
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
@@ -516,7 +527,10 @@ export default function App() {
       onChange={event => {
         const selected = event.currentTarget.value;
         const current = route();
-        navigateFromSelect(event.currentTarget, locale(), props.id === 'home-language' ? homeHref(selected) : href({ ...current!, locale: selected }));
+        const homeLanguage = props.id === 'home-language';
+        const path = homeLanguage ? homeHref(selected) : href({ ...current!, locale: selected });
+        const scroll = !homeLanguage && current?.id && matchMedia('(max-width: 850px)').matches ? 'article' : 0;
+        navigateFromSelect(event.currentTarget, locale(), path, scroll);
       }}>
       <For each={props.id === 'home-language' ? homeOptions : profile()?.locales} keyed={option => option.id}>
         {option => <option value={option().id} lang={option().id} selected={option().id === locale()}>{option().name}</option>}
@@ -530,7 +544,7 @@ export default function App() {
     <header class="masthead"><div class="brand-group"><a class="brand-seal" href={homeLink()} aria-label={ui('home')}><img class="seal" src="/icons/icon-512.png" width="144" height="144" alt="" /></a><div class="brand-copy"><a class="brand" href={homeLink()}>{ui('brand')}</a><Show when={route()} fallback={<small class="brand-subtitle">{ui('homeSubtitle')}</small>}><div class="header-selectors">
       <label class="sr-only" for="game">{ui('game')}</label><select class="header-select" id="game" name="game" value={route()!.game} onChange={event => navigateFromSelect(event.currentTarget, route()!.game, href(defaultRoute(event.currentTarget.value as Game)))}><For each={library().games}>{game => <option value={game.id}>{gameName(game, route()!.locale)}</option>}</For></select>
       <label class="sr-only" for="edition">{ui(route()!.game === '7' ? 'age' : route()!.game === '6' ? 'ruleset' : 'edition')}</label>
-      <select class="header-select" id="edition" name="edition" value={route()!.profile} onChange={event => navigateFromSelect(event.currentTarget, route()!.profile, variantLink(event.currentTarget.value))}>
+      <select class="header-select" id="edition" name="edition" value={route()!.profile} onChange={event => navigateFromSelect(event.currentTarget, route()!.profile, variantLink(event.currentTarget.value), 'edition')}>
         {/* Language changes can update option text without changing the selected option. */}
         <button type="button">{profile() ? selectorEditionName(profile()!) : ''}</button>
         <For each={currentGame()?.profiles}>{edition => <option value={edition.id}>{selectorEditionName(edition)}</option>}</For>
