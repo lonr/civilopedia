@@ -1390,7 +1390,22 @@ try {
   await previousEntry.click();
   await tab.waitForURL(origin + warrior);
   await tab.getByRole('heading', { name: 'Warrior', exact: true, level: 1 }).waitFor();
-  checks.push('Previous and Next entry links stay within the chapter and work after an offline browser restart');
+  const [firstChapter, secondChapter] = offlineCatalog.sections.filter(chapter => chapter.items.length);
+  const lastInFirst = firstChapter.items.at(-1)!;
+  const firstInSecond = secondChapter.items[0];
+  const editionPath = warrior.split('/').slice(0, 5).join('/');
+  const lastInFirstURL = `${origin}${editionPath}/${lastInFirst.path}/`;
+  const firstInSecondURL = `${origin}${editionPath}/${firstInSecond.path}/`;
+  await tab.goto(lastInFirstURL);
+  await checkEntryIcon(nextEntry, firstInSecond.portrait);
+  assert.equal(await nextEntry.getAttribute('href'), new URL(firstInSecondURL).pathname);
+  await nextEntry.click();
+  await tab.waitForURL(firstInSecondURL);
+  await checkEntryIcon(previousEntry, lastInFirst.portrait);
+  assert.equal(await previousEntry.getAttribute('href'), new URL(lastInFirstURL).pathname);
+  await previousEntry.click();
+  await tab.waitForURL(lastInFirstURL);
+  checks.push('Previous and Next entry links work within and across chapters after an offline browser restart');
   await tab.locator('#search').fill('Settler'); await tab.locator('.article-list a[href$="/units/unit-settler/"]').click(); await tab.waitForURL(/unit-settler\/$/);
   if (game === '7') {
     await tab.goto(origin + '/civilization/7/antiquity/en-US/buildings/building-ancient-bridge/');

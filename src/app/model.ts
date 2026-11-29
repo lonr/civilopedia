@@ -52,11 +52,15 @@ export const contentBase = (library: Pick<Library, 'version'>, route: Route) => 
 export const siteMessagesPath = (version: string) => `/content/${version}/site-messages.json`;
 export const articlePath = (route: Route) => [route.section, route.id].filter(Boolean).join('/');
 export function adjacentEntries(catalog: Catalog, route: Route): AdjacentEntries | undefined {
-  const items = catalog.sections.find(section => section.id === route.section)?.items;
-  if (!items || !route.id) return;
+  if (!route.id) return;
+  const { sections } = catalog;
+  const sectionIndex = sections.findIndex(section => section.id === route.section);
+  if (sectionIndex < 0) return;
+  const items = sections[sectionIndex].items;
   const index = items.findIndex(item => item.path === articlePath(route));
   if (index < 0) return;
-  const previous = items[index - 1], next = items[index + 1];
+  const previous = items[index - 1] ?? sections.slice(0, sectionIndex).findLast(section => section.items.length)?.items.at(-1);
+  const next = items[index + 1] ?? sections.slice(sectionIndex + 1).find(section => section.items.length)?.items[0];
   if (!previous && !next) return;
   return {
     previous: previous && { path: previous.path, name: previous.name, portrait: previous.portrait },
