@@ -83,12 +83,17 @@ for (const dataset of datasets) for (const locale of dataset.profile.locales) {
 json('/library.json', library);
 if (new Set(routes).size !== routes.length) throw new Error('Duplicate generated routes');
 for (const file of media.values()) { const output = resolve(root, '.' + file.url); mkdirSync(dirname(output), { recursive: true }); copyFileSync(file.source, output); }
-for (const name of ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) { mkdirSync(resolve(root, 'icons'), { recursive: true }); copyFileSync('public/images/icons/' + name, resolve(root, 'icons', name)); }
+const icons = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+for (const name of icons) { mkdirSync(resolve(root, 'icons'), { recursive: true }); copyFileSync('public/images/icons/' + name, resolve(root, 'icons', name)); }
 json('/manifest.webmanifest', { id: '/', name: 'Civilopedia', short_name: 'Civilopedia', start_url: '/', scope: '/', display: 'standalone', background_color: '#101c22', theme_color: '#14232a', icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] });
 writeFileSync(resolve(root, '_headers'), `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n${noindex ? '  X-Robots-Tag: noindex\n' : ''}${library.games.some(game => game.id === '5') ? '/civilization/5/*\n  X-Robots-Tag: noindex\n' : ''}/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/media/*\n  Cache-Control: public, max-age=31536000, immutable\n/content/*\n  Cache-Control: public, max-age=31536000, immutable\n/sw.js\n  Cache-Control: no-cache\n`);
 mkdirSync(generated, { recursive: true });
 writeFileSync(`${generated}/library.json`, JSON.stringify(library));
 writeFileSync(`${generated}/routes.json`, JSON.stringify(routes));
+writeFileSync(`${generated}/public-files.json`, JSON.stringify([
+  '/library.json', siteMessagesPath(version), '/manifest.webmanifest', '/_headers',
+  ...icons.map(name => '/icons/' + name), ...media.keys(),
+]));
 writeFileSync(`${generated}/packs.json`, JSON.stringify(packs));
 writeFileSync(`${generated}/inventory.json`, JSON.stringify(inventories));
 console.log(`Prepared ${routes.length} routes, ${packs.length} offline editions and ${media.size} images in ${((performance.now() - start) / 1000).toFixed(1)}s.`);

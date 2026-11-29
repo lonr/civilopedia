@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import solid from '@solidjs/vite-plugin';
 import { paths } from './tools/build/target.ts';
@@ -6,6 +7,14 @@ export default defineConfig({
   publicDir: paths.public,
   plugins: [
     dataPlugin(),
+    {
+      name: 'civilopedia-client-inventory',
+      apply: 'build',
+      applyToEnvironment: environment => environment.name === 'client',
+      generateBundle(_, bundle) {
+        writeFileSync(`${paths.generated}/compiler-files.json`, JSON.stringify(Object.keys(bundle)));
+      },
+    },
     solid({ ssr: true, start: { serverRenderSetup: './src/server.ts', renderMode: 'async' } }),
     // Start Mode supplies its output defaults in a config hook. Apply target
     // directories afterwards so it cannot overwrite the scoped environments.

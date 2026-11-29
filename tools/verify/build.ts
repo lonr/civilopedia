@@ -22,6 +22,23 @@ assert.deepEqual(JSON.parse(readFileSync(resolve(root, 'library.json'), 'utf8'))
 const expected = new Set(routes), files: string[] = [];
 function walk(path: string) { for (const entry of readdirSync(path, { withFileTypes: true })) { assert.ok(!entry.isSymbolicLink()); const file = resolve(path, entry.name); if (entry.isDirectory()) walk(file); else files.push(file); } }
 walk(root);
+const expectedPacks: Pack[] = JSON.parse(readFileSync(`${paths.generated}/packs.json`, 'utf8'));
+assert.deepEqual(expectedPacks.map(pack => pack.id).sort(), library.games.flatMap(game => game.profiles.flatMap(profile => profile.locales.map(locale => [game.id, profile.id, locale.id].join('/')))).sort());
+const permitted = new Set(routes.map(route => resolve(root, '.' + route, 'index.html')));
+for (const inventory of ['public-files', 'compiler-files', 'shell-files']) {
+  const names: string[] = JSON.parse(readFileSync(`${paths.generated}/${inventory}.json`, 'utf8'));
+  for (const name of names) permitted.add(resolve(root, './' + name));
+}
+const packs = expectedPacks.map(expectedPack => {
+  const manifest = resolve(root, `content/${library.version}/${expectedPack.id}/pack.json`);
+  const pack: Pack = JSON.parse(readFileSync(manifest, 'utf8'));
+  assert.deepEqual(pack, expectedPack, `Incorrect deployed manifest: ${manifest}`);
+  permitted.add(manifest);
+  for (const asset of pack.assets) permitted.add(resolve(root, '.' + asset.url));
+  return pack;
+});
+for (const file of files) assert.ok(permitted.delete(file), `Unexpected deployed file: ${file}`);
+assert.equal(permitted.size, 0, `Missing deployed file: ${permitted.values().next().value}`);
 if (paths.target !== 'all') {
   for (const route of routes) assert.ok(!parseRoute(route) || parseRoute(route)!.game === paths.target);
   for (const file of files) {
@@ -55,8 +72,6 @@ for (const path of routes) {
   for (const match of text.matchAll(/(?:src|href)="(\/(?:media|assets|icons)\/[^"?#]+)"/g)) assert.ok(statSync(resolve(root, '.' + match[1])).isFile(), match[1]);
 }
 const checked = new Map<string, { bytes: number; sha256: string }>();
-const packs: Pack[] = JSON.parse(readFileSync(`${paths.generated}/packs.json`, 'utf8'));
-assert.deepEqual(packs.map(pack => pack.id).sort(), library.games.flatMap(game => game.profiles.flatMap(profile => profile.locales.map(locale => [game.id, profile.id, locale.id].join('/')))).sort());
 for (const pack of packs) {
   assert.equal(pack.version, library.version); let bytes = 0;
   const assetUrls = new Set(pack.assets.map(asset => asset.url));

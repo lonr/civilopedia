@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
@@ -22,19 +22,23 @@ await Promise.all(Array.from({ length: 4 }, async () => {
 }));
 const notFound = await handleRequest(new Request('http://localhost/not-a-page/', { headers: { accept: 'text/html' } }));
 assert.equal(notFound.status, 404); writeFileSync(`${paths.client}/404.html`, await notFound.text());
-const assets = readdirSync(`${paths.client}/assets`).filter(file => /\.(?:js|css|webp)$/.test(file)).map(file => '/assets/' + file);
+const compilerFiles: string[] = JSON.parse(readFileSync(`${paths.generated}/compiler-files.json`, 'utf8'));
+const assets = compilerFiles.filter(file => file.startsWith('assets/') && /\.(?:js|css|webp)$/.test(file)).map(file => '/' + file);
+const shellFiles = ['/404.html', '/sw.js', '/robots.txt'];
 const shell = ['/offline/', '/library.json', siteMessagesPath(library.version), '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', ...assets];
 writeFileSync(`${paths.client}/sw.js`, readFileSync('src/offline/service-worker.js', 'utf8').replace('__RELEASE__', library.version).replace('/*__SHELL_ASSETS__*/ []', JSON.stringify(shell)));
 if (library.site && !library.noindex) {
   const sitemapPaths = routes.filter(path => path !== '/offline/' && !path.startsWith('/civilization/5/'));
   const maps: string[] = [];
   for (let offset = 0; offset < sitemapPaths.length; offset += 45000) {
-    const name = `/sitemap-${maps.length + 1}.xml`; maps.push(name);
+    const name = `/sitemap-${maps.length + 1}.xml`; maps.push(name); shellFiles.push(name);
     writeFileSync(paths.client + name, '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + sitemapPaths.slice(offset, offset + 45000).map(path => `<url><loc>${library.site}${path}</loc></url>`).join('') + '</urlset>');
   }
+  shellFiles.push('/sitemap.xml');
   writeFileSync(`${paths.client}/sitemap.xml`, '<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + maps.map(path => `<sitemap><loc>${library.site}${path}</loc></sitemap>`).join('') + '</sitemapindex>');
   writeFileSync(`${paths.client}/robots.txt`, `User-agent: *\nAllow: /\nDisallow: /offline/\nSitemap: ${library.site}/sitemap.xml\n`);
 } else writeFileSync(`${paths.client}/robots.txt`, 'User-agent: *\nDisallow: /\n');
+writeFileSync(`${paths.generated}/shell-files.json`, JSON.stringify(shellFiles));
 mkdirSync(paths.reports, { recursive: true });
 const report = { target: paths.target, htmlRoutes: routes.length, durationSeconds: (performance.now() - start) / 1000, maxRSSMiB: process.resourceUsage().maxRSS / 1024, concurrency: 4 };
 writeFileSync(`${paths.reports}/prerender-report.json`, JSON.stringify(report, null, 2) + '\n'); console.log(report);

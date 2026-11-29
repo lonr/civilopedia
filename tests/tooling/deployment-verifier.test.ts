@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+test('release gate verifies deployed manifests and rejects unlisted files', t => {
+  const root = mkdtempSync(join(tmpdir(), 'civilopedia-verify-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  function json(path: string, value: unknown) {
+    const file = join(root, path);
+    mkdirSync(dirname(file), { recursive: true });
+    const data = JSON.stringify(value);
+    writeFileSync(file, data);
+    return data;
+  }
+  const id = '6/standard/en-US';
+  const base = '/content/test/' + id;
+  const client = 'dist/client';
+  const messages = { brand: 'Civilopedia', ruleset: 'Ruleset' };
+  const catalog = json(client + base + '/catalog.json', { sections: [], messages });
+  const asset = { url: base + '/catalog.json', bytes: Buffer.byteLength(catalog), sha256: createHash('sha256').update(catalog).digest('hex') };
+  const pack = { id, version: 'test', title: 'Standard', assets: [asset], bytes: asset.bytes };
+  const library = { version: 'test', games: [{ id: '6', profiles: [{ id: 'standard', articles: 0, locales: [{ id: 'en-US' }] }] }], downloads: { [id]: { files: 1, bytes: asset.bytes } } };
+  json('generated/library.json', library);
+  json('generated/routes.json', []);
+  json('generated/packs.json', [pack]);
+  json('generated/inventory.json', {});
+  json('generated/public-files.json', ['/library.json', '/content/test/site-messages.json']);
+  json('generated/compiler-files.json', []);
+  json('generated/shell-files.json', ['/404.html']);
+  json(client + '/library.json', library);
+  json(client + '/content/test/site-messages.json', { 'en-US': messages });
+  writeFileSync(join(root, client, '404.html'), '<h1>Not found</h1>');
+  const manifest = client + base + '/pack.json';
+  function verify(failure?: RegExp) {
+    const script = fileURLToPath(new URL('../../tools/verify/build.ts', import.meta.url));
+    const result = spawnSync(process.execPath, [script], { cwd: root, encoding: 'utf8', env: { ...process.env, BUILD_GAME: 'all', CIVILOPEDIA_DEV: '0' } });
+    if (failure) {
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, failure);
+    } else assert.equal(result.status, 0, result.stderr);
+  }
+  json(manifest, pack);
+  verify();
+  rmSync(join(root, manifest));
+  verify(/ENOENT.*pack\.json/);
+  json(manifest, { ...pack, assets: [] });
+  verify(/Incorrect deployed manifest/);
+  json(manifest, pack);
+  json(client + base + '/translations.json', {});
+  verify(/Unexpected deployed file: .*translations\.json/);
+});
