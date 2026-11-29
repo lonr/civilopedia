@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { projectRoot } from '../paths.ts';
@@ -9,27 +8,17 @@ import type { Article, Catalog, Game, Profile, Image } from '../../src/app/model
 export type Dataset = { game: Game; profile: Profile; catalogs: Catalog[]; articles: Map<string, Article>[]; sources: string[] };
 export type Media = { url: string; source: string; bytes: number; sha256: string };
 export const media = new Map<string, Media>();
-const imageCache = new Map<string, Image>();
 export const read = <T = any>(file: string): T => JSON.parse(readFileSync(file, 'utf8'));
 export const readArtwork = (bundle: GameData, profile: string) => read<Artwork>(join(bundle.directory, 'profiles', profile, 'artwork.json'));
 
-export function resetArtwork() {
-  media.clear();
-  imageCache.clear();
-}
-
 export function nativeImage(bundle: GameData, sprite: SourceImage | undefined): Image | undefined {
   if (!sprite) return;
-  if (!bundle.files.has(sprite.src)) throw new Error(`Unregistered artwork: ${bundle.manifest.game}/${sprite.src}`);
-  const source = resolve(bundle.directory, sprite.src), game = bundle.manifest.game;
-  const key = game + ':' + source;
-  if (!imageCache.has(key)) {
-    const bytes = readFileSync(source), sha256 = createHash('sha256').update(bytes).digest('hex');
-    const url = `/media/${game}/${sha256}.${source.split('.').at(-1)}`;
-    media.set(url, { url, source, bytes: bytes.length, sha256 });
-    imageCache.set(key, { src: url });
-  }
-  return { ...sprite, src: imageCache.get(key)!.src };
+  const file = bundle.files.get(sprite.src);
+  if (!file) throw new Error(`Unregistered artwork: ${bundle.manifest.game}/${sprite.src}`);
+  const { bytes, sha256 } = file;
+  const url = `/media/${bundle.manifest.game}/${sha256}.webp`;
+  if (!media.has(url)) media.set(url, { url, source: resolve(bundle.directory, file.path), bytes, sha256 });
+  return { ...sprite, src: url };
 }
 
 export function datasetSources(bundle: GameData, adapter: string, ...dependencies: string[]) {

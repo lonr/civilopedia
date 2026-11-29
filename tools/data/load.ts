@@ -5,13 +5,13 @@ import { assertInlineIcons } from './inline-icons.ts';
 import { loadCiv5Datasets } from './civ5/adapter.ts';
 import { loadCiv6Datasets } from './civ6/adapter.ts';
 import { loadCiv7Datasets } from './civ7/adapter.ts';
-import { resetArtwork, type Dataset } from './runtime.ts';
+import { media, type Dataset } from './runtime.ts';
 import { siteLocale } from './site-locales.ts';
-export { media } from './runtime.ts';
+export { media };
 export type { Dataset, Media } from './runtime.ts';
 
 export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Dataset[]> {
-  resetArtwork();
+  media.clear();
   const selected: Game[] = target === 'all' ? ['5', '6', '7'] : [target];
   const bundles = new Map(selected.map(game => [game, loadGameData(game)]));
   const loaders = { '5': loadCiv5Datasets, '6': loadCiv6Datasets, '7': loadCiv7Datasets };
