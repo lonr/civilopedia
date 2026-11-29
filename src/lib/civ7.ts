@@ -4,7 +4,6 @@ import type { TranslationRow } from './content-types.ts';
 import { readJSON } from './profiles.ts';
 import { loadGameData, type GameData } from './game-data.ts';
 
-export const civ7Root = join('data', 'civ7');
 export const civ7Ages = ['antiquity', 'exploration', 'modern'] as const;
 export type Civ7Age = typeof civ7Ages[number];
 
@@ -51,9 +50,6 @@ export function loadCiv7(bundle: GameData = loadGameData('7')): Civ7Profile[] {
 
 export function civ7Path(page: Civ7Page) {
   return [page.section, page.id].map(id => id.toLowerCase().replaceAll('_', '-')).join('/');
-}
-export function civ7Url(locale: string, age: Civ7Age, article?: string) {
-  return `/civ7/${locale}/${age}/${article ? article + '/' : ''}`;
 }
 
 export function civ7Localizer(profile: Civ7Profile, locale: Civ7Locale) {
