@@ -48,6 +48,10 @@ function ChapterLink(props: { url: string; icon?: Image; label: string; current:
   let link!: HTMLAnchorElement;
   function positionTooltip(event: ToggleEvent & { currentTarget: HTMLDivElement }) {
     if (event.newState !== 'open') return;
+    if (matchMedia('(hover: none)').matches) {
+      event.preventDefault();
+      return;
+    }
     const tooltip = event.currentTarget;
     dismissChapterTooltips(tooltip);
     const anchor = link.getBoundingClientRect();
