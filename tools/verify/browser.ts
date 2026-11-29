@@ -9,6 +9,8 @@ import { checkNavigationRecovery } from './navigation-recovery.ts';
 import { checkOfflineRecovery } from './offline-recovery.ts';
 import { checkPortraitNavigation } from './portrait-navigation.ts';
 const origin = process.env.PROTOTYPE_ORIGIN ?? 'http://127.0.0.1:4421';
+const reportPath = resolve(paths.reports, 'browser-report.json');
+rmSync(reportPath, { force: true });
 const directory = resolve(paths.reports, 'browser-profile'); rmSync(directory, { recursive: true, force: true }); mkdirSync(directory, { recursive: true });
 const launch = () => chromium.launchPersistentContext(directory, { executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, viewport: { width: 1440, height: 1000 } });
 let context = await launch();
@@ -165,6 +167,8 @@ async function checkChapterScroll(tab: import('playwright-core').Page) {
     await tab.waitForFunction(expected => scrollY === expected, destinationScroll);
   }
   await tab.setViewportSize(viewport);
+  await tab.goto(startingURL);
+  await tab.locator('[data-hydrated="true"]').waitFor();
   checks.push('Top chapter links show and focus the new heading on mobile and desktop; Back and Forward restore scroll');
 }
 
@@ -1740,5 +1744,5 @@ try {
   checks.push('Keyboard skip link and responsive layout');
   assert.deepEqual(errors, []);
   const report = { target: paths.target, version: library.version, browser: context.browser()!.version(), checks, offlineEditions: cachesSummary, errors };
-  writeFileSync(`${paths.reports}/browser-report.json`, JSON.stringify(report, null, 2) + '\n'); console.log(JSON.stringify(report, null, 2));
+  writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n'); console.log(JSON.stringify(report, null, 2));
 } finally { await context.close(); }
