@@ -36,6 +36,26 @@ async function checkEntryIcon(link: Locator, portrait?: Image) {
     assert.equal(await icon.getAttribute('src'), portrait.src);
   }
 }
+async function checkStaticEditionLinks() {
+  const scriptless = await context.browser()!.newContext({ javaScriptEnabled: false });
+  try {
+    const tab = await scriptless.newPage();
+    const catalogs: string[] = [];
+    tab.on('request', request => { if (request.url().endsWith('/catalog.json')) catalogs.push(request.url()); });
+    await tab.goto(origin);
+    for (const game of library.games) for (const profile of game.profiles) {
+      const edition = `/civilization/${game.id}/${profile.id}/en-US/`;
+      const catalog: Catalog = JSON.parse(readFileSync(`${paths.client}/content/${library.version}/${game.id}/${profile.id}/en-US/catalog.json`, 'utf8'));
+      const first = catalog.sections.find(section => section.items.length)?.items[0];
+      const name = profile.locales.find(option => option.id === 'en-US')?.profileName ?? profile.name;
+      const row = tab.locator('.edition-row').filter({ has: tab.getByRole('link', { name: `Overview · ${name} · ${game.name}`, exact: true }) });
+      const links = await row.locator(':scope > a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')));
+      assert.deepEqual(links, [first ? edition + first.path + '/' : edition, edition]);
+    }
+    assert.deepEqual(catalogs, []);
+  } finally { await scriptless.close(); }
+  checks.push('Scriptless edition rows link to the first native article and a separately named Overview without fetching catalogs');
+}
 async function checkClosedGroupArtwork() {
   const edition = '/civilization/6/gathering-storm/en-US/';
   const tab = await context.newPage(); observe(tab);
@@ -368,7 +388,7 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
   await tab.locator('.chapter-picker a').first().waitFor();
   const chapters = await tab.locator('.chapter-picker a').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname));
   const topChapters = await tab.locator('.chapter-nav a').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname));
-  assert.deepEqual(chapters, topChapters, 'Breadcrumb picker preserves complete native chapter order');
+  assert.deepEqual(chapters, [href({ ...parseRoute(new URL(startingURL).pathname)!, section: '', id: '' }), ...topChapters], 'Breadcrumb picker preserves complete native chapter order');
   const panel = await tab.locator('.chapter-picker').boundingBox();
   assert.ok(panel && panel.x >= 0 && panel.y >= 0 && panel.x + panel.width <= width && panel.y + panel.height <= 844, 'Chapter picker stays inside the viewport');
   const chapterAligned = await tab.locator('.chapter-picker a').first().evaluate(link => {
@@ -442,7 +462,7 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
   await reopenEntries();
   await tab.keyboard.press('Escape');
   await chapterButton.click();
-  const otherChapter = tab.locator('.chapter-picker a:not([aria-current])').first();
+  const otherChapter = tab.locator('.chapter-picker [data-chapter-switch]:not([aria-current])').first();
   const chapterDestination = await otherChapter.getAttribute('href');
   await otherChapter.click(); await tab.waitForURL(origin + chapterDestination!);
   await tab.waitForFunction(() => !document.querySelector('.chapter-picker')?.matches(':popover-open'));
@@ -503,7 +523,7 @@ async function checkWrappedBreadcrumb(tab: import('playwright-core').Page) {
   await chapter.click();
   const chapterTab = dialog.getByRole('tab', { name: 'Chapter' });
   assert.deepEqual(await dialog.getByRole('tabpanel').getByRole('link').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname)),
-    await tab.locator('.chapter-nav a').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname)));
+    ['/civilization/6/gathering-storm/en-US/', ...await tab.locator('.chapter-nav a').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname))]);
   await chapterTab.press('ArrowRight');
   const entryTab = dialog.getByRole('tab', { name: 'Entry', selected: true });
   await entryTab.waitFor();
@@ -724,6 +744,7 @@ async function checkLocalizedInterfaces(tab: import('playwright-core').Page) {
   checks.push('Every supported game and locale loads localized search and settings with the edition title in the browser tab');
 }
 try {
+  await checkStaticEditionLinks();
   if (paths.target === 'all' || game === '6') {
     await checkClosedGroupArtwork();
     await checkNavigationRecovery(context.browser()!, origin);
@@ -872,9 +893,38 @@ try {
   await tab.reload();
   await tab.waitForFunction(() => document.documentElement.lang === 'fr-FR');
   assert.equal(await tab.locator('#home-language').inputValue(), 'fr-FR');
-  const frenchEdition = tab.locator('.game-card a[href$="/fr-FR/"]').first();
-  await frenchEdition.click();
-  await tab.waitForURL(/\/civilization\/.*\/fr-FR\/$/);
+  const row = tab.locator('.edition-row').filter({ has: tab.locator('a[href$="/fr-FR/"]') }).first();
+  const firstArticle = row.locator('a').first();
+  const overviewLink = row.getByRole('link', { name: /^Vue d’ensemble · / });
+  const overviewURL = origin + await overviewLink.getAttribute('href');
+  const articleURL = origin + await firstArticle.getAttribute('href');
+  assert.ok(articleURL.startsWith(overviewURL) && articleURL !== overviewURL);
+  await firstArticle.focus();
+  await tab.keyboard.press('Tab');
+  assert.equal(await overviewLink.evaluate(link => link === document.activeElement), true);
+  await firstArticle.press('Enter');
+  await tab.waitForURL(articleURL);
+  for (const width of [320, 1440]) {
+    await tab.setViewportSize({ width, height: 844 });
+    // Start keyboard interaction after history restoration and responsive layout settle.
+    await tab.reload();
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    await tab.locator('#breadcrumb-chapter').scrollIntoViewIfNeeded();
+    await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const picker = tab.locator(width === 320 ? '.mobile-picker' : '.chapter-picker');
+    await tab.locator('#breadcrumb-chapter').press('Enter');
+    const first = picker.getByRole('link').first();
+    assert.equal(await first.innerText(), 'Vue d’ensemble');
+    assert.equal(await first.getAttribute('aria-current'), null);
+    await first.press('Enter');
+    await tab.waitForURL(overviewURL);
+    await tab.locator('#breadcrumb-chapter').press('Enter');
+    await first.waitFor();
+    assert.equal(await first.getAttribute('aria-current'), 'page');
+    await tab.keyboard.press('Escape');
+    await tab.goBack();
+    await tab.waitForURL(articleURL);
+  }
   await tab.locator('.brand-seal').click();
   await tab.waitForURL(origin + '/?lang=fr-FR');
   assert.equal(await tab.locator('#home-language').inputValue(), 'fr-FR');
@@ -1646,7 +1696,13 @@ try {
   await tab.locator('.breadcrumb-chapter').click();
   await tab.locator('[aria-labelledby=browse-tab-chapter] a').first().waitFor();
   assert.ok(await tab.locator('[aria-labelledby=browse-tab-chapter] a').count() > 1);
-  await tab.keyboard.press('Escape');
+  const offlineOverview = tab.locator('[aria-labelledby=browse-tab-chapter] a').first();
+  assert.equal(await offlineOverview.innerText(), 'Overview');
+  await offlineOverview.click();
+  await tab.waitForURL(origin + editionPath + '/');
+  await tab.locator('.chapter-grid').waitFor();
+  await tab.goBack();
+  await tab.waitForURL(origin + warrior);
   await tab.locator('.breadcrumb-entry').click();
   const offlineEntries = tab.locator('[aria-labelledby=browse-tab-entry] #mobile-article-results');
   const selectedEntry = offlineEntries.locator('a[aria-current="page"]');

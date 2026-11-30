@@ -572,7 +572,7 @@ export default function App() {
         <Show when={error() && !settingsOpen()}><NavigationError /></Show>
         <Show when={route()}>
           <Breadcrumb mobile={mobile()} route={route()!} catalog={page().catalog} chapterLink={chapterSwitchLink} chapterState={chapterState} chapterLabel={page().article?.section ?? currentEditionName()} title={title()}
-              labels={{ breadcrumb: ui('breadcrumb'), browse: ui('browse'), chapter: ui('chapter'), entry: ui('entry'), search: ui('search'), searchTab: ui('searchTab'), close: ui('close') }}
+              labels={{ breadcrumb: ui('breadcrumb'), browse: ui('browse'), chapter: ui('chapter'), overview: ui('overview'), entry: ui('entry'), search: ui('search'), searchTab: ui('searchTab'), close: ui('close') }}
               onMobileDismiss={dismissMobileNavigation} rememberSearchScroll={navigation.rememberSearchScroll} mobileStatus={() => <>
                 <p class="navigation-status" role="status">{loadingText()}</p>
                 <Show when={error()}><NavigationError /></Show>
@@ -589,11 +589,17 @@ export default function App() {
             <div class="library-intro"><p class="intro">{ui('homeIntro')}</p><div class="library-language"><LanguageSelect id="home-language" /></div></div>
             <div class="game-grid"><For each={library().games}>{game => <section class="game-card">
               <span class="edition-numeral">{({ '5': 'V', '6': 'VI', '7': 'VII' })[game.id]}</span><h2>{gameName(game, locale())}</h2>
-              <For each={game.profiles}>{edition => <a href={href({ game: game.id, profile: edition.id, locale: editionLocale(edition), section: '', id: '' })}>
-                <span><span lang={editionLocale(edition)}>{profileName(edition, editionLocale(edition))}</span>
-                  <small>{countLabel('articleCount', edition.articles)} · {countLabel('languageCount', edition.locales.length)}{edition.status === 'pilot' ? ` · ${ui('dataPreview')}` : ''}</small></span>
-                <span aria-hidden="true">↗</span>
-              </a>}</For>
+              <For each={game.profiles}>{edition => {
+                const language = () => editionLocale(edition);
+                const overview = () => ({ game: game.id, profile: edition.id, locale: language(), section: '', id: '' });
+                const name = () => profileName(edition, language());
+                const firstArticle = () => edition.locales.find(option => option.id === language())?.firstArticle ?? edition.firstArticle ?? '';
+                return <div class="edition-row">
+                  <a href={articleHref(overview(), firstArticle())}><span lang={language()}>{name()}</span>
+                    <small>{countLabel('articleCount', edition.articles)} · {countLabel('languageCount', edition.locales.length)}{edition.status === 'pilot' ? ` · ${ui('dataPreview')}` : ''}</small></a>
+                  <a href={href(overview())} aria-label={`${ui('overview')} · ${name()} · ${gameName(game, locale())}`}>{ui('overview')}</a>
+                </div>;
+              }}</For>
             </section>}</For></div>
           </Show>
           <Show when={route() && page().catalog && !page().article && page().status === 200}><div class="chapter-grid"><For each={page().catalog!.sections.filter(section => !route()!.section || section.id === route()!.section)}>{section => <section><Show when={plain(section.name) !== plain(title())}><h2><a href={chapterLink(section)}>{plain(section.name)}</a></h2></Show><p>{countLabel('articleCount', section.count)}</p><ul><For each={section.items.slice(0, route()!.section ? undefined : 4)}>{item => <li><a href={itemLink(item.path)}>{item.name}</a></li>}</For></ul><a href={chapterLink(section)}>{ui('browseChapter')} ↗</a></section>}</For></div></Show>

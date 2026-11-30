@@ -20,7 +20,7 @@ export type Catalog = {
   sections: { id: string; name: string; icon?: Image; count: number; items: Item[] }[];
 };
 export type NativeUi = { brand?: string; ruleset?: string };
-export type Profile = { id: string; name: string; articles: number; locales: { id: string; name: string; profileName?: string; shortProfileName?: string; ui?: NativeUi }[]; status: 'verified' | 'pilot' };
+export type Profile = { id: string; name: string; articles: number; firstArticle?: string; locales: { id: string; name: string; profileName?: string; shortProfileName?: string; firstArticle?: string; ui?: NativeUi }[]; status: 'verified' | 'pilot' };
 export type DownloadSummary = { files: number; bytes: number };
 export type Library = { downloads: Record<string, DownloadSummary>; version: string; site: string | null; noindex: boolean; games: { id: Game; name: string; names?: Record<string, string>; profiles: Profile[] }[] };
 export type Page = { route: Route | null; homeLocale?: string; library: Library; catalog: Catalog | null; article: Article | null; adjacent?: AdjacentEntries; status: number; offline?: boolean; messages?: UiStrings };

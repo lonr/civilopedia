@@ -34,7 +34,13 @@ const library: Library = { downloads: {}, version, site: site?.origin ?? null, n
     const label = source.names.game.replace('{number}', number);
     return label === name ? [] : [[locale, label]];
   }));
-  return [{ id: games[0].game, name, names, profiles: games.map(dataset => dataset.profile) }];
+  return [{ id: games[0].game, name, names, profiles: games.map(({ profile, catalogs }) => {
+    const paths = catalogs.map(catalog => catalog.sections.find(section => section.items.length)?.items[0].path ?? '');
+    // Share the usual path and record only locale-specific differences in catalog order.
+    const firstArticle = paths[0];
+    return { ...profile, firstArticle, locales: profile.locales.map((locale, i) =>
+      paths[i] === firstArticle ? locale : { ...locale, firstArticle: paths[i] }) };
+  }) }];
 }) };
 rmSync(root, { recursive: true, force: true }); mkdirSync(root, { recursive: true });
 function json(path: string, value: unknown): Asset {
