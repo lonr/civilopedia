@@ -53,13 +53,16 @@ async function installLocked(packs: Pack[], options: InstallOptions) {
   const registry = await storage.open(registryName);
   const previous = new Map((await installedPacks(storage)).map(pack => [pack.id, pack]));
   const staged: InstalledPack[] = [], records: InstalledPack[] = [];
+  // Only this transaction's checksum-verified entries can supply later Ages.
+  // Each Age still receives its own response in Cache Storage.
+  const verified = new Map<string, Cache>();
   const total = packs.reduce((sum, pack) => sum + pack.bytes, 0);
   let done = 0;
   try {
     for (const pack of packs) {
       options.signal.throwIfAborted();
       const existing = previous.get(pack.id);
-      const record = existing?.version === pack.version ? existing : await stagePack(pack, {
+      const record = existing?.version === pack.version ? existing : await stagePack(pack, verified, {
         ...options, storage, progress: bytes => options.progress(done + bytes, total),
       });
       if (record !== existing) staged.push(record);
@@ -84,12 +87,13 @@ async function installLocked(packs: Pack[], options: InstallOptions) {
   }));
   return records;
 }
-async function stagePack(pack: Pack, options: InstallOptions) {
+async function stagePack(pack: Pack, verified: Map<string, Cache>, options: InstallOptions) {
   const storage = options.storage ?? caches, request = options.request ?? fetch;
   if (!pack.id || !pack.version || !Array.isArray(pack.assets) || !pack.assets.length) throw new Error('Invalid edition manifest');
   const seen = new Set<string>();
   for (const asset of pack.assets) {
-    if (!/^\/(?:content|media)\/[\w./-]+$/.test(asset.url) || asset.url.includes('..') || seen.has(asset.url) || !/^[a-f0-9]{64}$/.test(asset.sha256)) throw new Error('Invalid edition asset');
+    // Cache keys normalize dot segments. Require one URL per cache entry.
+    if (!/^\/(?:content|media)\/[\w./-]+$/.test(asset.url) || asset.url.includes('..') || asset.url.split('/').includes('.') || seen.has(asset.url) || !/^[a-f0-9]{64}$/.test(asset.sha256)) throw new Error('Invalid edition asset');
     seen.add(asset.url);
   }
   const name = `civilopedia-edition-${pack.version}-${crypto.randomUUID()}`;
@@ -104,15 +108,24 @@ async function stagePack(pack: Pack, options: InstallOptions) {
     // in-flight put could recreate an orphan cache after deletion.
     const results = await Promise.allSettled(Array.from({ length: 4 }, async () => {
       while (cursor < pack.assets.length) {
-        const asset = pack.assets[cursor++]; controller.signal.throwIfAborted();
+        const { url, sha256, bytes } = pack.assets[cursor++]; controller.signal.throwIfAborted();
         try {
-          const response = await request(asset.url, { signal: controller.signal, cache: 'reload' });
-          if (!response.ok || response.redirected) throw new Error(`Download failed: ${asset.url}`);
-          const bytes = await response.arrayBuffer();
-          const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), byte => byte.toString(16).padStart(2, '0')).join('');
-          if (bytes.byteLength !== asset.bytes || sha !== asset.sha256) throw new Error('Downloaded content failed its checksum');
-          await stage.put(asset.url, new Response(bytes, { headers: { 'Content-Type': response.headers.get('Content-Type') ?? 'application/octet-stream' } }));
-          done += asset.bytes; options.progress(done, pack.bytes);
+          const key = JSON.stringify([url, sha256, bytes]);
+          const source = verified.get(key);
+          let response = source ? await source.match(url) : undefined;
+          controller.signal.throwIfAborted();
+          if (!response) {
+            const downloaded = await request(url, { signal: controller.signal, cache: 'reload' });
+            if (!downloaded.ok || downloaded.redirected) throw new Error(`Download failed: ${url}`);
+            const body = await downloaded.arrayBuffer();
+            const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', body)), byte => byte.toString(16).padStart(2, '0')).join('');
+            if (body.byteLength !== bytes || sha !== sha256) throw new Error('Downloaded content failed its checksum');
+            response = new Response(body, { headers: { 'Content-Type': downloaded.headers.get('Content-Type') ?? 'application/octet-stream' } });
+          }
+          controller.signal.throwIfAborted();
+          await stage.put(url, response);
+          verified.set(key, stage);
+          done += bytes; options.progress(done, pack.bytes);
         } catch (error) { controller.abort(error); throw error; }
       }
     }));

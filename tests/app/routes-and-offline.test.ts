@@ -94,6 +94,59 @@ test('all Ages are staged before publication, with combined progress and reuse o
   assert.equal(progress.at(-1), bytes.length * 3);
   assert.deepEqual(progress, [...progress].sort((a, b) => a - b));
 });
+const sharedAgePacks = agePacks.map(age => ({ ...age, assets: [asset] }));
+test('a transaction downloads a shared asset once and gives each Age its own copy', async () => {
+  const { api, stores } = storage();
+  let requests = 0;
+  const records = await installPacks(sharedAgePacks, {
+    storage: api, signal: new AbortController().signal, progress: () => {}, request: async () => {
+      requests++;
+      return new Response(bytes, { headers: { 'Content-Type': 'application/json' } });
+    },
+  });
+  assert.equal(requests, 1);
+  await removePack(records[0].id, api);
+  assert.equal(stores.has(records[0].cache), false);
+  for (const record of records.slice(1)) {
+    const response = await (await api.open(record.cache)).match(asset.url);
+    assert.equal(response?.headers.get('Content-Type'), 'application/json');
+    assert.equal(await response?.text(), bytes.toString());
+  }
+});
+test('shared URLs with a different expected hash or size are checked independently', async () => {
+  for (const mismatch of [{ sha256: '0'.repeat(64) }, { bytes: asset.bytes + 1 }]) {
+    const { api, stores } = storage();
+    const different = { ...sharedAgePacks[1], assets: [{ ...asset, ...mismatch }] };
+    let requests = 0;
+    await assert.rejects(installPacks([sharedAgePacks[0], different], {
+      storage: api, signal: new AbortController().signal, progress: () => {}, request: async () => {
+        requests++;
+        return new Response(bytes);
+      },
+    }), /checksum/);
+    assert.equal(requests, 2);
+    assert.deepEqual(await installedPacks(api), []);
+    assert.equal([...stores.keys()].filter(name => name.startsWith('civilopedia-edition-')).length, 0);
+  }
+});
+test('a manifest cannot alias a staged cache key through a dot segment', async () => {
+  const { api } = storage();
+  const alias = { ...asset, url: '/content/./test/units.json' };
+  await assert.rejects(installPack({ ...pack, assets: [asset, alias] }, {
+    storage: api, signal: new AbortController().signal, progress: () => {}, request: async () => new Response(bytes),
+  }), /Invalid edition asset/);
+});
+test('cancelling after a reused asset is copied discards every staged Age', async () => {
+  const { api, stores } = storage(), abort = new AbortController();
+  let requests = 0;
+  await assert.rejects(installPacks(sharedAgePacks, {
+    storage: api, signal: abort.signal, request: async () => { requests++; return new Response(bytes); },
+    progress: done => { if (done === 2 * bytes.length) abort.abort(); },
+  }), { name: 'AbortError' });
+  assert.equal(requests, 1);
+  assert.deepEqual(await installedPacks(api), []);
+  assert.equal([...stores.keys()].filter(name => name.startsWith('civilopedia-edition-')).length, 0);
+});
 test('failure in the final Age discards staged updates and preserves every old Age', async () => {
   const { api, stores } = storage();
   const options = { storage: api, signal: new AbortController().signal, progress: () => {}, request: async () => new Response(bytes) };
