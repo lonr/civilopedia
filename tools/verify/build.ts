@@ -19,9 +19,21 @@ if (library.games.some(game => game.id === '5')) {
 
 assert.ok(paths.target === 'all' || library.games.length === 1 && library.games[0].id === paths.target, 'Wrong build target');
 assert.deepEqual(JSON.parse(readFileSync(resolve(root, 'library.json'), 'utf8')), library);
-const expected = new Set(routes), files: string[] = [];
-function walk(path: string) { for (const entry of readdirSync(path, { withFileTypes: true })) { assert.ok(!entry.isSymbolicLink()); const file = resolve(path, entry.name); if (entry.isDirectory()) walk(file); else files.push(file); } }
+const expected = new Set(routes);
+const deployedFiles = new Set<string>();
+function walk(path: string) {
+  for (const entry of readdirSync(path, { withFileTypes: true })) {
+    const file = resolve(path, entry.name);
+    if (entry.isDirectory()) {
+      walk(file);
+    } else {
+      assert.ok(entry.isFile(), `Unexpected non-regular deployed file: ${file}`);
+      deployedFiles.add(file);
+    }
+  }
+}
 walk(root);
+const files = [...deployedFiles];
 const expectedPacks: Pack[] = JSON.parse(readFileSync(`${paths.generated}/packs.json`, 'utf8'));
 assert.deepEqual(expectedPacks.map(pack => pack.id).sort(), library.games.flatMap(game => game.profiles.flatMap(profile => profile.locales.map(locale => [game.id, profile.id, locale.id].join('/')))).sort());
 const permitted = new Set(routes.map(route => resolve(root, '.' + route, 'index.html')));
@@ -69,7 +81,9 @@ for (const path of routes) {
     }
   }
   if (library.site && !library.noindex && path !== '/offline/') assert.ok(text.includes(`href="${library.site}${path}"`), `Missing canonical: ${path}`);
-  for (const match of text.matchAll(/(?:src|href)="(\/(?:media|assets|icons)\/[^"?#]+)"/g)) assert.ok(statSync(resolve(root, '.' + match[1])).isFile(), match[1]);
+  for (const match of text.matchAll(/(?:src|href)="(\/(?:media|assets|icons)\/[^"?#]+)"/g)) {
+    assert.ok(deployedFiles.has(resolve(root, '.' + match[1])), `Missing deployed HTML asset: ${path} -> ${match[1]}`);
+  }
 }
 const checked = new Map<string, { bytes: number; sha256: string }>();
 for (const pack of packs) {
@@ -121,10 +135,25 @@ for (const pack of packs) {
 }
 assert.ok(files.every(file => !/\.(?:tsx?|map|sqlite|db)$/.test(file)), 'Build-only content is deployed');
 assert.ok(!files.some(file => file.includes('/server/')));
-const js = files.filter(file => file.endsWith('.js') && !file.endsWith('/sw.js'));
+let totalBytes = 0, largestFileBytes = 0, javascriptBytes = 0, javascriptGzipBytes = 0;
+for (const file of files) {
+  const { size } = statSync(file);
+  totalBytes += size;
+  largestFileBytes = Math.max(largestFileBytes, size);
+  if (file.endsWith('.js') && !file.endsWith('/sw.js')) {
+    javascriptBytes += size;
+    javascriptGzipBytes += gzipSync(readFileSync(file)).length;
+  }
+}
 const limit = Number(process.env.ASSET_FILE_LIMIT ?? 100000); assert.ok([20000, 100000].includes(limit));
 const inventories = Object.fromEntries(library.games.flatMap(game => game.profiles.map(profile => [`${game.id}/${profile.id}`, profile.articles])));
-const report = { target: paths.target, version: library.version, inventories, htmlPages: html.length, files: files.length, contentJSON: files.filter(file => file.includes('/content/') && file.endsWith('.json')).length, mediaFiles: files.filter(file => file.includes('/media/')).length, offlinePacks: packs.length, htmlBytes, totalBytes: files.reduce((sum, file) => sum + statSync(file).size, 0), largestHTMLBytes, largestFileBytes: Math.max(...files.map(file => statSync(file).size)), javascriptBytes: js.reduce((sum, file) => sum + statSync(file).size, 0), javascriptGzipBytes: js.reduce((sum, file) => sum + gzipSync(readFileSync(file)).length, 0), limit, remainingFiles: limit - files.length };
+const report = {
+  target: paths.target, version: library.version, inventories, htmlPages: html.length, files: files.length,
+  contentJSON: files.filter(file => file.includes('/content/') && file.endsWith('.json')).length,
+  mediaFiles: files.filter(file => file.includes('/media/')).length,
+  offlinePacks: packs.length, htmlBytes, totalBytes, largestHTMLBytes, largestFileBytes,
+  javascriptBytes, javascriptGzipBytes, limit, remainingFiles: limit - files.length,
+};
 assert.ok(report.files <= limit, `Static asset limit exceeded: ${report.files}/${limit}`); assert.ok(report.largestFileBytes <= 25 * 1024 * 1024);
 if (report.files > limit * 0.9) console.warn('Static asset inventory exceeds the 90% file-budget warning threshold.');
 mkdirSync(paths.reports, { recursive: true }); writeFileSync(`${paths.reports}/build-report.json`, JSON.stringify(report, null, 2) + '\n'); console.log(JSON.stringify(report, null, 2));

@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-test('release gate rejects invalid manifests and unlisted files', t => {
+test('release gate rejects invalid manifests, unlisted files and invalid HTML asset references', t => {
   const root = mkdtempSync(join(tmpdir(), 'civilopedia-verify-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   function json(path: string, value: unknown) {
@@ -26,14 +26,21 @@ test('release gate rejects invalid manifests and unlisted files', t => {
   const pack = { id, version: 'test', title: 'Standard', assets: [asset], bytes: asset.bytes };
   const library = { version: 'test', games: [{ id: '6', profiles: [{ id: 'standard', articles: 0, locales: [{ id: 'en-US' }] }] }], downloads: { [id]: { files: 1, bytes: asset.bytes } } };
   json('generated/public/library.json', library);
-  json('generated/routes.json', []);
+  json('generated/routes.json', ['/']);
   json('generated/packs.json', [pack]);
   json('generated/public-files.json', ['/library.json', '/content/test/site-messages.json']);
-  json('generated/compiler-files.json', []);
+  json('generated/compiler-files.json', ['/assets/site.css']);
   json('generated/shell-files.json', ['/404.html']);
   json(client + '/library.json', library);
   json(client + '/content/test/site-messages.json', { 'en-US': messages });
   writeFileSync(join(root, client, '404.html'), '<h1>Not found</h1>');
+  mkdirSync(join(root, client, 'assets', 'directory.css'), { recursive: true });
+  writeFileSync(join(root, client, 'assets', 'site.css'), 'body {}');
+  function renderPage(asset: string) {
+    const page = { library, route: null, catalog: null, article: null, status: 200 };
+    writeFileSync(join(root, client, 'index.html'), `<html lang="en-US"><title>Civilopedia</title><link rel="stylesheet" href="${asset}"><h1>Civilopedia</h1><script id="page-data">${JSON.stringify(page)}</script></html>`);
+  }
+  renderPage('/assets/site.css');
   const manifest = client + base + '/pack.json';
   function verify(failure?: RegExp) {
     const script = fileURLToPath(new URL('../../tools/verify/build.ts', import.meta.url));
@@ -47,6 +54,11 @@ test('release gate rejects invalid manifests and unlisted files', t => {
   verify();
   const report = JSON.parse(readFileSync(join(root, 'artifacts/solid/build-report.json'), 'utf8'));
   assert.deepEqual(report.inventories, { '6/standard': 0 });
+  renderPage('/assets/missing.css');
+  verify(/Missing deployed HTML asset: \/ -> \/assets\/missing\.css/);
+  renderPage('/assets/directory.css');
+  verify(/Missing deployed HTML asset: \/ -> \/assets\/directory\.css/);
+  renderPage('/assets/site.css');
   json(client + '/library.json', { ...library, version: 'different' });
   verify(/Expected values to be strictly deep-equal/);
   json(client + '/library.json', library);
