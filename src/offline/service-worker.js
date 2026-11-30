@@ -4,7 +4,11 @@ const SHELL_ASSETS = /*__SHELL_ASSETS__*/ [];
 const SHELL = `civilopedia-shell-${RELEASE}`;
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(SHELL);
-  await cache.addAll(SHELL_ASSETS.map(asset => new Request(asset, { cache: 'reload' })));
+  await cache.addAll(SHELL_ASSETS.map(asset => {
+    // Bundles and versioned content can reuse fresh HTTP cache entries.
+    const versioned = asset.startsWith('/assets/') || asset.startsWith('/content/');
+    return new Request(asset, { cache: versioned ? 'default' : 'reload' });
+  }));
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
