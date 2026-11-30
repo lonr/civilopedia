@@ -3,10 +3,12 @@
 import argparse
 from collections import Counter
 from contextlib import closing
+from functools import lru_cache
 import json
 from pathlib import Path
 
 from tools.data.civ5.content import coverage, LOCALES, read_base_text
+from tools.data.civ5.portrait_audit import check_crop, read_rgba
 from tools.data.capture.snapshots import verify, connect, file_record, write_json
 
 PROFILES = {'base': 'civ5-base-2026-11-06', 'gods-and-kings': 'civ5-gods-and-kings-2026-11-06', 'brave-new-world': 'civ5-observed-2026-11-06'}
@@ -21,13 +23,7 @@ def main():
     parser.add_argument('--assets', type=Path, help='Optional installed Contents/Assets for missing Base locale evidence')
     parser.add_argument('--output', type=Path, default=Path('artifacts/research/civ5-coverage.json'))
     args = parser.parse_args()
-    if args.decode_artwork:
-        from PIL import Image
-        from functools import lru_cache
-        @lru_cache(maxsize=8)
-        def sheet(path):
-            with Image.open(path) as image:
-                return image.convert('RGBA')
+    sheet = lru_cache(maxsize=8)(read_rgba)
     artwork = json.loads((args.captures / 'artwork-report.json').read_text())
     artwork_audits = json.loads((args.captures / 'artwork-coverage.json').read_text())
     report = {'status': 'preview', 'publishable': False, 'profiles': {}}
@@ -103,9 +99,7 @@ def main():
                 assert 0 <= sprite['x'] <= sprite['width'] - sprite['cell']
                 assert 0 <= sprite['y'] <= sprite['height'] - sprite['cell']
                 if args.decode_artwork:
-                    with Image.open(image) as portrait:
-                        crop = sheet(str(atlas)).crop((sprite['x'], sprite['y'], sprite['x'] + sprite['cell'], sprite['y'] + sprite['cell']))
-                        assert crop.tobytes() == portrait.convert('RGBA').tobytes(), key
+                    check_crop(sheet(atlas), image, sprite, key)
             if not row['key'].startswith('icons/'):
                 page = next(page for page in inventory['pages'] + inventory.get('artworkRequests', []) if page['key'] == row['key'])
                 assert page['artwork'] == {'atlas': row['atlas'], 'index': row['index']}

@@ -7,7 +7,12 @@ import unittest
 from unittest.mock import patch
 
 from tools.data.bundle import REQUIRED_LOCALES, PROFILES, read, record
-from tools.data.civ5.import_data import main
+from tools.data.civ5.import_data import load_artwork, main
+
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
 
 
 def write(path, value):
@@ -15,6 +20,34 @@ def write(path, value):
 
 
 class Civ5ImportTests(unittest.TestCase):
+    @unittest.skipIf(Image is None, 'Requires Pillow in the extraction venv')
+    def test_sprite_crop_must_match_recorded_portrait(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write(root / 'manifest.json', {})
+            sheet = Image.new('RGBA', (4, 2), 'blue')
+            sheet.paste('red', (0, 0, 2, 2))
+            sheet.save(root / 'sheet.png')
+            sheet.crop((0, 0, 2, 2)).save(root / 'portrait.png')
+            request = {'atlas': 'TEST', 'index': 0}
+            inventory = {'pages': [{'key': 'unit', 'artwork': request}]}
+            coverage = {'candidate': record(root / 'manifest.json', 'manifest.json'),
+                        'requested': 1, 'resolved': 1, 'missing': {}, 'withoutRequest': []}
+            sprite = {'image': record(root / 'sheet.png', 'sheet.png'),
+                      'cell': 2, 'x': 0, 'y': 0, 'width': 4, 'height': 2}
+            row = {'profile': 'base', 'key': 'unit', **request, 'sprite': sprite,
+                   'image': record(root / 'portrait.png', 'portrait.png')}
+            report = root / 'artwork-report.json'
+            write(report, {'base/unit': row})
+            self.assertEqual(load_artwork(root, coverage, 'base', root, inventory)['unit'][0],
+                             (root / 'sheet.png').resolve())
+
+            for change, error in [({'x': 2}, 'crop differs'), ({'width': 5}, 'sprite geometry')]:
+                with self.subTest(change=change):
+                    write(report, {'base/unit': {**row, 'sprite': {**sprite, **change}}})
+                    with self.assertRaisesRegex(ValueError, error + '.*base/unit'):
+                        load_artwork(root, coverage, 'base', root, inventory)
+
     def test_incomplete_replacements_preserve_published_artwork(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

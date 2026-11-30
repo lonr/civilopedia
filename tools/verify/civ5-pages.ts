@@ -5,10 +5,11 @@ import { createHash } from 'node:crypto';
 import { paths } from '../build/target.ts';
 import { civ5PageRoute } from '../data/civ5/adapter.ts';
 import type { Page } from '../../src/app/model.ts';
+import type { Artwork } from '../../src/lib/game-data.ts';
 
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const routes: string[] = read(`${paths.generated}/routes.json`);
-const portraits = Object.fromEntries(['base', 'gods-and-kings', 'brave-new-world'].map(id => [id, read(`data/civ5/profiles/${id}/artwork.json`).portraits]));
+const portraits = Object.fromEntries(['base', 'gods-and-kings', 'brave-new-world'].map(id => [id, (read(`data/civ5/profiles/${id}/artwork.json`) as Artwork).portraits]));
 const coverage = Object.fromEntries(['base', 'gods-and-kings', 'brave-new-world'].map(id => [id, read(`data/civ5/profiles/${id}/audit.json`)]));
 const profiles = Object.fromEntries(['base', 'gods-and-kings', 'brave-new-world'].map(id => [id, read(`data/civ5/profiles/${id}/content.json`)]));
 const sources = Object.fromEntries(Object.entries(profiles).map(([id, inventory]) => [
@@ -41,9 +42,21 @@ for (const path of routes.filter(path => path.startsWith('/civilization/5/'))) {
   const request = portraits[route.profile][source.key];
   if (request) {
     assert.ok(article.portrait, path);
-    const imagePath = resolve(paths.client, '.' + article.portrait.src);
+    const { src, ...geometry } = article.portrait;
+    const { src: expectedSrc, ...expectedGeometry } = request;
+    assert.deepEqual(geometry, expectedGeometry, `Portrait geometry: ${path}`);
+    const imagePath = resolve(paths.client, '.' + src);
     if (!checkedImages.has(imagePath)) checkedImages.set(imagePath, createHash('sha256').update(readFileSync(imagePath)).digest('hex'));
-    assert.equal(checkedImages.get(imagePath), request.src.split('/')[1].split('.')[0], path);
+    assert.equal(checkedImages.get(imagePath), expectedSrc.split('/')[1].split('.')[0], path);
+    if (expectedGeometry.cell !== undefined) {
+      const { x, y, cell, width, height } = expectedGeometry;
+      const rendered = html.match(/<figure\b[^>]*\bclass="article-portrait"[^>]*>\s*(<svg\b[^>]*>)\s*(<image\b[^>]*>)/);
+      assert.ok(rendered, `Missing rendered portrait sprite: ${path}`);
+      assert.equal(rendered[1].match(/\bviewBox="([^"]*)"/)?.[1], `${x} ${y} ${cell} ${cell}`, `Portrait SVG viewBox: ${path}`);
+      assert.equal(rendered[2].match(/\bhref="([^"]*)"/)?.[1], src, `Portrait SVG image: ${path}`);
+      assert.equal(rendered[2].match(/\bwidth="([^"]*)"/)?.[1], String(width), `Portrait SVG image width: ${path}`);
+      assert.equal(rendered[2].match(/\bheight="([^"]*)"/)?.[1], String(height), `Portrait SVG image height: ${path}`);
+    }
     artwork++;
   }
   articles++; chapters += article.chapters.length;

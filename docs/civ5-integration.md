@@ -78,7 +78,7 @@ python3 -m tools.data.civ5.localization \
 
 Use `de_DE`, `it_IT` or `es_ES` for subsequent languages. DLCs may remain enabled; loading an existing game and opening the Civilopedia is sufficient for the successful French capture. A new game or save is not required. The archive verifies and preserves the downloaded XML and captured Base rows independently of future Steam language switches.
 
-Export the shared native chapter sprite once, then import all three candidates and their matching artwork. Run the import in the same Python environment and keep `cwebp` on `PATH`.
+Export the shared native chapter sprite once, then import all three candidates and their matching artwork. The import uses Pillow to compare each sprite crop with its recorded PNG portrait. Run it in the same Python environment and keep `cwebp` on `PATH`.
 
 ```sh
 python3 -m tools.data.civ5.chapters --assets "$assets" \

@@ -1,7 +1,9 @@
 """Normalize verified V captures into the common game dataset contract."""
 import argparse
+from functools import lru_cache
 from pathlib import Path
 from tools.data.bundle import ROOT, PROFILES, read, check, publish, record
+from tools.data.civ5.portrait_audit import check_crop, read_rgba
 
 
 def normalize(builder, identifier, content, locales, portraits, chapter, provenance, audit):
@@ -35,13 +37,20 @@ def load_artwork(directory, audit, profile, source, content):
     if set(rows) != {profile + '/' + key for key in expected}:
         raise ValueError('V artwork report differs from captured requests: ' + profile)
     portraits = {}
+    sheet = lru_cache(maxsize=8)(read_rgba)
     for key in sorted(expected):
         row = rows[profile + '/' + key]
         if (row['profile'] != profile or row['key'] != key
                 or (key in requests and requests[key] != {'atlas': row['atlas'], 'index': row['index']})):
             raise ValueError(f'Wrong V artwork reference: {profile}/{key}')
-        image = row['sprite']['image'] if row.get('sprite') else row['image']
-        portraits[key] = (check(directory, image), row)
+        portrait = check(directory, row['image'])
+        sprite = row.get('sprite')
+        if sprite:
+            atlas = check(directory, sprite['image'])
+            check_crop(sheet(atlas), portrait, sprite, f'{profile}/{key}')
+            portraits[key] = (atlas, row)
+        else:
+            portraits[key] = (portrait, row)
     return portraits
 
 
