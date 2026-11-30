@@ -10,6 +10,7 @@ export function createArticleNavigation(source: { route: () => Route | null; cat
   const [query, setQuery] = createSignal(() => { scope(); return ''; });
   const [searchQuery, setSearchQuery] = createSignal(() => { scope(); return ''; });
   let savedScroll: { key: string; top: number } | undefined;
+  let desktopSearchScroll: { key: string; top: number } | undefined;
   const index = createMemo(() => indexCatalog(source.catalog()));
   const current = createMemo(() => index().items.find(item => item.path === (route() ? articlePath(route()!) : '')));
   const browseResults = createMemo(() => {
@@ -49,6 +50,13 @@ export function createArticleNavigation(source: { route: () => Route | null; cat
     }
     return savedScroll?.key === key ? savedScroll.top : 0;
   }
-  return { query, current, results, browseResults, itemLink, updateQuery, rememberSearchScroll, searchScrollTop, chapterState };
+  function rememberDesktopScroll() {
+    chapterState.saveBrowseList();
+    const list = document.getElementById('article-results');
+    const key = list?.dataset.scrollKey;
+    if (key && list.clientHeight) desktopSearchScroll = { key, top: list.scrollTop };
+  }
+  const desktopSearchScrollTop = (key: string) => desktopSearchScroll?.key === key ? desktopSearchScroll.top : undefined;
+  return { query, current, results, browseResults, itemLink, updateQuery, rememberSearchScroll, searchScrollTop, rememberDesktopScroll, desktopSearchScrollTop, chapterState };
 }
 export type ArticleNavigation = ReturnType<typeof createArticleNavigation>;

@@ -51,6 +51,7 @@ function PickerScroll(props: { initialScrollTop?: number; revealCurrent?: boolea
 }
 
 export default function Breadcrumb(props: {
+  mobile: boolean;
   route: Route;
   catalog: Catalog | null;
   chapterLink: (chapter: Catalog['sections'][number]) => string;
@@ -65,7 +66,6 @@ export default function Breadcrumb(props: {
 }) {
   const chaptersId = createUniqueId(), entriesId = createUniqueId();
   const [chaptersOpen, setChaptersOpen] = createSignal(false), [entriesOpen, setEntriesOpen] = createSignal(false);
-  const [mobile, setMobile] = createSignal(false);
   const [mobileOpen, setMobileOpen] = createSignal(false);
   const [activeTab, setActiveTab] = createSignal<Tab>('chapter');
   const section = createMemo(() => props.catalog?.sections.find(row => row.id === props.route.section));
@@ -82,6 +82,7 @@ export default function Breadcrumb(props: {
   let chapterButton!: HTMLButtonElement, entryButton!: HTMLButtonElement, searchButton!: HTMLButtonElement;
   let chapterPanel!: HTMLDivElement, entryPanel!: HTMLDivElement;
   let mobileDialog!: HTMLDialogElement;
+  let railFocused = false;
   let openEntryList = '';
   let mobileChapterTop: number | undefined;
   const itemLink = (path: string) => articleHref(props.route, path);
@@ -137,7 +138,7 @@ export default function Breadcrumb(props: {
     });
   }
   function openPicker(event: MouseEvent & { currentTarget: HTMLButtonElement }, tab: 'chapter' | 'entry') {
-    if (!mobile()) return;
+    if (!props.mobile) return;
     event.preventDefault();
     openMobile(tab, event.currentTarget);
   }
@@ -152,22 +153,17 @@ export default function Breadcrumb(props: {
     selectTab(next);
     mobileDialog.querySelector<HTMLButtonElement>(`#${tabId(next)}`)?.focus();
   }
+  createEffect(() => props.mobile, mobile => {
+    if (mobile && railFocused && props.catalog) {
+      onSettled(() => openMobile('search', searchButton));
+    } else if (!mobile && mobileDialog.open) {
+      mobileDialog.close();
+      if (activeTab() === 'search') onSettled(() => document.getElementById('search')?.focus({ preventScroll: true }));
+    }
+  }, { defer: true });
   onSettled(() => {
-    const narrow = matchMedia('(max-width: 850px)');
     const viewport = window.visualViewport;
-    let railFocused = false;
     const rememberFocus = (event: FocusEvent) => { railFocused = (event.target as Element).closest('.rail') !== null; };
-    const changeLayout = () => {
-      setMobile(narrow.matches);
-      if (narrow.matches && railFocused && props.catalog) {
-        onSettled(() => openMobile('search', searchButton));
-      } else if (!narrow.matches && mobileDialog.open) {
-        mobileDialog.close();
-        if (activeTab() === 'search') document.getElementById('search')?.focus({ preventScroll: true });
-      }
-    };
-    changeLayout();
-    narrow.addEventListener('change', changeLayout);
     document.addEventListener('focusin', rememberFocus);
     viewport?.addEventListener('resize', sizeMobileDialog);
     viewport?.addEventListener('scroll', sizeMobileDialog);
@@ -178,7 +174,6 @@ export default function Breadcrumb(props: {
     };
     addEventListener('scroll', dismiss, true); addEventListener('resize', dismiss);
     return () => {
-      narrow.removeEventListener('change', changeLayout);
       document.removeEventListener('focusin', rememberFocus);
       viewport?.removeEventListener('resize', sizeMobileDialog);
       viewport?.removeEventListener('scroll', sizeMobileDialog);
@@ -192,7 +187,7 @@ export default function Breadcrumb(props: {
   return <><nav class="breadcrumb" aria-label={props.labels.breadcrumb}>
     <ol>
       <li>
-        <button ref={chapterButton} id="breadcrumb-chapter" class="breadcrumb-choice breadcrumb-chapter" type="button" disabled={!props.catalog} popovertarget={mobile() ? undefined : chaptersId} aria-controls={mobile() ? 'mobile-navigation' : chaptersId} aria-haspopup={mobile() ? 'dialog' : undefined} aria-expanded={mobile() ? undefined : chaptersOpen() ? 'true' : 'false'} onClick={event => openPicker(event, 'chapter')} aria-label={`${props.labels.chapter}: ${plain(section()?.name ?? props.chapterLabel)}`}><span>{plain(section()?.name ?? props.chapterLabel)}</span><Chevron /></button>
+        <button ref={chapterButton} id="breadcrumb-chapter" class="breadcrumb-choice breadcrumb-chapter" type="button" disabled={!props.catalog} popovertarget={props.mobile ? undefined : chaptersId} aria-controls={props.mobile ? 'mobile-navigation' : chaptersId} aria-haspopup={props.mobile ? 'dialog' : undefined} aria-expanded={props.mobile ? undefined : chaptersOpen() ? 'true' : 'false'} onClick={event => openPicker(event, 'chapter')} aria-label={`${props.labels.chapter}: ${plain(section()?.name ?? props.chapterLabel)}`}><span>{plain(section()?.name ?? props.chapterLabel)}</span><Chevron /></button>
         <div ref={chapterPanel} id={chaptersId} class="breadcrumb-picker chapter-picker" popover="auto"
           onBeforeToggle={event => position(event.currentTarget, event.newState, chapterButton)}
           onToggle={event => setChaptersOpen(event.newState === 'open')}>
@@ -204,7 +199,7 @@ export default function Breadcrumb(props: {
       </li>
       <Show when={props.route.id}>
         <li>
-          <button ref={entryButton} class="breadcrumb-choice breadcrumb-entry" type="button" disabled={!section()} popovertarget={mobile() ? undefined : entriesId} aria-controls={mobile() ? 'mobile-navigation' : entriesId} aria-haspopup={mobile() ? 'dialog' : undefined} aria-expanded={mobile() ? undefined : entriesOpen() ? 'true' : 'false'} onClick={event => openPicker(event, 'entry')} aria-label={`${props.labels.entry}: ${plain(props.title)}`} aria-current="page"><span>{plain(props.title)}</span><Chevron /></button>
+          <button ref={entryButton} class="breadcrumb-choice breadcrumb-entry" type="button" disabled={!section()} popovertarget={props.mobile ? undefined : entriesId} aria-controls={props.mobile ? 'mobile-navigation' : entriesId} aria-haspopup={props.mobile ? 'dialog' : undefined} aria-expanded={props.mobile ? undefined : entriesOpen() ? 'true' : 'false'} onClick={event => openPicker(event, 'entry')} aria-label={`${props.labels.entry}: ${plain(props.title)}`} aria-current="page"><span>{plain(props.title)}</span><Chevron /></button>
         </li>
       </Show>
     </ol>

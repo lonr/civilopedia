@@ -103,14 +103,23 @@ export default function ArticleNavigator(props: {
       createEffect(scrollKey, restoreScroll, { defer: true });
       onSettled(() => restoreScroll(untrack(scrollKey)));
     } else {
-      createEffect(browseKey, key => {
+      const restoreScroll = (key?: string) => {
         if (key) list.scrollTop = props.navigation.chapterState.read(key).browse?.top ?? 0;
-      }, { defer: true });
+      };
+      createEffect(browseKey, restoreScroll, { defer: true });
+      onSettled(() => {
+        const key = browseKey();
+        if (key) restoreScroll(key);
+        else {
+          const top = props.navigation.desktopSearchScrollTop(scrollKey());
+          if (top !== undefined) list.scrollTop = top;
+        }
+      });
     }
     return <>
       <Show when={mobile}><Status /></Show>
       <nav ref={list} id={resultsId} data-chapter-list={mobile ? undefined : browseKey()} data-chapter-article={browseKey() ? articlePath(props.route) : undefined}
-        data-mobile-browse={mobile ? browseKey() : undefined} data-scroll-key={mobile ? scrollKey() : undefined}
+        data-mobile-browse={mobile ? browseKey() : undefined} data-scroll-key={mobile || results().term ? scrollKey() : undefined}
         class={["article-list", { searching: !!results().term }]} aria-label={props.labels.articles}
         aria-busy={!props.browseOnly && isPending(props.navigation.results) ? 'true' : 'false'} onKeyDown={searchKey}
         onScroll={mobile ? updateGroupLabel : undefined}>

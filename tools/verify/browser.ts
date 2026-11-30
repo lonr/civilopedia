@@ -252,6 +252,12 @@ async function checkChapterResume() {
     });
     const browse = await railState();
     assert.ok(browse.top > 0 && browse.groups.length >= 3);
+    await tab.setViewportSize({ width: 850, height: 900 });
+    await rail.waitFor({ state: 'detached' });
+    await tab.setViewportSize({ width: 851, height: 900 });
+    await rail.waitFor();
+    await tab.setViewportSize({ width: 1440, height: 900 });
+    assert.deepEqual(await railState(), browse, 'Resizing across the mobile breakpoint restores desktop groups and scroll');
     await tab.locator('.breadcrumb-entry').click();
     const pickerTop = await scroller.evaluate(list => { list.scrollTop = 150; return list.scrollTop; });
     assert.ok(pickerTop > 0);
@@ -1523,7 +1529,7 @@ try {
   assert.equal(await tab.locator('.masthead').count(), 1);
   await tab.evaluate(() => window.scrollTo(0, 0));
   await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  assert.equal(await tab.locator('.rail').isVisible(), false, 'The entire mobile rail is hidden');
+  assert.equal(await tab.locator('.rail').count(), 0, 'The desktop rail is unmounted on mobile');
   assert.equal(await tab.locator('#mobile-navigation').isVisible(), false);
   assert.equal(await tab.locator('#mobile-search').count(), 0, 'Closed mobile search does not duplicate navigation markup');
   const searchPanel = tab.locator('#mobile-navigation');
@@ -1651,7 +1657,6 @@ try {
   });
   await tab.keyboard.press('Escape');
   assert.equal(await tab.locator('#mobile-navigation').isVisible(), false);
-  assert.equal(await tab.locator('#search').inputValue(), 'Settler');
   assert.equal(await tab.locator('.breadcrumb-search').evaluate(element => element === document.activeElement), true);
   await tab.locator('.breadcrumb-search').click();
   assert.equal(await tab.locator('#mobile-search').inputValue(), 'Settler');
@@ -1670,8 +1675,10 @@ try {
   await tab.locator('.browse-close').click();
   await tab.locator('#edition').selectOption(profiles[1]);
   await tab.waitForURL(new RegExp(`/civilization/${game}/${profiles[1]}/en-US/`));
-  assert.equal(await tab.locator('#search').inputValue(), '', 'Edition changes reset the query');
   assert.equal(await tab.locator('#mobile-navigation').isVisible(), false);
+  await tab.locator('.breadcrumb-search').click();
+  assert.equal(await tab.locator('#mobile-search').inputValue(), '', 'Edition changes reset the query');
+  await tab.keyboard.press('Escape');
   if (paths.target === 'all' || game === '5') {
     const from = '/civilization/5/brave-new-world/en-US/';
     const to = '/civilization/5/base/en-US/';

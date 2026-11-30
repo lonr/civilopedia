@@ -135,6 +135,7 @@ export default function App() {
   const initial = import.meta.env.SSR ? getRequestEvent()!.locals.page as Page : initialPage();
   const [page, setPage] = createSignal(initial);
   const [error, setError] = createSignal<UiError>(), [busy, setBusy] = createSignal(false), [hydrated, setHydrated] = createSignal(false);
+  const [mobile, setMobile] = createSignal(false);
   const [showLoading, setShowLoading] = createSignal(false);
   const [saved, setSaved] = createSignal<InstalledPack[]>([]), [download, setDownload] = createSignal(false), [progress, setProgress] = createSignal(0);
   const [shellReady, setShellReady] = createSignal(false), [online, setOnline] = createSignal(true);
@@ -416,6 +417,13 @@ export default function App() {
     }
   }
   onSettled(() => {
+    const narrow = matchMedia('(max-width: 850px)');
+    const updateLayout = () => {
+      if (narrow.matches) navigation.rememberDesktopScroll();
+      setMobile(narrow.matches);
+    };
+    updateLayout();
+    narrow.addEventListener('change', updateLayout);
     setHydrated(true); setOnline(navigator.onLine);
     rememberArticle(page());
     void (async () => {
@@ -461,7 +469,7 @@ export default function App() {
         void navigate(url, 'push', 'chapter', browse);
         return;
       }
-      const scrollToArticle = browse || (target?.id && matchMedia('(max-width: 850px)').matches);
+      const scrollToArticle = browse || (target?.id && mobile());
       const scroll = anchor.closest('.entry-picker') ? 'preserve' : scrollToArticle ? 'article' : 0;
       void navigate(url, 'push', scroll, browse);
     };
@@ -507,6 +515,7 @@ export default function App() {
       removeEventListener('popstate', pop);
       removeEventListener('online', connection); removeEventListener('offline', connection);
       removeEventListener('pagehide', chapterState.saveBrowseList);
+      narrow.removeEventListener('change', updateLayout);
       removeEventListener('scroll', dismissTooltips, true); removeEventListener('resize', dismissTooltips);
       controller?.abort();
       setupController?.abort();
@@ -534,7 +543,7 @@ export default function App() {
         const current = route();
         const homeLanguage = props.id === 'home-language';
         const path = homeLanguage ? homeHref(selected) : href({ ...current!, locale: selected });
-        const scroll = !homeLanguage && current?.id && matchMedia('(max-width: 850px)').matches ? 'article' : 0;
+        const scroll = !homeLanguage && current?.id && mobile() ? 'article' : 0;
         navigateFromSelect(event.currentTarget, locale(), path, scroll);
       }}>
       <For each={props.id === 'home-language' ? homeOptions : profile()?.locales} keyed={option => option.id}>
@@ -557,12 +566,12 @@ export default function App() {
     </div></Show></div></div><div class="header-actions"><Show when={profile()}><div class="header-language"><LanguageSelect id="language" /></div></Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></header>
     <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label={ui('chapters')}><For each={primarySections()}>{section => <ChapterLink url={chapterSwitchLink(section)} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
     <div class={route() && page().catalog ? 'workspace' : 'landing'}>
-      <Show when={route() && page().catalog}><Rail><ArticleNavigator route={route()!} catalog={page().catalog!} navigation={navigation} labels={searchLabels()} /></Rail></Show>
+      <Show when={!mobile() && route() && page().catalog}><Rail><ArticleNavigator route={route()!} catalog={page().catalog!} navigation={navigation} labels={searchLabels()} /></Rail></Show>
       <main>
         <p class="navigation-status" role="status">{settingsOpen() ? '' : loadingText()}</p>
         <Show when={error() && !settingsOpen()}><NavigationError /></Show>
         <Show when={route()}>
-          <Breadcrumb route={route()!} catalog={page().catalog} chapterLink={chapterSwitchLink} chapterState={chapterState} chapterLabel={page().article?.section ?? currentEditionName()} title={title()}
+          <Breadcrumb mobile={mobile()} route={route()!} catalog={page().catalog} chapterLink={chapterSwitchLink} chapterState={chapterState} chapterLabel={page().article?.section ?? currentEditionName()} title={title()}
               labels={{ breadcrumb: ui('breadcrumb'), browse: ui('browse'), chapter: ui('chapter'), entry: ui('entry'), search: ui('search'), searchTab: ui('searchTab'), close: ui('close') }}
               onMobileDismiss={dismissMobileNavigation} rememberSearchScroll={navigation.rememberSearchScroll} mobileStatus={() => <>
                 <p class="navigation-status" role="status">{loadingText()}</p>

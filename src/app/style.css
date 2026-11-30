@@ -530,7 +530,8 @@ h1 { font-size: 54px; font-weight: bold; color: #ffe6aa; }
   .chapter-nav a { flex-basis: 44px; padding: 0; }
   .chapter-icon { inline-size: 27px; block-size: 27px; scale: none; }
   .settings-language { display: block; }
-  .rail { display: none; }
+  /* Hide the static rail until the viewport is known. The enhanced rail saves its state before unmounting. */
+  .app[data-hydrated="false"] .rail { display: none; }
   .rail-search { padding-block-end: 0; border-block-end: 0; }
   .rail-search .search-field input { block-size: 44px; font-size: 16px; padding-inline-end: 34px; }
   .rail-search .search-symbol { inset-block-start: 12px; inset-inline-end: 13px; }
