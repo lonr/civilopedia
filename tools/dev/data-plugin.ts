@@ -42,9 +42,22 @@ export function dataPlugin(): Plugin {
             if (closed) return;
             const staging = resolve(generated, '.next');
             const previous = resolve(generated, '.previous-public');
-            rmSync(previous, { recursive: true, force: true });
-            if (existsSync(publicDirectory)) renameSync(publicDirectory, previous);
-            renameSync(staging, publicDirectory);
+            if (existsSync(publicDirectory)) {
+              rmSync(previous, { recursive: true, force: true });
+              renameSync(publicDirectory, previous);
+            }
+            try {
+              renameSync(staging, publicDirectory);
+            } catch (promotionError) {
+              if (existsSync(previous)) {
+                try {
+                  renameSync(previous, publicDirectory);
+                } catch (restoreError) {
+                  throw new Error(`Could not promote staged data (${promotionError}) or restore the previous data (${restoreError})`);
+                }
+              }
+              throw promotionError;
+            }
             rmSync(previous, { recursive: true, force: true });
             for (const environment of Object.values(server.environments)) {
               environment.moduleGraph.invalidateAll();
@@ -54,7 +67,7 @@ export function dataPlugin(): Plugin {
           } catch (error) {
             child = undefined;
             if (closed) return;
-            server.config.logger.error(`Game data update failed; keeping the previous data. ${error}`);
+            server.config.logger.error(`Game data update failed. ${error}`);
             server.environments.client.hot.send({ type: 'error', err: { message: String(error), stack: '', plugin: 'civilopedia-dev-data' } });
           }
         }

@@ -32,7 +32,7 @@ test('dev data publishes complete generations, queues edits and recovers from fa
     writeFileSync(join(root, paths.public, 'catalog.json'), 'original');
     // Use a real child process to test staging, process failures and queued saves.
     writeFileSync(join(root, 'tools/build/prepare.ts'), `
-      import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+      import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
       import { setTimeout } from 'node:timers/promises';
       const value = readFileSync('data/input', 'utf8');
       writeFileSync('started', value);
@@ -42,6 +42,7 @@ test('dev data publishes complete generations, queues edits and recovers from fa
       writeFileSync(staging + '/catalog.json', value);
       writeFileSync(staging + '/library.json', value);
       if (value === 'invalid') process.exit(1);
+      if (value === 'missing-staging') rmSync(staging, { recursive: true });
     `);
     const configure = plugin.configureServer as (server: ViteDevServer) => void;
     configure({
@@ -65,6 +66,14 @@ test('dev data publishes complete generations, queues edits and recovers from fa
     assert.equal(read(), 'second');
     assert.equal(readFileSync(join(root, paths.public, 'catalog.json'), 'utf8'), 'second');
     assert.equal(messages.at(-1).type, 'error');
+    change('missing-staging');
+    await until(() => errors.length === 2);
+    assert.match(errors[1], /ENOENT:.*rename.*\.next/);
+    assert.equal(read(), 'second', 'Failed promotion must restore the previous generation');
+    assert.equal(readFileSync(join(root, paths.public, 'catalog.json'), 'utf8'), 'second');
+    assert.equal(messages.at(-1).type, 'error');
+    assert.equal(invalidations, 2);
+    assert.equal(messages.filter(message => message.type === 'full-reload').length, 2);
     change('recovered');
     await until(() => read() === 'recovered');
     assert.equal(readFileSync(join(root, paths.public, 'catalog.json'), 'utf8'), 'recovered');
