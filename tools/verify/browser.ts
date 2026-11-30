@@ -36,6 +36,40 @@ async function checkEntryIcon(link: Locator, portrait?: Image) {
     assert.equal(await icon.getAttribute('src'), portrait.src);
   }
 }
+async function checkClosedGroupArtwork() {
+  const edition = '/civilization/6/gathering-storm/en-US/';
+  const tab = await context.newPage(); observe(tab);
+  try {
+    await tab.goto(origin + edition);
+    const rail = tab.locator('#article-results');
+    const link = rail.locator('a[href$="/districts/district-seowon/"]');
+    await link.waitFor({ state: 'attached' });
+    const group = link.locator('xpath=ancestor::details');
+    const icon = link.locator('.breadcrumb-icon');
+    assert.equal(await group.getAttribute('open'), null);
+    assert.equal(await rail.locator('details:not([open]) :is(img, image)').count(), 0, 'Closed groups have no active artwork');
+    await group.locator('summary').press('Enter');
+    await icon.waitFor();
+    await tab.keyboard.press('Tab');
+    assert.equal(await group.locator('a').first().evaluate(element => element === document.activeElement), true);
+    await group.locator('summary').press('Space');
+    await icon.waitFor({ state: 'detached' });
+    assert.equal(await link.count(), 1, 'Closed links remain available for native text search');
+  } finally { await tab.close(); }
+
+  const scriptless = await context.browser()!.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
+  try {
+    const staticPage = await scriptless.newPage();
+    await staticPage.goto(origin + edition + 'units/unit-warrior/');
+    const group = staticPage.locator('#article-results details[data-entry-group="Air Combat"]');
+    const link = group.locator('a').first();
+    assert.equal(await link.isVisible(), false);
+    await group.locator('summary').press('Enter');
+    await link.locator('.breadcrumb-icon').waitFor();
+    assert.match((await link.getAttribute('href'))!, /\/units\/unit-biplane\/$/);
+  } finally { await scriptless.close(); }
+  checks.push('Closed rail groups retain native links and defer artwork with scripting enabled, while static groups reveal links and artwork');
+}
 async function browserInstalledPacks(): Promise<InstalledPack[]> {
   return (await caches.match('/__editions__', { cacheName: 'civilopedia-editions-v2' }))?.json() ?? [];
 }
@@ -673,6 +707,7 @@ async function checkLocalizedInterfaces(tab: import('playwright-core').Page) {
 }
 try {
   if (paths.target === 'all' || game === '6') {
+    await checkClosedGroupArtwork();
     await checkNavigationRecovery(context.browser()!, origin);
     checks.push('Failed navigation retries the intended URL, history restores both directions, superseded requests are ignored, and portraits and mobile search react to changes');
     await checkOfflineRecovery(context.browser()!, origin, library.version);
