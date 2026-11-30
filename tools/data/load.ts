@@ -43,7 +43,7 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
       const index = target.profile.locales.findIndex(locale => locale.id === catalog.locale);
       if (index < 0) continue;
       const match = variantPath(target.articles[index], item);
-      if (match) item.variants[target.profile.id] = match;
+      if (match) item.variants[target.profile.id] = match === item.path ? true : match;
     }
   }
   return datasets;

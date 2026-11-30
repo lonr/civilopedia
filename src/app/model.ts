@@ -10,7 +10,7 @@ export type Article = {
   facts: { title: string; rows: Fact[] }[]; quotes: { text: string; author?: string }[];
   portrait?: Image; icons: Record<string, Image>; notices: string[];
 };
-export type Item = { path: string; identity: string; name: string; group: string; variants: Record<string, string>; portrait?: Image };
+export type Item = { path: string; identity: string; name: string; group: string; variants: Partial<Record<string, true | string>>; portrait?: Image };
 type AdjacentEntry = Pick<Item, 'path' | 'name' | 'portrait'>;
 export type AdjacentEntries = { previous?: AdjacentEntry; next?: AdjacentEntry };
 export type UiStrings = typeof english.messages;
@@ -72,6 +72,12 @@ export function adjacentEntries(catalog: Catalog, route: Route): AdjacentEntries
   };
 }
 export const packId = (route: Route) => [route.game, route.profile, route.locale].join('/');
+export function catalogVariantPath(item: Pick<Item, 'path' | 'variants'>, profile: string): string | undefined {
+  if (!Object.hasOwn(item.variants, profile)) return;
+  const variant = item.variants[profile];
+  // Older offline catalogs store same-path variants as explicit strings.
+  return variant === true ? item.path : typeof variant === 'string' ? variant : undefined;
+}
 export function variantPath(articles: Map<string, Article>, item: Pick<Item, 'path' | 'identity'>): string | undefined {
   const exact = articles.get(item.path);
   if (exact?.identity === item.identity) return exact.path;

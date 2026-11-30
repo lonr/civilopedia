@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { href, parseRoute, variantPath, type Pack, type Article, type Library } from '../../src/app/model.ts';
+import { href, parseRoute, catalogVariantPath, variantPath, type Pack, type Article, type Library } from '../../src/app/model.ts';
 import { installPack, installPacks, downloadRoutes, installedPacks, removePack } from '../../src/offline/packs.ts';
 
 test('routes retain game, profile, locale, section and article identity', () => {
@@ -21,6 +21,15 @@ test('profile switches keep exact placement before resolving moved entities', ()
   assert.equal(variantPath(target, { path: 'old/general', identity: unit.identity }), undefined);
   target.delete(unit.path);
   assert.equal(variantPath(target, { path: 'old/general', identity: unit.identity }), person.path);
+});
+test('catalog variants resolve shared, moved and legacy paths and omit unavailable profiles', () => {
+  const path = 'units/general';
+  const item = { path, variants: { standard: true, 'rise-and-fall': 'people/general', 'gathering-storm': path } } as const;
+  assert.equal(catalogVariantPath(item, 'standard'), path);
+  assert.equal(catalogVariantPath(item, 'rise-and-fall'), 'people/general');
+  assert.equal(catalogVariantPath(item, 'gathering-storm'), path);
+  assert.equal(catalogVariantPath(item, 'unknown'), undefined);
+  assert.equal(catalogVariantPath(item, 'toString'), undefined);
 });
 function storage() {
   const stores = new Map<string, Map<string, Response>>();

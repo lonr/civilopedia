@@ -1,6 +1,6 @@
 import { createSignal, createMemo, createUniqueId, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
-import { href, articleHref, homeHref, libraryLocales, pageLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
+import { href, articleHref, homeHref, libraryLocales, pageLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
 import { formatCount, gameName, pageDescription, pageHeading, pageMessages, pageTitle, profileName } from './app/localization';
 import RichText, { GameImage, RichTextBlocks } from './app/RichText';
 import ArticleNavigator from './app/ArticleNavigator';
@@ -223,10 +223,10 @@ export default function App() {
     return { game, profile: preferred.id, locale: preferred.locales.some(locale => locale.id === route()?.locale) ? route()!.locale : 'en-US', section: '', id: '' };
   }
   function variantLink(profileId: string): string {
-    const next = { ...route()!, profile: profileId };
-    const match = current()?.variants[profileId];
-    const [section = '', id = ''] = match?.split('/') ?? [];
-    return href({ ...next, section, id });
+    const next = { ...route()!, profile: profileId, section: '', id: '' };
+    const item = current();
+    const match = item && catalogVariantPath(item, profileId);
+    return match ? articleHref(next, match) : href(next);
   }
   const itemLink = (path: string) => articleHref(route()!, path);
   // Chapter overview routes are reserved for future trees and other chapter tools.

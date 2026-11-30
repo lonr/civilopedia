@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
-import { parseRoute, href, packId, siteMessagesPath, type Article, type Page, type Pack, type Library, type Catalog, type UiStrings } from '../../src/app/model.ts';
+import { parseRoute, href, catalogVariantPath, packId, siteMessagesPath, type Article, type Page, type Pack, type Library, type Catalog, type UiStrings } from '../../src/app/model.ts';
 import { downloadRoutes } from '../../src/offline/packs.ts';
 import { paths } from '../build/target.ts';
 import { assertInlineIcons } from '../data/inline-icons.ts';
@@ -100,7 +100,13 @@ for (const pack of packs) {
       assert.ok(expected.has(href({ game: catalog.game, profile, locale, section: chapter, id })));
       assert.deepEqual(item.portrait, articles[item.path].portrait, `Wrong catalog portrait: ${pack.id}/${item.path}`);
       if (item.portrait) assert.ok(assetUrls.has(item.portrait.src), `Entry portrait missing from offline pack: ${pack.id}/${item.path}`);
-      for (const [variant, path] of Object.entries(item.variants)) { const [section, id] = path.split('/'); assert.ok(expected.has(href({ game: catalog.game, profile: variant, locale, section, id }))); }
+      for (const variant of Object.keys(item.variants)) {
+        const path = catalogVariantPath(item, variant);
+        assert.ok(path, `Invalid catalog variant: ${pack.id}/${item.path} -> ${variant}`);
+        const [section, id, extra] = path.split('/');
+        assert.ok(section && id && extra === undefined && expected.has(href({ game: catalog.game, profile: variant, locale, section, id })),
+          `Missing catalog variant destination: ${pack.id}/${item.path} -> ${variant}/${path}`);
+      }
     }
   }
 }
