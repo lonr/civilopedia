@@ -72,7 +72,7 @@ export function captureNativeFacts(db:DatabaseSync,assets:string,entries:GameEnt
   for(const entry of entries){
    if(!families.includes(entry.layout))continue;
    const boxes=capture.pages[entry.key];
-   entry.nativeSidebar=(Array.isArray(boxes)?boxes:[]).map(box=>({title:box.title,sections:[],items:box.items.map((item:NativeFact)=>{
+   entry.nativeSidebar=(Array.isArray(boxes)?boxes:[]).map(box=>({title:box.title,items:box.items.map((item:NativeFact)=>{
     if(item.text)item.text=text(item.text);
     if(typeof item.value==='string')item.value=text(item.value);
     for(const icon of [...(item.icons??[]),...(item.icon?[item.icon]:[])]){

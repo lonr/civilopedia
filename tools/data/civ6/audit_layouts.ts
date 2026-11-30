@@ -13,13 +13,14 @@ const english:TranslationData=JSON.parse(readFileSync('tests/fixtures/civ6/stand
 const db=new DatabaseSync(path.join(cache,'DebugGameplay.sqlite'),{readOnly:true});
 const reference=structuredClone(data.entries);
 const expressions=captureNativeFacts(db,assets,reference,english.entries);
+const sidebar=(entry:ContentData['entries'][number]|undefined)=>entry?.nativeSidebar?.map(({title,items})=>({title,items}));
 const research=auditResearchFacts(db,data.entries);
 writeFileSync('docs/audits/civ6/research-facts-audit.json',JSON.stringify(research,null,2)+'\n');
 db.close();
 const layouts=[...new Set(data.entries.map(e=>e.layout))].sort().map(layout=>{
  const pages=data.entries.filter(e=>e.layout===layout);
  const detailed=!['Simple','FrontPage'].includes(layout);
- const mismatches=pages.filter(e=>!isDeepStrictEqual(e.nativeSidebar,reference.find(r=>r.key===e.key)?.nativeSidebar)).map(e=>e.key);
+ const mismatches=pages.filter(e=>!isDeepStrictEqual(sidebar(e),sidebar(reference.find(r=>r.key===e.key)))).map(e=>e.key);
  const file='CivilopediaPage_'+layout+'.lua';
  return {layout,pages:pages.length,detailed,boxes:pages.reduce((n,e)=>n+(e.nativeSidebar?.length??0),0),items:pages.reduce((n,e)=>n+(e.nativeSidebar??[]).reduce((m,b)=>m+(b.items?.length??0),0),0),mismatches,source:file,sha256:createHash('sha256').update(readFileSync(path.join(assets,'Base/Assets/UI/Civilopedia',file))).digest('hex')};
 });

@@ -60,7 +60,7 @@ export function loadCiv6Datasets(bundle: GameData): Dataset[] {
       for (const entry of ordered) {
         const path = slug(entry.section) + '/' + slug(entry.id);
         const tx = (key: string) => entryText(lookup, entry, key, locale.slug);
-        const facts: Article['facts'] = (entry.nativeSidebar ?? []).map(box => ({ title: text(box.title), rows: box.items ? box.items.map(item => ({
+        const facts: Article['facts'] = (entry.nativeSidebar ?? []).map(box => ({ title: text(box.title), rows: box.items.map(item => ({
           kind: item.kind === 'separator' ? 'separator' : item.kind === 'header' ? 'header' : item.kind === 'icons' ? 'icons' : 'text',
           text: item.text ? tx(item.text) : item.icon?.tooltip ? tx(item.icon.tooltip) : '', value: item.value === undefined ? undefined : typeof item.value === 'string' ? tx(item.value) : String(item.value),
           target: (() => { const key = item.target ?? item.icon?.target; return key && profile.entries.has(key) ? slug(key) : undefined; })(),
@@ -71,13 +71,7 @@ export function loadCiv6Datasets(bundle: GameData): Dataset[] {
             const detail = icon.tooltip ? tx(icon.tooltip) : '';
             return { text: name, detail: detail && detail !== name ? detail : undefined, target: target ? slug(target.key) : undefined, image: sprite(icon.icon) };
           }) : undefined,
-        } as Fact)) : box.sections.flatMap(group => [
-          ...(group.title ? [{ kind: 'header', text: text(group.title) } as Fact] : []),
-          ...(group.keys ?? []).flatMap(key => { const related = profile.entries.get(key); return related ? [{ kind: 'text', text: tx(related.name), target: slug(key) } as Fact] : []; }),
-          ...(group.paragraphs ?? []).map(key => ({ kind: 'text', text: tx(key) } as Fact)),
-          ...(group.stats ?? []).map(stat => ({ kind: 'text', text: text(stat.label), value: typeof stat.value === 'string' ? tx(stat.value) : String(stat.value) } as Fact)),
-          ...(group.icons ?? []).map(icon => ({ kind: 'text', text: text(icon.label), images: [sprite(icon.icon)].filter((x): x is Image => !!x) } as Fact)),
-        ]) }));
+        } as Fact)) }));
         if (entry.stats.length) facts.push({ title: text('characteristics'), rows: entry.stats.map(stat => ({ kind: 'text', text: text(stat.label), value: typeof stat.value === 'string' ? tx(stat.value) : String(stat.value) })) });
         for (const group of entry.related) facts.push({ title: text(group.label), rows: group.keys.flatMap(key => { const target = profile.entries.get(key); return target ? [{ kind: 'text', text: tx(target.name), target: slug(key) } as Fact] : []; }) });
         const article: Article = {
