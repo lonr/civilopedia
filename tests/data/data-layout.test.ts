@@ -48,6 +48,22 @@ test('a complete, registered locale set with a same-count substitution is reject
   }
 });
 
+test('a registered locale file beyond the required set is rejected', () => {
+  const root = mkdtempSync(join(tmpdir(), 'civilopedia-contract-'));
+  try {
+    const { directory, manifest } = fixture(root, '5');
+    const path = 'profiles/base/locales/ja-JP.json';
+    const bytes = Buffer.from('{}');
+    writeFileSync(join(directory, path), bytes);
+    manifest.files.push({ path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+    writeFileSync(join(directory, 'manifest.json'), JSON.stringify(manifest));
+
+    assert.throws(() => loadGameData('5', root), /Unexpected locale file: civ5\/profiles\/base\/locales\/ja-JP\.json/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('unlisted files and path traversal fail the shared validator', () => {
   const root=mkdtempSync(join(tmpdir(),'civilopedia-contract-'));
   try {

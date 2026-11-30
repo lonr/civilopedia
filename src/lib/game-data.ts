@@ -68,10 +68,16 @@ export function loadGameData(game: Game, root = 'data'): GameData {
     const declaredLocales = new Set(locales);
     if (locales.length !== required.length || !required.every(id => declaredLocales.has(id))) throw new Error(`Incomplete locale set: ${game}/${profile.id}`);
     const prefix = `profiles/${profile.id}/`;
-    for (const name of ['content.json', 'artwork.json', 'provenance.json', ...(game === '6' ? ['expressions.json'] : []), ...locales.map(locale => `locales/${locale}.json`)]) {
+    const localeFiles = new Set(required.map(locale => `locales/${locale}.json`));
+    for (const name of ['content.json', 'artwork.json', 'provenance.json', ...(game === '6' ? ['expressions.json'] : []), ...localeFiles]) {
       if (!files.has(prefix + name)) throw new Error(`Missing dataset file: civ${game}/${prefix}${name}`);
     }
-    for (const file of files.keys()) if (file.startsWith(prefix)) declared.add(file);
+    for (const file of files.keys()) {
+      if (!file.startsWith(prefix)) continue;
+      const name = file.slice(prefix.length);
+      if (name.startsWith('locales/') && !localeFiles.has(name)) throw new Error(`Unexpected locale file: civ${game}/${file}`);
+      declared.add(file);
+    }
     const artwork = readJSON<Artwork>(join(directory, prefix, 'artwork.json'));
     if (!artwork.chapters || !artwork.icons || !artwork.portraits) throw new Error(`Invalid artwork map: ${game}/${profile.id}`);
     const sprites = [...Object.values(artwork.chapters), ...Object.values(artwork.portraits), ...Object.values(artwork.icons).flatMap(variants => [variants.small, variants.large])];
