@@ -11,15 +11,19 @@ export interface EntryRow {
 }
 
 export function EntryLabel(props: { name: string; portrait?: Image; section?: string; expanded?: boolean }) {
+  const portrait = () => {
+    const image = props.portrait;
+    if (!image) return;
+    if (props.expanded !== false) return <GameImage image={image} class="breadcrumb-icon" />;
+    // Static pages reveal the same artwork through native details with scripting disabled.
+    if (import.meta.env.SSR) return <NoHydration><noscript><GameImage image={image} class="breadcrumb-icon" /></noscript></NoHydration>;
+  };
+  const section = () => {
+    if (props.expanded !== false && props.section) return <small>{plain(props.section)}</small>;
+  };
   return <span class="entry-label" data-portrait={props.portrait ? '' : undefined}>
-    <Show keyed when={props.portrait}>{portrait => {
-      const Icon = () => <GameImage image={portrait} class="breadcrumb-icon" />;
-      // Static pages reveal the same artwork through native details with scripting disabled.
-      return <Show when={props.expanded !== false} fallback={
-        <NoHydration>{import.meta.env.SSR && <noscript><Icon /></noscript>}</NoHydration>
-      }><Icon /></Show>;
-    }}</Show>
-    <span class="entry-label-text">{props.name}<Show when={props.expanded !== false && props.section}>{section => <small>{plain(section())}</small>}</Show></span>
+    {portrait()}
+    <span class="entry-label-text">{props.name}{section()}</span>
   </span>;
 }
 
