@@ -48,6 +48,18 @@ async function checkClosedGroupArtwork() {
     const icon = link.locator('.breadcrumb-icon');
     assert.equal(await group.getAttribute('open'), null);
     assert.equal(await rail.locator('details:not([open]) :is(img, image)').count(), 0, 'Closed groups have no active artwork');
+    const initial = await link.evaluate(element => {
+      element.closest('details')!.querySelector('summary')!.click();
+      return {
+        labelX: element.querySelector('.entry-label-text')!.getBoundingClientRect().x,
+        hasIcon: !!element.querySelector('.breadcrumb-icon'),
+      };
+    });
+    assert.equal(initial.hasIcon, false, 'Native disclosure reveals the label before artwork is mounted');
+    await icon.waitFor();
+    assert.equal(await link.locator('.entry-label-text').evaluate(element => element.getBoundingClientRect().x), initial.labelX, 'Mounting the portrait keeps the label aligned');
+    await group.locator('summary').press('Space');
+    await icon.waitFor({ state: 'detached' });
     await group.locator('summary').press('Enter');
     await icon.waitFor();
     await tab.keyboard.press('Tab');

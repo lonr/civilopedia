@@ -11,7 +11,7 @@ export interface EntryRow {
 }
 
 export function EntryLabel(props: { name: string; portrait?: Image; section?: string; expanded?: boolean }) {
-  return <span class="entry-label">
+  return <span class="entry-label" data-portrait={props.portrait ? '' : undefined}>
     <Show keyed when={props.portrait}>{portrait => {
       const Icon = () => <GameImage image={portrait} class="breadcrumb-icon" />;
       // Static pages reveal the same artwork through native details with scripting disabled.

@@ -21,6 +21,7 @@
     linear-gradient(110deg var(--gradient-space), #031425, #0c253c 65%, #07192a);
   background-color: var(--page-color);
   --gold: #f3cd7e;
+  --breadcrumb-icon-size: 27px;
   --line: #92744180;
   --muted: #d0d3cf;
   --gradient-space: ;
@@ -151,6 +152,15 @@ body::before {
 :is(.article-list, .breadcrumb-picker, .mobile-picker) a { display: flex; flex-direction: column; min-block-size: 0; padding-block: 0.4em; padding-inline: 17px 18px; border-inline-start: 2px solid transparent; font-size: 21px; overflow-wrap: anywhere; }
 :is(.chapter-picker a, .mobile-picker a, .entry-label) { display: flex; flex-direction: row; align-items: center; gap: 12px; }
 .entry-label-text { min-inline-size: 0; }
+/* Reserve the portrait column before native disclosure triggers artwork rendering. */
+.entry-group .entry-label[data-portrait] {
+  display: grid;
+  grid-template-columns: var(--breadcrumb-icon-size) minmax(0, max-content);
+  min-block-size: var(--breadcrumb-icon-size);
+}
+.entry-group .entry-label[data-portrait] > .entry-label-text { grid-area: 1 / 2; }
+.entry-group .entry-label[data-portrait] > :is(.breadcrumb-icon, noscript) { grid-area: 1 / 1; }
+.entry-group .entry-label[data-portrait] > noscript .breadcrumb-icon { display: block; }
 .article-list small { display: none; }
 main { padding: 0 33px 0 28px; }
 .breadcrumb { margin-inline: -28px -10px; padding: 18px 28px 15px; min-block-size: 62px; align-items: center; gap: 16px; font-size: 23px; color: #f4efe7; background: linear-gradient(90deg var(--gradient-space), #10364e1a, transparent 75%); border-radius: 15px 0 0 15px; border-bottom: 1px solid #a5977318; }
@@ -620,7 +630,7 @@ html:has(.settings-dialog[open]) { overflow: hidden; }
 .chapter-picker:is(:popover-open, .\:popover-open) { display: flex; flex-direction: column; }
 .chapter-picker .breadcrumb-picker-scroll { block-size: auto; }
 .breadcrumb-picker h2 { margin: 0; padding: 0 5px 12px; border-block-end: 1px solid var(--line); color: var(--gold); font: bold 21px/1.3 system-ui, sans-serif; }
-.breadcrumb-icon { flex: 0 0 27px; inline-size: 27px; block-size: 27px; }
+.breadcrumb-icon { flex: 0 0 var(--breadcrumb-icon-size); inline-size: var(--breadcrumb-icon-size); block-size: var(--breadcrumb-icon-size); }
 @media (max-width: 580px) {
   .breadcrumb { padding-inline: 10px; font-size: 17px; }
   .breadcrumb > ol { column-gap: 12px; }
