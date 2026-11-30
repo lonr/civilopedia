@@ -98,7 +98,9 @@ body::before {
 .chapter-nav a[aria-current] { background: linear-gradient(transparent,#d0a74a16 65%,#d0a74a5c); border-color: #eccf8c; }
 /* Enlarge the artwork around its center without changing navigation layout. */
 .chapter-icon { inline-size: 27px; block-size: 27px; flex-shrink: 0; scale: 1.5; transform-origin: center; filter: sepia(.5) saturate(1.7); }
-.workspace { grid-template-columns: 275px minmax(0,1fr); gap: 20px; max-inline-size: 1800px; padding: 32px 16px 0; }
+.workspace { grid-template-columns: 275px minmax(0,1fr); grid-template-areas: 'rail article'; gap: 20px; max-inline-size: 1800px; padding: 32px 16px 0; }
+.workspace > .rail { grid-area: rail; }
+.workspace > main { grid-area: article; }
 @media (forced-colors: none) {
   .workspace:has(.article-layout) { isolation: isolate; }
   .workspace:has(.article-layout)::before {
@@ -530,7 +532,8 @@ h1 { font-size: 54px; font-weight: bold; color: #ffe6aa; }
   .chapter-nav a { flex-basis: 44px; padding: 0; }
   .chapter-icon { inline-size: 27px; block-size: 27px; scale: none; }
   .settings-language { display: block; }
-  /* Hide the static rail until the viewport is known. The enhanced rail saves its state before unmounting. */
+  /* Remove the rail from layout immediately while keeping its scroll position readable until unmount. */
+  .rail { position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: min(230px, 100%); visibility: hidden; }
   .app[data-hydrated="false"] .rail { display: none; }
   .rail-search { padding-block-end: 0; border-block-end: 0; }
   .rail-search .search-field input { block-size: 44px; font-size: 16px; padding-inline-end: 34px; }
