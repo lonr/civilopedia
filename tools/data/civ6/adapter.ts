@@ -16,8 +16,61 @@ const rulesetNames: Record<Ruleset, string> = {
 };
 const expansionNames = { 'rise-and-fall': 'LOC_EXPANSION1_NAME', 'gathering-storm': 'LOC_EXPANSION2_NAME' } as const;
 
-function sidebarItems(box: NativeFactBox): NativeFact[] {
-  if (box.title !== 'LOC_UI_PEDIA_UNLOCKS') return box.items;
+// These lists use Locale.Compare in the installed CivilopediaPage_*.lua layouts.
+const sortedFactHeaders: Record<string, readonly string[]> = {
+  Terrain: ['LOC_UI_PEDIA_VALID_RESOURCES'],
+  Feature: ['LOC_UI_PEDIA_VALID_RESOURCES'],
+  Building: ['LOC_UI_PEDIA_ADJACENCY', 'LOC_UI_PEDIA_PLACEMENT'],
+  District: ['LOC_UI_PEDIA_PLACEMENT', 'LOC_UI_PEDIA_USAGE_UNLOCKS_BUILDINGS', 'LOC_UI_PEDIA_USAGE_UNLOCKS_UNITS'],
+  Improvement: ['LOC_UI_PEDIA_PLACEMENT', 'LOC_UI_PEDIA_BUILT_BY'],
+  Route: ['LOC_UI_PEDIA_BUILT_BY'],
+  Resource: ['LOC_UI_PEDIA_PLACEMENT'],
+  Project: ['LOC_UI_PEDIA_PROJECTS'],
+  UnitPromotion: ['LOC_UI_PEDIA_PROMOTIONS'],
+  Governor: ['LOC_UI_PEDIA_TITLES'],
+};
+const expansionResourceHeaders = ['LOC_UI_PEDIA_IMPROVED_BY', 'LOC_UI_PEDIA_RESOURCES_BUILDINGS',
+  'LOC_UI_PEDIA_RESOURCES_PROJECTS', 'LOC_UI_PEDIA_RESOURCES_ROUTES', 'LOC_UI_PEDIA_RESOURCES_UNITS'];
+
+function sortRuns<T>(items: T[], group: (item: T) => string | undefined, compare: (a: T, b: T) => number): T[] {
+  const result: T[] = [];
+  for (let start = 0; start < items.length;) {
+    const key = group(items[start]);
+    let end = start + 1;
+    if (key !== undefined) while (end < items.length && group(items[end]) === key) end++;
+    const run = items.slice(start, end);
+    result.push(...(run.length > 1 ? run.sort(compare) : run));
+    start = end;
+  }
+  return result;
+}
+
+function sidebarItems(box: NativeFactBox, layout: string, ruleset: Ruleset,
+  expressions: Record<string, NativeFactExpression>, compareText: (a: string, b: string) => number): NativeFact[] {
+  if (box.title !== 'LOC_UI_PEDIA_UNLOCKS') {
+    const headers = sortedFactHeaders[layout];
+    if (!headers) return box.items;
+    const resourceUsage = layout === 'Resource' && ruleset === 'gathering-storm' && box.title === 'LOC_UI_PEDIA_USAGE';
+    const terrainTraits = (layout === 'Terrain' || layout === 'Feature') && box.title === 'LOC_UI_PEDIA_TRAITS';
+    let sortedHeader: string | undefined;
+    const groups = new Map<NativeFact, string>();
+    for (const item of box.items) {
+      const caption = item.text ?? '';
+      if (item.kind === 'header') {
+        const source = expressions[caption]?.expressions[0]?.source ?? caption;
+        sortedHeader = headers.includes(source) || resourceUsage && expansionResourceHeaders.includes(source) ? source : undefined;
+      } else if (item.kind === 'separator') {
+        sortedHeader = undefined;
+      } else if (item.kind === 'icon' && sortedHeader && sortedHeader !== 'LOC_UI_PEDIA_ADJACENCY') {
+        // Building adjacency icons are emitted in a fixed district/improvement/resource order.
+        groups.set(item, 'icons');
+      } else if (item.kind === 'label' &&
+        (sortedHeader && layout !== 'District' || terrainTraits && /^\[ICON_BULLET\]/i.test(expressions[caption]?.text ?? caption))) {
+        groups.set(item, 'labels');
+      }
+    }
+    return sortRuns(box.items, item => groups.get(item), (a, b) => compareText(a.text ?? '', b.text ?? ''));
+  }
 
   // Civ VI batches unlocks into rows of four. The website displays one unlock per line.
   const items: NativeFact[] = [];
@@ -29,6 +82,16 @@ function sidebarItems(box: NativeFactBox): NativeFact[] {
       items.push(item);
     }
   }
+  if (layout === 'Technology' || layout === 'Civic') {
+    for (const [index, item] of items.entries()) {
+      if (!item.icons) continue;
+      // The native list is already grouped by GameInfo.Types.Kind. For shipped
+      // unlocks, the type prefix in each icon identifies that same group.
+      const icons = sortRuns(item.icons, icon => /^ICON_([^_]+)_/.exec(icon.icon)?.[1],
+        (a, b) => compareText(a.tooltip ?? '', b.tooltip ?? ''));
+      items[index] = { ...item, icons };
+    }
+  }
   return items;
 }
 
@@ -38,11 +101,11 @@ export function loadCiv6Datasets(bundle: GameData): Dataset[] {
     const { directory, content, ruleset } = profile;
     const metadata = bundle.manifest.profiles.find(profile => profile.id === ruleset)!;
     const art = readArtwork(bundle, ruleset);
-    const sprite = (key: string | undefined): Image | undefined => {
-      if (!key) return;
-      const font = 'ICON_FONT_' + key.toUpperCase().replace(/^ICON_/, '');
-      const cell = art.icons[art.icons[font] ? font : key.toUpperCase()]?.small;
-      return nativeImage(bundle, cell);
+    const factIcon = (key: string): Image | undefined => nativeImage(bundle, art.icons[key.toUpperCase()]?.large);
+    const inlineIcon = (key: string): Image | undefined => {
+      const token = key.toUpperCase();
+      const font = 'ICON_FONT_' + token.replace(/^ICON_/, '');
+      return nativeImage(bundle, (art.icons[font] ?? art.icons[token])?.large);
     };
     const english = read<TranslationData>(join(directory, 'locales/en-US.json'));
     const expressions = read<Record<string, NativeFactExpression>>(join(directory, 'expressions.json'));
@@ -76,16 +139,17 @@ export function loadCiv6Datasets(bundle: GameData): Dataset[] {
       for (const entry of ordered) {
         const path = slug(entry.section) + '/' + slug(entry.id);
         const tx = (key: string) => entryText(lookup, entry, key, locale.slug);
-        const facts: Article['facts'] = (entry.nativeSidebar ?? []).map(box => ({ title: text(box.title), rows: sidebarItems(box).map(item => ({
+        const compareFacts = (a: string, b: string) => collator.compare(plain(tx(a)), plain(tx(b)));
+        const facts: Article['facts'] = (entry.nativeSidebar ?? []).map(box => ({ title: text(box.title), rows: sidebarItems(box, entry.layout, ruleset, expressions, compareFacts).map(item => ({
           kind: item.kind === 'separator' ? 'separator' : item.kind === 'header' ? 'header' : item.kind === 'icons' ? 'icons' : 'text',
           text: item.text ? tx(item.text) : item.icon?.tooltip ? tx(item.icon.tooltip) : '', value: item.value === undefined ? undefined : typeof item.value === 'string' ? tx(item.value) : String(item.value),
           target: (() => { const key = item.target ?? item.icon?.target; return key && profile.entries.has(key) ? slug(key) : undefined; })(),
-          images: item.kind === 'icons' ? [] : (item.icon ? [item.icon] : []).map(icon => sprite(icon.icon)).filter((icon): icon is Image => !!icon),
+          images: item.kind === 'icons' ? [] : (item.icon ? [item.icon] : []).map(icon => factIcon(icon.icon)).filter((icon): icon is Image => !!icon),
           links: item.kind === 'icons' ? item.icons?.map(icon => {
             const target = icon.target ? profile.entries.get(icon.target) : undefined;
             const name = target ? tx(target.name) : icon.tooltip ? tx(icon.tooltip) : nice(icon.icon.replace(/^ICON_/, ''));
             const detail = icon.tooltip ? tx(icon.tooltip) : '';
-            return { text: name, detail: detail && detail !== name ? detail : undefined, target: target ? slug(target.key) : undefined, image: sprite(icon.icon) };
+            return { text: name, detail: detail && detail !== name ? detail : undefined, target: target ? slug(target.key) : undefined, image: factIcon(icon.icon) };
           }) : undefined,
         } as Fact)) }));
         if (entry.stats.length) facts.push({ title: text('characteristics'), rows: entry.stats.map(stat => ({ kind: 'text', text: text(stat.label), value: typeof stat.value === 'string' ? tx(stat.value) : String(stat.value) })) });
@@ -102,7 +166,7 @@ export function loadCiv6Datasets(bundle: GameData): Dataset[] {
           facts, quotes: (entry.quotes ?? []).map(quote => ({ text: tx(quote.text) })), icons: {}, notices: [],
           portrait: nativeImage(bundle, art.portraits[entry.key]),
         };
-        for (const match of JSON.stringify(article).matchAll(/\[(ICON_[\w]+)\]/gi)) { const icon = sprite(match[1]); if (icon) article.icons[match[1].toUpperCase()] = icon; }
+        for (const match of JSON.stringify(article).matchAll(/\[(ICON_[\w]+)\]/gi)) { const icon = inlineIcon(match[1]); if (icon) article.icons[match[1].toUpperCase()] = icon; }
         if (map.has(path)) throw new Error(`Duplicate VI path: ${path}`);
         map.set(path, article);
         const section = sections.find(section => section.id === slug(entry.section))!;

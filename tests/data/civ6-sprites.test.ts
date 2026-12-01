@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadGameData, readJSON, type Artwork } from '../../src/lib/game-data.ts';
+import { plain } from '../../src/app/model.ts';
 
 test('VI navigation uses the verified HD sheet in every profile without replacing native inline artwork', () => {
   const mappingPath = 'tools/data/civ6/manifests/chapter-icons.json';
@@ -49,4 +50,48 @@ test('each game publishes artwork exclusively from its canonical dataset', async
     }
     assert.ok([...media.values()].every(image => image.source.includes(`/data/civ${game}/images/`) && image.url.startsWith(`/media/${game}/`)));
   }
+});
+
+test('VI Facts use full-size entity icons and follow native localized sorting rules', async () => {
+  const dataset = (await loadDatasets('6')).find(dataset => dataset.profile.id === 'gathering-storm')!;
+  const articles = (locale: string) => dataset.articles[dataset.catalogs.findIndex(catalog => catalog.locale === locale)];
+  const rows = (locale: string, path: string) => articles(locale).get(path)!.facts.flatMap(box => box.rows);
+  const replacements = rows('en-US', 'districts/district-industrial-zone')
+    .filter(row => row.text === 'Hansa' || row.text === 'Oppidum');
+  assert.deepEqual(replacements.map(row => [row.text, row.images[0]?.cell]), [['Hansa', 256], ['Oppidum', 256]]);
+
+  const resources = (locale: string) => rows(locale, 'features/terrain-desert')
+    .filter(row => row.target?.startsWith('resources/'));
+  const english = resources('en-US');
+  assert.deepEqual(english.map(row => row.text),
+    ['Aluminum', 'Antiquity Site', 'Incense', 'Ivory', 'Niter', 'Oil', 'Salt', 'Silver', 'Uranium']);
+  assert.ok(english.every(row => row.images[0]?.cell === 256));
+  assert.deepEqual(resources('de-DE').map(row => row.text),
+    ['Altertumsstätte', 'Aluminium', 'Elfenbein', 'Öl', 'Räucherwerk', 'Salpeter', 'Salz', 'Silber', 'Uran']);
+
+  const afterHeader = (path: string, header: string) => {
+    const facts = rows('de-DE', path);
+    const start = facts.findIndex(row => row.kind === 'header' && plain(row.text) === header);
+    assert.notEqual(start, -1, header);
+    const end = facts.findIndex((row, index) => index > start && row.kind !== 'text');
+    return facts.slice(start + 1, end === -1 ? undefined : end).map(row => row.text);
+  };
+  assert.deepEqual(afterHeader('districts/district-industrial-zone', 'Schaltet Gebäude frei'),
+    ['Atomkraftwerk', 'Elektronikfabrik', 'Fabrik', 'Kohlekraftwerk', 'Ölkraftwerk', 'Werkstatt']);
+  assert.deepEqual(afterHeader('resources/resource-oil', 'Einheiten'),
+    ['Artillerie', 'Doppeldecker', 'Infanterie', 'Kampfpanzer', 'Mechanisierte Infanterie', 'Panzer',
+      'Raketenartillerie', 'Raketenkreuzer', 'Unterseeboot', 'Zerstörer']);
+  const forestTraits = rows('de-DE', 'features/feature-forest').filter(row => /^\[ICON_BULLET\]/i.test(row.text));
+  assert.deepEqual(forestTraits.map(row => plain(row.text)),
+    ['Anziehungskraft für angrenzende Geländefelder: 1', 'Fortbewegungsänderung: 1',
+      'Kann zusätzliche Erträge durch Umweltereignisse erhalten.', 'Verteidigungsmodifikator: 3']);
+
+  const unlocks = (path: string) => rows('de-DE', path).flatMap(row => row.links ?? []).map(link => link.text);
+  assert.deepEqual(unlocks('technologies/tech-pottery'), ['Großes Bad', 'Kornspeicher', 'Mekewap']);
+  assert.deepEqual(unlocks('civics/civic-state-workforce'), ['Regierungsplatz', 'Fronarbeit', 'Rekrutierung']);
+  assert.deepEqual(afterHeader('technologies/tech-apprenticeship', 'Führt zu Technologien'),
+    ['Bildungswesen', 'Steigbügel', 'Schießpulver']);
+
+  const production = articles('en-US').get('districts/district-industrial-zone')!.icons.ICON_PRODUCTION;
+  assert.equal(production.cell, 22);
 });
