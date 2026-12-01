@@ -68,6 +68,7 @@ export default function Breadcrumb(props: {
   const [chaptersOpen, setChaptersOpen] = createSignal(false), [entriesOpen, setEntriesOpen] = createSignal(false);
   const [mobileOpen, setMobileOpen] = createSignal(false);
   const [activeTab, setActiveTab] = createSignal<Tab>('chapter');
+  const chapterOnly = () => props.route.game === '5' && articlePath(props.route) === 'home/home';
   const section = createMemo(() => props.catalog?.sections.find(row => row.id === props.route.section));
   const groupedEntries = createMemo(() => {
     const grouped = new Map<string, NonNullable<ReturnType<typeof section>>['items']>();
@@ -155,7 +156,10 @@ export default function Breadcrumb(props: {
   }
   createEffect(() => props.mobile, mobile => {
     if (mobile && railFocused && props.catalog) {
-      onSettled(() => openMobile('search', searchButton));
+      onSettled(() => {
+        if (chapterOnly()) chapterButton.focus({ preventScroll: true });
+        else openMobile('search', searchButton);
+      });
     } else if (!mobile && mobileDialog.open) {
       mobileDialog.close();
       if (activeTab() === 'search') onSettled(() => document.getElementById('search')?.focus({ preventScroll: true }));
@@ -198,7 +202,7 @@ export default function Breadcrumb(props: {
           </PickerScroll></Show>
         </div>
       </li>
-      <Show when={props.route.id}>
+      <Show when={props.route.id && !chapterOnly()}>
         <li>
           <button ref={entryButton} class="breadcrumb-choice breadcrumb-entry" type="button" disabled={!section()} popovertarget={props.mobile ? undefined : entriesId} aria-controls={props.mobile ? 'mobile-navigation' : entriesId} aria-haspopup={props.mobile ? 'dialog' : undefined} aria-expanded={props.mobile ? undefined : entriesOpen() ? 'true' : 'false'} onClick={event => openPicker(event, 'entry')} aria-label={`${props.labels.entry}: ${plain(props.title)}`} aria-current="page"><span>{plain(props.title)}</span><Chevron /></button>
         </li>
@@ -212,7 +216,9 @@ export default function Breadcrumb(props: {
         <EntryLinks />
       </PickerScroll></Show>
     </div>
-    <button ref={searchButton} class="breadcrumb-search" type="button" disabled={!props.catalog} aria-label={props.labels.search} aria-haspopup="dialog" aria-controls="mobile-navigation" onClick={() => openMobile('search', searchButton)}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg></button>
+    <Show when={!chapterOnly()}>
+      <button ref={searchButton} class="breadcrumb-search" type="button" disabled={!props.catalog} aria-label={props.labels.search} aria-haspopup="dialog" aria-controls="mobile-navigation" onClick={() => openMobile('search', searchButton)}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg></button>
+    </Show>
   </nav>
   <dialog ref={mobileDialog} id="mobile-navigation" class="mobile-navigation" aria-label={props.labels.browse}
     onBeforeToggle={event => { if (event.newState === 'closed') saveMobileTabScroll(); }} onClose={() => {
