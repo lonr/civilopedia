@@ -490,7 +490,7 @@ export default function App() {
     }
   }
   onSettled(() => {
-    const narrow = matchMedia('(max-width: 850px)');
+    const narrow = matchMedia('(width < 1200px)');
     const updateLayout = () => {
       if (narrow.matches) navigation.rememberDesktopScroll();
       setMobile(narrow.matches);

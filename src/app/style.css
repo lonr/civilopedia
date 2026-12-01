@@ -115,6 +115,7 @@ body::before {
 .workspace { grid-template-columns: 275px minmax(0,1fr); grid-template-areas: 'rail article'; gap: 20px; max-inline-size: 1800px; padding: 32px 16px 0; }
 .workspace > .rail { grid-area: rail; }
 .workspace > main { grid-area: article; }
+.workspace > main > [aria-busy] { container: article / inline-size; }
 .app > :is(.workspace, .landing) { flex: 1; inline-size: 100%; margin-block: 0; }
 .app > .landing { display: flex; }
 :is(.workspace, .landing) > main, main > [aria-busy] {
@@ -206,6 +207,7 @@ main {
 .eyebrow { display: none; }
 h1 { font-weight: bold; color: #ffe6aa; }
 .article-layout {
+  display: grid;
   grid-template-columns: minmax(0, 1fr) var(--facts-width);
   grid-template-rows: max-content 1fr;
   grid-template-areas:
@@ -356,9 +358,21 @@ h1 { font-weight: bold; color: #ffe6aa; }
 .page-footer a { text-decoration: underline; text-underline-offset: 0.15em; }
 @media (min-width: 1400px) { .header-actions { margin-inline-start: auto; } }
 @media (max-width: 1400px) { main { --facts-width: 300px; } .brand { font-size: 45px; gap: 15px; } .brand small { font-size: 23px; } .masthead { padding-inline: 25px; } .seal { inline-size: 120px; } .chapter-nav { padding-inline: 15px; gap: 0; } .chapter-nav a { padding-inline: 16px; font-size: 18px; } .article-layout { column-gap: 30px; } }
-@media (max-width: 1100px) { main { --facts-width: 220px; --portrait-size: 217.5px; } .masthead { flex-wrap: wrap; padding-block: 15px; } .header-actions { flex-basis: 100%; } .chapter-nav a { padding-block: 12px; } .workspace { grid-template-columns: 230px minmax(0,1fr); } .article-layout { column-gap: 20px; } main { padding-inline: 10px; } .breadcrumb { margin-inline: -10px; } .article-copy p,.article-body section:first-of-type p { font-size: 1.25rem; } .facts { font-size: 1.0625rem; } .fact-row { font-size: 1.0625rem; } }
-@media (max-width: 850px) { .workspace { display: block; padding: 20px 14px; } .rail { position: static; block-size: auto; min-block-size: 0; max-block-size: 330px; margin-block-end: 20px; }   .article-list { max-block-size: 200px; } .article-layout { display: grid; grid-template-columns: minmax(0,1fr) var(--facts-width); } main { --facts-offset: 0px; --portrait-glow: 180px; } .breadcrumb { font-size: 20px; } h1 { font-size: 2.75rem; } }
-@media (max-width: 580px) { .masthead { padding-inline: 14px; gap: 12px; } .brand { font-size: 32px; gap: 9px; } .brand small { font-size: 17px; padding: 0; } .seal { inline-size: 76px; block-size: 84px; } .header-actions { gap: 10px; } .search-field input { font-size: 18px; } .chapter-nav { padding-inline: 5px; } .chapter-nav a { font-size: 16px; padding: 10px 12px; gap: 6px; } .chapter-icon { inline-size: 22px; block-size: 22px; } .article-layout { display: flex; flex-direction: column; gap: 24px; } .article-sidebar { inline-size: 100%; } .article-copy h2, .facts h2 { font-size: 1.5625rem; } .entry-group summary,:is(.article-list,.mobile-picker) a,.browse-section-label { font-size: 19px; } }
+@media (max-width: 1100px) { main { --facts-width: 220px; --portrait-size: 217.5px; } .masthead { flex-wrap: wrap; padding-block: 15px; } .header-actions { flex-basis: 100%; } .chapter-nav a { padding-block: 12px; } .article-layout { column-gap: 20px; } main { padding-inline: 10px; } .breadcrumb { margin-inline: -10px; } .article-copy p,.article-body section:first-of-type p { font-size: 1.25rem; } .facts { font-size: 1.0625rem; } .fact-row { font-size: 1.0625rem; } }
+/* Keep the rail threshold in sync with the Browse media query in App.tsx. */
+@media (width < 1200px) {
+  .workspace { display: flex; }
+  /* Keep the scroll position readable until the rail unmounts. */
+  .workspace > .rail { position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: 275px; visibility: hidden; }
+  .app[data-hydrated="false"] .workspace > .rail { display: none; }
+}
+@media (max-width: 850px) {
+  .workspace { padding: 10px 14px 0; }
+  main { --facts-offset: 0px; --portrait-glow: 180px; }
+  .breadcrumb { font-size: 20px; }
+  h1 { font-size: 2.75rem; }
+}
+@media (max-width: 580px) { .masthead { padding-inline: 14px; gap: 12px; } .brand { font-size: 32px; gap: 9px; } .brand small { font-size: 17px; padding: 0; } .seal { inline-size: 76px; block-size: 84px; } .header-actions { gap: 10px; } .search-field input { font-size: 18px; } .chapter-nav { padding-inline: 5px; } .chapter-nav a { font-size: 16px; padding: 10px 12px; gap: 6px; } .chapter-icon { inline-size: 22px; block-size: 22px; } .article-copy h2, .facts h2 { font-size: 1.5625rem; } .entry-group summary,:is(.article-list,.mobile-picker) a,.browse-section-label { font-size: 19px; } }
 
 @media (max-width: 580px) {
   .brand-group { gap: 9px; }
@@ -504,8 +518,6 @@ h1 { font-weight: bold; color: #ffe6aa; }
 }
 .edition-stats { color: #b8cdde; font-size: .8125rem; }
 @media (max-width: 850px) {
-  .rail { max-block-size: none; }
-  .rail .article-list { max-block-size: 240px; }
   .landing:has(.game-grid) main { padding: 6px 14px 0; }
   .app:not([data-game]) .brand-subtitle { display: none; }
   .game-grid { gap: 8px; }
@@ -656,16 +668,15 @@ h1 { font-weight: bold; color: #ffe6aa; }
   .chapter-nav { padding: 0; }
   .chapter-nav a { flex-basis: 44px; padding: 0; }
   .chapter-icon { inline-size: 27px; block-size: 27px; scale: none; }
-  /* Remove the rail from layout immediately while keeping its scroll position readable until unmount. */
-  .rail { position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: min(230px, 100%); visibility: hidden; }
-  .app[data-hydrated="false"] .rail { display: none; }
   .rail-search { padding-block-end: 0; border-block-end: 0; }
   .rail-search .search-field input { block-size: 44px; font-size: 16px; padding-inline-end: 34px; }
   .rail-search .search-symbol { inset-block-start: 12px; inset-inline-end: 13px; }
-  .rail .article-list { max-block-size: min(240px, 45dvh); }
 }
-@media (max-width: 580px) {
-  main { --portrait-size: 82px; --portrait-glow: 82px; }
+/* Allow roughly 390px for prose alongside 220px of facts and a 20px gap. */
+@container article (inline-size < 632px) {
+  .article-layout { display: flex; flex-direction: column; gap: 24px; }
+  .article-sidebar { inline-size: 100%; }
+  .article-heading { --portrait-size: 82px; --portrait-glow: 82px; }
   .article-heading:has(.article-portrait) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -681,6 +692,8 @@ h1 { font-weight: bold; color: #ffe6aa; }
   .facts-panel { margin-inline: calc(-1px - var(--facts-panel-padding)); }
   .article-body > section:last-of-type { padding-block-end: 0; border: 0; }
   .article-body > section:last-of-type > .text-list:last-child > li:last-child { margin-block-end: 0; }
+}
+@media (max-width: 580px) {
   .article-copy .notice { margin: 0 0 12px; padding: 6px 10px; font-size: .8125rem; line-height: 1.4; }
   .masthead { column-gap: 4px; }
   .app[data-game] .masthead { column-gap: 2px; padding: 4px 8px; }
@@ -695,7 +708,7 @@ h1 { font-weight: bold; color: #ffe6aa; }
   .app[data-game] .masthead { padding-inline: 0; }
   .app[data-game] :is(.brand-seal, .settings-link):focus-visible { outline-offset: -2px; }
   .header-selectors .header-select { font-size: .8125rem; }
-  main { --portrait-size: 60px; --portrait-glow: 60px; }
+  .article-heading { --portrait-size: 60px; --portrait-glow: 60px; }
   .article-heading:has(.article-portrait) h1 { font-size: 2rem; overflow-wrap: break-word; }
 }
 /* Give headings the full line when large text and a narrow viewport coincide. */
@@ -812,14 +825,15 @@ main:has(.mobile-navigation[open]) > :is(.navigation-status, .error) { display: 
 .browse-search { flex: 0 0 48px; padding-block: 12px; }
 .browse-panel .search-status { flex: 0 0 auto; margin: 4px 5px 6px; }
 .browse-panel .article-list { flex: 1; min-block-size: 0; max-block-size: none; margin: 0; padding: 0; }
+@media (width < 1200px) {
+  .breadcrumb-search { display: grid; align-self: flex-start; }
+}
 @media (max-width: 850px) {
-  .workspace { display: flex; padding-block: 10px 0; }
   .breadcrumb { min-block-size: 44px; padding-block: 0; align-items: flex-start; gap: 4px; }
   .breadcrumb > ol { flex-wrap: nowrap; }
   .breadcrumb > ol > li { min-inline-size: 44px; }
   .breadcrumb-choice { display: flex; align-items: center; padding-block: 4px; }
   .breadcrumb-choice > span:first-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .breadcrumb-chevron { flex: none; }
-  .breadcrumb-search { display: grid; align-self: flex-start; }
   .breadcrumb-search svg { inline-size: 20px; block-size: 20px; }
 }

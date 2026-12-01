@@ -246,7 +246,7 @@ async function checkChapterResume() {
   observe(tab);
   const route = parseRoute(warrior)!;
   const chapter = (section: string, picker = false) => {
-    const mobile = tab.viewportSize()!.width <= 850;
+    const mobile = tab.viewportSize()!.width < 1200;
     const navigation = picker ? mobile ? '[aria-labelledby=browse-tab-chapter]' : '.chapter-picker' : '.chapter-nav';
     return tab.locator(`${navigation} a[href*="/${section}/"]`);
   };
@@ -287,12 +287,12 @@ async function checkChapterResume() {
     });
     const browse = await railState();
     assert.ok(browse.top > 0 && browse.groups.length >= 3);
-    await tab.setViewportSize({ width: 850, height: 900 });
+    await tab.setViewportSize({ width: 1199, height: 900 });
     await rail.waitFor({ state: 'detached' });
-    await tab.setViewportSize({ width: 851, height: 900 });
+    await tab.setViewportSize({ width: 1200, height: 900 });
     await rail.waitFor();
     await tab.setViewportSize({ width: 1440, height: 900 });
-    assert.deepEqual(await railState(), browse, 'Resizing across the mobile breakpoint restores desktop groups and scroll');
+    assert.deepEqual(await railState(), browse, 'Resizing across the rail breakpoint restores desktop groups and scroll');
     await tab.locator('.breadcrumb-entry').click();
     const pickerTop = await scroller.evaluate(list => { list.scrollTop = 150; return list.scrollTop; });
     assert.ok(pickerTop > 0);
@@ -815,7 +815,7 @@ try {
     await tab.locator('.breadcrumb-entry').click();
     await checkEntryIcon(tab.locator('.entry-picker a[aria-current="page"]'), portrait);
     await tab.keyboard.press('Escape');
-    for (const width of [320, 390, 768, 1100, 1440]) {
+    for (const width of [320, 390, 679, 700, 744, 960, 1032, 1100, 1199, 1200, 1440]) {
       await tab.setViewportSize({ width, height: 1000 });
       const sizes = await tab.locator('.article-portrait').evaluate(figure => {
         const portrait = figure.querySelector('.portrait')!;
@@ -834,19 +834,29 @@ try {
       const body = (await tab.locator('.article-body').boundingBox())!;
       const facts = (await tab.locator('.article-sidebar').boundingBox())!;
       const history = (await tab.locator('.article-history').boundingBox())!;
-      if (width <= 580) {
+      if (width <= 679) {
         const title = (await tab.locator('#article-title').boundingBox())!;
         const stage = (await tab.locator('.article-portrait').boundingBox())!;
         assert.ok(title.x + title.width <= stage.x && stage.width <= 96, 'The compact portrait sits alongside the title');
         assert.ok(stage.y + stage.height <= body.y && body.y + body.height <= facts.y &&
           facts.y + facts.height <= history.y,
-          'Phone articles show the description and full reference before history');
+          'Stacked articles show the description and full reference before history');
         assert.equal(await tab.locator('.article-sidebar + .article-history').count(), 1, 'History follows the full sidebar directly');
         assert.equal(await tab.locator('.article-layout > :last-child').getAttribute('class'), 'article-copy article-history',
           'History ends the article in source order');
       } else {
         assert.ok(body.x < facts.x && history.x === body.x && history.y >= body.y + body.height,
           'The full facts panel sits beside the prose on wider screens');
+      }
+      const rail = tab.locator('.workspace > .rail');
+      const search = tab.locator('.breadcrumb-search');
+      await rail.waitFor({ state: width < 1200 ? 'detached' : 'visible' });
+      await search.waitFor({ state: width < 1200 ? 'visible' : 'hidden' });
+      if (width === 1032) {
+        await search.press('Enter');
+        await tab.locator('#mobile-navigation[open] #mobile-search').waitFor();
+        await tab.keyboard.press('Escape');
+        await tab.locator('#mobile-navigation').waitFor({ state: 'hidden' });
       }
       portraitSizes.set(width, [...(portraitSizes.get(width) ?? []), { game: portraitGame, ...sizes }]);
     }
@@ -856,6 +866,7 @@ try {
     assert.ok(Math.abs(v.art / vi.art - 1.25) < .01 && Math.abs(vi.art - vii.art) < 1);
     assert.ok(rows.every(row => Math.abs(row.stage - v.stage) < 1 && row.glow === v.glow), 'All games share reserved space and glow dimensions');
   }
+  checks.push('Tablet portrait widths use two columns with Browse, and the rail returns at 1200 CSS px');
   checks.push('Portraits reserve shared space, retain full V artwork at 1.25×, and share a fixed glow across responsive widths');
   await tab.setViewportSize({ width: 320, height: 780 });
   for (const [articleGame, profile] of [['5', 'brave-new-world'], ['6', 'gathering-storm'], ['7', 'antiquity']]) {
@@ -1286,7 +1297,7 @@ try {
   if (paths.target === 'all' || game === '6') {
     const promotions = origin + '/civilization/6/rise-and-fall/en-US/unitpromotions/';
     const viewport = tab.viewportSize()!;
-    await tab.setViewportSize({ width: 860, height: 844 });
+    await tab.setViewportSize({ width: 1200, height: 844 });
     await tab.goto(promotions + 'promotion-tactical-maintenance/');
     await tab.locator('[data-hydrated="true"]').waitFor();
     await tab.evaluate(() => window.scrollTo(0, 132));
