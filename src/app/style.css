@@ -166,6 +166,11 @@ body::before {
 .entry-group summary::-webkit-details-marker { display: none; }
 .entry-group summary::before { content: ''; flex: 0 0 16px; inline-size: 16px; block-size: 16px; background: #f5bc58; clip-path: polygon(30% 0, 80% 50%, 30% 100%, 20% 90%, 60% 50%, 20% 10%); transform-origin: center; rotate: 0deg; }
 .entry-group[open] summary::before { rotate: 90deg; }
+@media (forced-colors: active) {
+  .entry-group summary { display: list-item; list-style: revert; }
+  .entry-group summary::-webkit-details-marker { display: revert; }
+  .entry-group summary::before { content: none; }
+}
 :is(.article-list, .breadcrumb-picker, .mobile-picker) ul { margin: 0; padding: 0; list-style: none; }
 /* The guide meets the center of the 16px arrow after its 8px inset. */
 :is(.article-list, .entry-picker) ul { margin-inline-start: 16px; border-inline-start: 1px solid #9b8b5720; }
