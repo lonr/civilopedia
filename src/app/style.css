@@ -80,6 +80,8 @@ body::before {
 .header-select:disabled { opacity: .6; cursor: wait; }
 .app {
   --dropdown-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 5.5 5 5 5-5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --language-globe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f3cd7e' stroke-width='1.7'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cellipse cx='12' cy='12' rx='4' ry='9'/%3E%3Cpath d='M3 12h18M5 7.5h14M5 16.5h14'/%3E%3C/svg%3E");
+  --language-globe-inset: 33px;
   display: flex;
   flex-direction: column;
   min-block-size: 100dvh;
@@ -441,6 +443,13 @@ h1 { font-size: 54px; font-weight: bold; color: #ffe6aa; }
 .article-list.searching small { display: block; font: .8rem/1.4 system-ui, sans-serif; }
 .header-actions { flex: 0 0 auto; margin-inline-start: auto; }
 .header-actions .language-select { max-inline-size: 100%; white-space: nowrap; }
+.language-select {
+  background-image: var(--language-icon, none);
+  background-position: left 10px center;
+  background-repeat: no-repeat;
+  background-size: 17px;
+}
+.language-select:dir(rtl) { background-position: right 10px center; }
 .article-heading.sr-only { position: absolute; padding: 0; }
 .game-grid {
   display: grid;
@@ -549,10 +558,11 @@ h1 { font-size: 54px; font-weight: bold; color: #ffe6aa; }
 }
 .settings-dialog :is(.downloads, .settings-language) > h3 { margin: 0; color: var(--settings-text); font: 500 22px/1.35 system-ui, sans-serif; letter-spacing: 0; }
 .settings-language select {
-  inline-size: 100%; margin-block-start: 12px; padding: 10px 16px;
-  border-radius: 999px; background: transparent; font: 16px/1.4 system-ui, sans-serif; text-box: normal;
+  --language-icon: var(--language-globe);
+  inline-size: 100%; margin-block-start: 12px; padding-block: 10px; padding-inline: var(--language-globe-inset) 16px;
+  border-radius: 999px; background-color: transparent; font: 16px/1.4 system-ui, sans-serif; text-box: normal;
 }
-.settings-language select:hover { border-color: #d0a966; background: #ffffff08; }
+.settings-language select:hover { border-color: #d0a966; background-color: #ffffff08; }
 .settings-dialog .download-progress { display: flex; align-items: center; gap: 18px; margin-block-start: 20px; }
 .settings-dialog .download-progress progress { flex: 1; min-inline-size: 0; margin: 0; accent-color: #e5b45b; }
 .settings-dialog .download-status { margin: 16px 0 0; font-size: 14px; }
@@ -579,7 +589,6 @@ h1 { font-size: 54px; font-weight: bold; color: #ffe6aa; }
 }
 
 /* Keep phone chrome compact while preserving the desktop navigation baseline. */
-.settings-language { display: none; }
 .chapter-nav a:focus-visible { outline-offset: -3px; }
 @media (max-width: 850px) {
   .skip-chapter { display: none; }
@@ -613,12 +622,9 @@ h1 { font-size: 54px; font-weight: bold; color: #ffe6aa; }
     letter-spacing: 0;
   }
   .home-language .language-select {
+    --language-icon: var(--language-globe);
     border-radius: 999px;
-    padding-inline: 33px 12px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f3cd7e' stroke-width='1.7'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cellipse cx='12' cy='12' rx='4' ry='9'/%3E%3Cpath d='M3 12h18M5 7.5h14M5 16.5h14'/%3E%3C/svg%3E");
-    background-position: 10px center;
-    background-repeat: no-repeat;
-    background-size: 17px;
+    padding-inline: var(--language-globe-inset) 12px;
   }
   .header-actions:has(.home-language) .settings-link { grid-area: 1 / 3; }
   .settings-link { position: relative; flex-basis: 44px; inline-size: 44px; block-size: 44px; padding: 0; border: 0; background: transparent; box-shadow: none; }
@@ -632,7 +638,6 @@ h1 { font-size: 54px; font-weight: bold; color: #ffe6aa; }
   .chapter-nav { padding: 0; }
   .chapter-nav a { flex-basis: 44px; padding: 0; }
   .chapter-icon { inline-size: 27px; block-size: 27px; scale: none; }
-  .settings-language { display: block; }
   /* Remove the rail from layout immediately while keeping its scroll position readable until unmount. */
   .rail { position: fixed; inset-block-start: 0; inset-inline-start: 0; inline-size: min(230px, 100%); visibility: hidden; }
   .app[data-hydrated="false"] .rail { display: none; }
