@@ -3,7 +3,7 @@ import { chromium, type Locator } from 'playwright-core';
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { paths } from '../build/target.ts';
-import { href, parseRoute, plain, type Catalog, type Image, type Library, type Page } from '../../src/app/model.ts';
+import { editionStartHref, href, parseRoute, plain, pwaStartHref, type Catalog, type Image, type Library, type Page } from '../../src/app/model.ts';
 import type { InstalledPack } from '../../src/offline/packs.ts';
 import { checkNavigationRecovery } from './navigation-recovery.ts';
 import { checkOfflineRecovery } from './offline-recovery.ts';
@@ -47,22 +47,24 @@ async function checkStaticEditionLinks() {
       const edition = `/civilization/${game.id}/${profile.id}/en-US/`;
       const catalog: Catalog = JSON.parse(readFileSync(`${paths.client}/content/${library.version}/${game.id}/${profile.id}/en-US/catalog.json`, 'utf8'));
       const first = catalog.sections.find(section => section.items.length)?.items[0];
-      const name = profile.locales.find(option => option.id === 'en-US')?.profileName ?? profile.name;
-      const row = tab.locator('.edition-row').filter({ has: tab.getByRole('link', { name: `Overview · ${name} · ${game.name}`, exact: true }) });
+      assert.ok(first);
+      const row = tab.locator('.edition-row').filter({ has: tab.locator(`a[href^="${edition}"]`) });
       const links = await row.locator(':scope > a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')));
-      assert.deepEqual(links, [first ? edition + first.path + '/' : edition, edition]);
+      assert.deepEqual(links, [edition + first.path + '/']);
+      assert.equal((await tab.request.get(origin + edition)).status(), 404);
     }
     assert.deepEqual(catalogs, []);
   } finally { await scriptless.close(); }
-  checks.push('Scriptless edition rows link to the first native article and a separately named Overview without fetching catalogs');
+  checks.push('Scriptless edition rows link directly to the first native article, and edition Overview URLs return 404');
 }
 async function checkClosedGroupArtwork() {
   const edition = '/civilization/6/gathering-storm/en-US/';
   const tab = await context.newPage(); observe(tab);
   try {
-    await tab.goto(origin + edition);
+    await tab.goto(origin + edition + 'units/unit-warrior/');
     const rail = tab.locator('#article-results');
-    const link = rail.locator('a[href$="/districts/district-seowon/"]');
+    const link = rail.locator('a[href$="/units/unit-biplane/"]');
+    await tab.locator('[data-chapter-list]').waitFor();
     await link.waitFor({ state: 'attached' });
     const group = link.locator('xpath=ancestor::details');
     const icon = link.locator('.breadcrumb-icon');
@@ -355,11 +357,11 @@ async function checkChapterResume() {
     await tab.setViewportSize({ width: 1440, height: 900 });
 
     const profile = { ...route, profile: profiles[1], section: '', id: '' };
-    await open(href(profile));
+    await open(firstEditionPath(profile.game, profile.profile, profile.locale));
     await switchTo('units', await first(profile, 'units'));
     const otherLanguage = library.games.find(row => row.id === game)!.profiles.find(row => row.id === route.profile)!.locales.find(locale => locale.id !== route.locale)!;
     const language = { ...route, locale: otherLanguage.id, section: '', id: '' };
-    await open(href(language));
+    await open(firstEditionPath(language.game, language.profile, language.locale));
     await switchTo('units', await first(language, 'units'));
 
     await open(technologies);
@@ -388,7 +390,7 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
   await tab.locator('.chapter-picker a').first().waitFor();
   const chapters = await tab.locator('.chapter-picker a').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname));
   const topChapters = await tab.locator('.chapter-nav a').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname));
-  assert.deepEqual(chapters, [href({ ...parseRoute(new URL(startingURL).pathname)!, section: '', id: '' }), ...topChapters], 'Breadcrumb picker preserves complete native chapter order');
+  assert.deepEqual(chapters, topChapters, 'Breadcrumb picker preserves complete native chapter order');
   const panel = await tab.locator('.chapter-picker').boundingBox();
   assert.ok(panel && panel.x >= 0 && panel.y >= 0 && panel.x + panel.width <= width && panel.y + panel.height <= 844, 'Chapter picker stays inside the viewport');
   const chapterAligned = await tab.locator('.chapter-picker a').first().evaluate(link => {
@@ -523,7 +525,7 @@ async function checkWrappedBreadcrumb(tab: import('playwright-core').Page) {
   await chapter.click();
   const chapterTab = dialog.getByRole('tab', { name: 'Chapter' });
   assert.deepEqual(await dialog.getByRole('tabpanel').getByRole('link').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname)),
-    ['/civilization/6/gathering-storm/en-US/', ...await tab.locator('.chapter-nav a').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname))]);
+    await tab.locator('.chapter-nav a').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname)));
   await chapterTab.press('ArrowRight');
   const entryTab = dialog.getByRole('tab', { name: 'Entry', selected: true });
   await entryTab.waitFor();
@@ -663,6 +665,10 @@ const game = paths.target === 'all' ? '7' : paths.target;
 const profiles = { '5': ['brave-new-world', 'base'], '6': ['gathering-storm', 'standard'], '7': ['antiquity', 'exploration'] }[game];
 const warrior = `/civilization/${game}/${profiles[0]}/en-US/units/unit-warrior/`;
 const library: Library = JSON.parse(readFileSync(`${paths.client}/library.json`, 'utf8'));
+function firstEditionPath(game: Page['library']['games'][number]['id'], profile: string, locale = 'en-US') {
+  const edition = library.games.find(row => row.id === game)!.profiles.find(row => row.id === profile)!;
+  return editionStartHref({ game, profile, locale, section: '', id: '' }, edition);
+}
 const catalog: Catalog = JSON.parse(readFileSync(`${paths.client}/content/${library.version}/${game}/${profiles[1]}/en-US/catalog.json`, 'utf8'));
 const units = catalog.sections.find(section => section.id === 'units')!.items;
 const secondItem = units.find(item => item.path === 'units/unit-warrior') ?? units[0];
@@ -682,7 +688,7 @@ async function checkLocalizedInterfaces(tab: import('playwright-core').Page) {
   for (const game of library.games) {
     const profile = game.profiles[0];
     for (const locale of profile.locales) {
-      const path = href({ game: game.id, profile: profile.id, locale: locale.id, section: '', id: '' });
+      const path = firstEditionPath(game.id, profile.id, locale.id);
       await tab.goto(origin + path);
       await tab.locator('[data-hydrated="true"]').waitFor();
       assert.equal(await tab.locator('html').getAttribute('lang'), locale.id, path);
@@ -691,7 +697,7 @@ async function checkLocalizedInterfaces(tab: import('playwright-core').Page) {
       assert.equal(await tab.locator('#search').getAttribute('placeholder'), searchPlaceholders[locale.id], path);
       const edition = (await tab.locator('#edition option:checked').innerText()).trim();
       assert.equal(edition, locale.shortProfileName ?? locale.profileName ?? profile.name, path);
-      assert.ok((await tab.title()).startsWith(plain(locale.profileName ?? profile.name) + ' · '), path);
+      assert.ok((await tab.title()).startsWith(await tab.locator('h1').innerText() + ' · '), path);
       assert.equal(await tab.locator('#edition > button').innerText(), edition, path);
       if (locale.id === 'fr-FR') {
         assert.equal(await tab.locator('#game option:checked').innerText(), 'Civilization ' + ({ '5': 'V', '6': 'VI', '7': 'VII' })[game.id]);
@@ -733,7 +739,7 @@ async function checkLocalizedInterfaces(tab: import('playwright-core').Page) {
   if (game) {
     const viewport = tab.viewportSize()!;
     await tab.setViewportSize({ width: 320, height: 568 });
-    await tab.goto(origin + href({ game: game.id, profile: game.profiles[0].id, locale: 'pt-BR', section: '', id: '' }));
+    await tab.goto(origin + firstEditionPath(game.id, game.profiles[0].id, 'pt-BR'));
     await tab.locator('[data-hydrated="true"]').waitFor();
     await tab.getByRole('button', { name: 'Configurações', exact: true }).click();
     const settings = tab.getByRole('dialog', { name: 'Configurações' });
@@ -861,18 +867,61 @@ try {
     await tab.goto(origin + '/civilization/7/antiquity/en-US/concepts/intro/');
     await tab.locator('[data-hydrated="true"]').waitFor();
     for (const width of [390, 1440]) {
-      await tab.setViewportSize({ width, height: 1000 });
-      const body = (await tab.locator('.article-body').boundingBox())!;
-      const entries = (await tab.locator('.adjacent-entries').boundingBox())!;
-      const footer = (await tab.locator('.page-footer').boundingBox())!;
-      assert.equal(entries.y - body.y - body.height, 24, 'Entry links follow the article with a 24px gap');
-      assert.equal(footer.y - entries.y - entries.height, 24, 'The footer follows the entry links with a 24px gap');
+      for (const height of [1200, 400]) {
+        await tab.setViewportSize({ width, height });
+        await tab.evaluate(() => window.scrollTo(0, 0));
+        const article = (await tab.locator('.article-layout').boundingBox())!;
+        const entries = (await tab.locator('.adjacent-entries').boundingBox())!;
+        const footer = (await tab.locator('.page-footer').boundingBox())!;
+        assert.equal(footer.y - entries.y - entries.height, 24, 'The footer follows the entry links with a 24px gap');
+        const articleGap = entries.y - article.y - article.height;
+        if (height === 1200) {
+          assert.ok(Math.abs(footer.y + footer.height - height) < 1, 'The short article footer reaches the viewport bottom');
+          assert.ok(articleGap > 24, 'The entry links move down with the footer when the article is short');
+        } else {
+          assert.ok(footer.y + footer.height > height, 'The footer follows long articles below the fold');
+          assert.equal(articleGap, 24, 'Entry links follow long articles with a 24px gap');
+        }
+      }
     }
-    checks.push('Short articles, entry links and the footer have 24px gaps on phones and desktop');
+    checks.push('Entry links and the footer reach the viewport bottom for short articles and follow content on long articles');
   }
   await tab.goto(origin); await tab.locator('[data-hydrated="true"]').waitFor();
   assert.equal(await tab.evaluate(() => JSON.parse(document.getElementById('page-data')!.textContent!).library.version), library.version, 'Preview must serve the selected candidate');
   assert.equal(await tab.locator('.game-card').count(), paths.target === 'all' ? 3 : 1);
+  for (const [height, gap] of [[700, 24], [1000, 60], [1400, 80]]) {
+    await tab.setViewportSize({ width: 1440, height });
+    const masthead = (await tab.locator('.masthead').boundingBox())!;
+    const grid = (await tab.locator('.game-grid').boundingBox())!;
+    assert.equal(grid.y - masthead.y - masthead.height, gap, 'The desktop library gap grows with viewport height within its bounds');
+  }
+  await tab.setViewportSize({ width: 1440, height: 1000 });
+  assert.equal(await tab.locator('.edition-stats:visible').count(), library.games.reduce((count, game) => count + game.profiles.length, 0));
+  const landscape = () => tab.locator('.landing, .workspace').evaluate(page => {
+    const style = getComputedStyle(page, '::before');
+    return { image: style.backgroundImage, position: style.backgroundPosition, size: style.backgroundSize,
+      width: style.width, bottom: style.bottom, right: style.right, mask: style.maskImage, opacity: style.opacity };
+  });
+  const homeLandscape = await landscape();
+  const imageUrl = /url\("([^"]+)"\)/.exec(homeLandscape.image)?.[1];
+  assert.ok(imageUrl);
+  assert.ok((await tab.request.get(imageUrl)).ok());
+  const desktopHeader = () => tab.locator('.masthead').evaluate(header => {
+    const title = header.querySelector('.brand')!.getBoundingClientRect();
+    const select = header.querySelector<HTMLSelectElement>('select.language-select')!;
+    const control = select.getBoundingClientRect();
+    const style = getComputedStyle(select);
+    return { title: [title.x, title.y], language: [control.right, control.y, control.height, style.font, style.borderRadius],
+      labelWidth: select.labels![0].getBoundingClientRect().width };
+  });
+  const homeHeader = await desktopHeader();
+  assert.equal(homeHeader.labelWidth, 1, 'The desktop language label is visually hidden');
+  await tab.goto(origin + warrior);
+  await tab.locator('[data-hydrated="true"]').waitFor();
+  assert.deepEqual(await desktopHeader(), homeHeader, 'The desktop title and language control align across Home and articles');
+  assert.deepEqual(await landscape(), homeLandscape, 'Home and article pages share the landscape settings');
+  await tab.goto(origin);
+  await tab.locator('[data-hydrated="true"]').waitFor();
   assert.equal(await tab.locator('.downloads').isVisible(), false);
   await tab.getByRole('button', { name: 'Settings', exact: true }).click();
   assert.equal(await tab.getByRole('dialog', { name: 'Settings', exact: true }).isVisible(), true);
@@ -881,28 +930,55 @@ try {
   assert.equal(await tab.locator('.downloads').isVisible(), false);
   assert.equal(await tab.getByRole('button', { name: 'Settings', exact: true }).evaluate(element => element === document.activeElement), true);
   checks.push('Settings contains offline downloads, opens from home, and restores focus when closed');
+  await tab.setViewportSize({ width: 390, height: 1000 });
+  assert.ok(await tab.locator('.page-footer').evaluate(footer => Math.abs(footer.getBoundingClientRect().bottom - innerHeight) < 1));
   await tab.setViewportSize({ width: 320, height: 568 });
-  const homeLanguage = tab.getByRole('combobox', { name: 'Language', exact: true });
+  async function checkHomeFits() {
+    const elements = tab.locator('.game-card, .edition-row a');
+    assert.equal(await elements.count(), library.games.reduce((count, game) => count + 1 + game.profiles.length, 0));
+    assert.ok(await elements.evaluateAll(nodes => nodes.every(node => {
+      const { top, bottom, left, right, height } = node.getBoundingClientRect();
+      return top >= 0 && bottom <= innerHeight && left >= 0 && right <= innerWidth && (node.tagName !== 'A' || height >= 34);
+    })), 'All game and edition links fit on the short phone screen');
+  }
+  const homeLanguage = tab.locator('#home-language');
   assert.ok(await homeLanguage.isVisible());
-  const englishIntro = await tab.locator('.library-intro .intro').innerText();
+  assert.ok(await homeLanguage.evaluate(select => {
+    const box = select.getBoundingClientRect();
+    const gap = document.querySelector('.game-grid')!.getBoundingClientRect().top - box.bottom;
+    const style = getComputedStyle(select);
+    return gap >= 8 && gap <= 20 && style.borderRadius === '999px' && style.backgroundImage !== 'none';
+  }));
+  assert.equal(await tab.locator('.edition-stats:visible').count(), library.games.reduce((count, game) => count + game.profiles.length, 0));
+  assert.equal(await tab.locator('.game-card button, .edition-row a:not([data-home-edition])').count(), 0);
+  const englishLanguageLabel = await tab.locator('label[for="home-language"]').textContent();
+  for (const locale of await homeLanguage.locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value))) {
+    await homeLanguage.selectOption(locale);
+    await tab.waitForFunction(locale => document.documentElement.lang === locale, locale);
+    await checkHomeFits();
+  }
   await homeLanguage.selectOption('fr-FR');
   await tab.waitForURL(origin + '/?lang=fr-FR');
   assert.equal(await tab.locator('html').getAttribute('lang'), 'fr-FR');
-  assert.notEqual(await tab.locator('.library-intro .intro').innerText(), englishIntro);
+  assert.notEqual(await tab.locator('label[for="home-language"]').textContent(), englishLanguageLabel);
   assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await tab.reload();
   await tab.waitForFunction(() => document.documentElement.lang === 'fr-FR');
   assert.equal(await tab.locator('#home-language').inputValue(), 'fr-FR');
-  const row = tab.locator('.edition-row').filter({ has: tab.locator('a[href$="/fr-FR/"]') }).first();
-  const firstArticle = row.locator('a').first();
-  const overviewLink = row.getByRole('link', { name: /^Vue d’ensemble · / });
-  const overviewURL = origin + await overviewLink.getAttribute('href');
-  const articleURL = origin + await firstArticle.getAttribute('href');
-  assert.ok(articleURL.startsWith(overviewURL) && articleURL !== overviewURL);
-  await firstArticle.focus();
-  await tab.keyboard.press('Tab');
-  assert.equal(await overviewLink.evaluate(link => link === document.activeElement), true);
-  await firstArticle.press('Enter');
+  await checkHomeFits();
+  const frenchGame = library.games[0], frenchEdition = frenchGame.profiles[0];
+  const frenchBase = `/civilization/${frenchGame.id}/${frenchEdition.id}/fr-FR/`;
+  const editionLink = tab.locator(`.edition-row a[href^="${frenchBase}"]`);
+  const articleURL = origin + firstEditionPath(frenchGame.id, frenchEdition.id, 'fr-FR');
+  const visitKey = `civilopedia:last-visited:${frenchGame.id}/${frenchEdition.id}/fr-FR`;
+  await tab.evaluate(key => localStorage.removeItem(key), visitKey);
+  await tab.reload();
+  await tab.locator('[data-hydrated="true"]').waitFor();
+  await tab.waitForFunction(() => document.documentElement.lang === 'fr-FR');
+  await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await editionLink.count(), 1);
+  assert.equal(await editionLink.getAttribute('href'), new URL(articleURL).pathname);
+  await editionLink.press('Enter');
   await tab.waitForURL(articleURL);
   for (const width of [320, 1440]) {
     await tab.setViewportSize({ width, height: 844 });
@@ -913,26 +989,70 @@ try {
     await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const picker = tab.locator(width === 320 ? '.mobile-picker' : '.chapter-picker');
     await tab.locator('#breadcrumb-chapter').press('Enter');
-    const first = picker.getByRole('link').first();
-    assert.equal(await first.innerText(), 'Vue d’ensemble');
-    assert.equal(await first.getAttribute('aria-current'), null);
-    await first.press('Enter');
-    await tab.waitForURL(overviewURL);
-    await tab.locator('#breadcrumb-chapter').press('Enter');
-    await first.waitFor();
-    assert.equal(await first.getAttribute('aria-current'), 'page');
+    const links = picker.getByRole('link');
+    await links.first().waitFor();
+    assert.deepEqual(await links.evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))),
+      await tab.locator('.chapter-nav a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))));
     await tab.keyboard.press('Escape');
-    await tab.goBack();
-    await tab.waitForURL(articleURL);
   }
+  const nextFrenchEntry = tab.locator('.adjacent-entries a[rel="next"]');
+  const lastURL = origin + await nextFrenchEntry.getAttribute('href');
+  await nextFrenchEntry.click();
+  await tab.waitForURL(lastURL);
   await tab.locator('.brand-seal').click();
   await tab.waitForURL(origin + '/?lang=fr-FR');
   assert.equal(await tab.locator('#home-language').inputValue(), 'fr-FR');
+  assert.equal(await editionLink.getAttribute('href'), new URL(lastURL).pathname);
+  await tab.reload();
+  await tab.locator('[data-hydrated="true"]').waitFor();
+  await editionLink.click();
+  await tab.waitForURL(lastURL);
+  await tab.locator('.brand-seal').click();
+  await tab.waitForURL(origin + '/?lang=fr-FR');
+  await tab.evaluate(([key, path]) => localStorage.setItem(key, path), [visitKey, frenchBase + 'removed-chapter/removed-entry/']);
+  await editionLink.click();
+  await tab.waitForURL(articleURL);
+  await tab.locator('.brand-seal').click();
+  await tab.waitForURL(origin + '/?lang=fr-FR');
   await tab.locator('#home-language').selectOption('en-US');
   await tab.waitForURL(origin + '/');
-  assert.equal(await tab.locator('.library-intro .intro').innerText(), englishIntro);
+  assert.equal(await tab.locator('label[for="home-language"]').textContent(), englishLanguageLabel);
   await tab.setViewportSize({ width: 1440, height: 1000 });
-  checks.push('The home language selector localizes the library, survives reload and opens matching editions');
+  checks.push('Localized home links open the first entry, resume the last page after reload, and recover from removed entries');
+  checks.push('Desktop Home and article headers align; mobile Home shows edition counts, a compact language selector and a bottom-aligned footer');
+  checks.push('Desktop Home shows edition statistics and loads the landscape backdrop');
+  checks.push('All game headings and edition links fit in a 320×568 viewport in every homepage language');
+
+  const webManifest = await (await tab.request.get(origin + '/manifest.webmanifest')).json();
+  assert.equal(webManifest.id, '/');
+  assert.equal(webManifest.start_url, pwaStartHref);
+  assert.deepEqual(webManifest.shortcuts.map(({ url }: { url: string }) => url),
+    library.games.map(game => firstEditionPath(game.id, game.profiles[0].id)));
+  await tab.evaluate(() => localStorage.removeItem('civilopedia:last-article'));
+  await tab.goto(origin + webManifest.start_url);
+  await tab.waitForURL(origin + '/');
+  assert.equal(await tab.locator('.game-card').count(), library.games.length);
+  await tab.goto(lastURL);
+  await tab.locator('[data-hydrated="true"]').waitFor();
+  await tab.goto(origin + webManifest.start_url);
+  await tab.waitForURL(lastURL);
+  await tab.locator('.article-body').waitFor();
+  await tab.locator('.brand-seal').click();
+  await tab.waitForURL(origin + '/?lang=fr-FR');
+  await tab.reload();
+  await tab.locator('.game-card').first().waitFor();
+  await tab.evaluate(path => localStorage.setItem('civilopedia:last-article', path), frenchBase + 'removed-chapter/removed-entry/');
+  await tab.goto(origin + webManifest.start_url);
+  await tab.waitForURL(origin + '/');
+  await tab.locator('[aria-busy="false"] .game-card').first().waitFor();
+  assert.equal(await tab.locator('main [role="alert"]').count(), 0);
+  for (const { url } of webManifest.shortcuts) {
+    assert.ok((await tab.goto(origin + url))?.ok());
+    await tab.locator('.article-body').waitFor();
+    assert.equal(tab.url(), origin + url);
+  }
+  checks.push('The app launch URL opens Home on first launch, resumes the last article, and falls back to Home for removed entries. Game shortcuts open their own destinations.');
+
   await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
   assert.equal(await tab.locator('h1').innerText(), 'Warrior');
   assert.equal(await tab.locator('.header-selectors select').count(), 2);
@@ -946,7 +1066,7 @@ try {
   assert.equal(await tab.locator('#edition').inputValue(), profiles[0]);
   if (paths.target === 'all') {
     await tab.locator('#game').selectOption('6');
-    await tab.waitForURL(/civilization\/6\/gathering-storm\/en-US\/$/);
+    await tab.waitForURL(origin + firstEditionPath('6', 'gathering-storm'));
     assert.equal(await tab.locator('#edition').inputValue(), 'gathering-storm');
     await tab.goBack(); await tab.waitForURL(new RegExp(`/civilization/${game}/${profiles[0]}/en-US/units/unit-warrior/$`));
     await tab.waitForFunction(([game, profile]) => document.querySelector<HTMLSelectElement>('#game')?.value === game && document.querySelector<HTMLSelectElement>('#edition')?.value === profile, [game, profiles[0]]);
@@ -1248,10 +1368,8 @@ try {
     await tab.locator('.facts').getByText('Production Cost', { exact: true }).waitFor();
     assert.ok((await tab.locator('.facts').innerText()).includes('Movement'));
     await tab.getByLabel('Ruleset / Age', { exact: true }).selectOption('standard'); await tab.waitForURL(/6\/standard\/en-US\/units\/unit-settler\/$/);
-    await tab.goto(origin + '/civilization/6/standard/en-US/');
+    await tab.goto(origin + firstEditionPath('6', 'standard'));
     await tab.locator('[data-hydrated="true"]').waitFor();
-    await tab.waitForURL(/6\/standard\/en-US\/$/);
-    assert.ok(await tab.locator('.chapter-grid > section').count() > 9);
     const unitsLink = tab.locator('.chapter-nav').getByRole('link', { name: 'Units', exact: true });
     const firstUnit = await unitsLink.getAttribute('href');
     await unitsLink.click();
@@ -1345,10 +1463,6 @@ try {
       await tab.goto(origin + edition + 'technologies/intro/');
       await tab.waitForURL(origin + edition + 'technologies/intro/');
       await tab.locator('.article-list a[aria-current][href$="/technologies/intro/"]').waitFor();
-      await tab.goto(origin + edition); await tab.locator('[data-hydrated="true"]').waitFor();
-      assert.deepEqual(await tab.locator('.chapter-grid h2 a').evaluateAll(links => links.map(link => link.getAttribute('href'))), introductions, 'V homepage chapter cards link to the introductions');
-      await tab.locator('.chapter-grid h2 a[href$="/units/intro/"]').click();
-      await tab.waitForURL(origin + edition + 'units/intro/');
       await tab.goto(origin + `/civilization/5/${profile}/en-US/concepts/concept-cities/`);
       await tab.locator('[data-hydrated="true"]').waitFor();
       assert.equal(await tab.locator('.article-list .entry-group').count(), { base: 21, 'gods-and-kings': 23, 'brave-new-world': 25 }[profile]);
@@ -1477,6 +1591,15 @@ try {
   assert.ok(cachesSummary.every(pack => pack.html === 0));
   await context.close(); context = await launch(); await context.setOffline(true);
   tab = await context.newPage(); observe(tab);
+  await tab.goto(origin + pwaStartHref);
+  await tab.waitForURL(origin + second);
+  await tab.locator('.article-body').waitFor();
+  await tab.evaluate(path => localStorage.setItem('civilopedia:last-article', path), new URL(lastURL).pathname);
+  await tab.goto(origin + pwaStartHref);
+  await tab.waitForURL(origin + '/');
+  await tab.locator('[aria-busy="false"] .game-card').first().waitFor();
+  assert.equal(await tab.locator('main [role="alert"]').count(), 0);
+  checks.push('An offline app launch restores saved content and opens Home when the last edition is unavailable offline');
   await tab.goto(origin + warrior); await tab.locator('h1').filter({ hasText: /^Warrior$/ }).waitFor();
   const nextEntry = tab.locator('.adjacent-entries a[rel="next"]');
   const nextEntryPath = await nextEntry.getAttribute('href');
@@ -1526,8 +1649,8 @@ try {
     assert.equal(await tab.locator('article .glyph').count(), 0);
     checks.push('VII native inline artwork decodes after offline browser restart');
     for (const age of ['antiquity', 'exploration', 'modern']) {
-      await tab.goto(origin + `/civilization/7/${age}/en-US/`);
-      await tab.getByRole('heading', { level: 1, name: library.games.find(game => game.id === '7')!.profiles.find(profile => profile.id === age)!.name, exact: true }).waitFor();
+      await tab.goto(origin + firstEditionPath('7', age));
+      await tab.locator('.article-body').waitFor();
       await tab.locator('#search').fill('Settler');
       await tab.locator('.article-list a[href$="/units/unit-settler/"]').click();
       await tab.waitForURL(/unit-settler\/$/);
@@ -1696,11 +1819,11 @@ try {
   await tab.locator('.breadcrumb-chapter').click();
   await tab.locator('[aria-labelledby=browse-tab-chapter] a').first().waitFor();
   assert.ok(await tab.locator('[aria-labelledby=browse-tab-chapter] a').count() > 1);
-  const offlineOverview = tab.locator('[aria-labelledby=browse-tab-chapter] a').first();
-  assert.equal(await offlineOverview.innerText(), 'Overview');
-  await offlineOverview.click();
-  await tab.waitForURL(origin + editionPath + '/');
-  await tab.locator('.chapter-grid').waitFor();
+  const offlineChapter = tab.locator('[aria-labelledby=browse-tab-chapter] a:not([aria-current])').first();
+  const offlineDestination = origin + await offlineChapter.getAttribute('href');
+  await offlineChapter.click();
+  await tab.waitForURL(offlineDestination);
+  await tab.locator('.breadcrumb-entry').waitFor();
   await tab.goBack();
   await tab.waitForURL(origin + warrior);
   await tab.locator('.breadcrumb-entry').click();
@@ -1750,7 +1873,7 @@ try {
   if (paths.target === 'all' || game === '5') {
     const from = '/civilization/5/brave-new-world/en-US/';
     const to = '/civilization/5/base/en-US/';
-    for (const [article, destination] of [['units/unit-warrior/', 'units/unit-warrior/'], ['units/unit-caravan/', '']] as const) {
+    for (const [article, destination] of [['units/unit-warrior/', to + 'units/unit-warrior/'], ['units/unit-caravan/', firstEditionPath('5', 'base')]] as const) {
       await tab.goto(origin + from + article);
       await tab.locator('.breadcrumb-entry:enabled').waitFor();
       const editionSelect = tab.locator('#edition');
@@ -1758,7 +1881,7 @@ try {
       await tab.evaluate(() => window.scrollTo(0, 24));
       assert.equal((await pagePosition()).scroll, 24);
       await editionSelect.selectOption('base');
-      await tab.waitForURL(origin + to + destination);
+      await tab.waitForURL(origin + destination);
       await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.equal((await pagePosition()).scroll, 24, 'Switching editions preserves the page scroll');
       assert.equal(await editionSelect.evaluate(select => select === document.activeElement && select.getBoundingClientRect().bottom > 0), true,

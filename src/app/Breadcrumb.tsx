@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, createUniqueId, onSettled, For, Show } from 'solid-js';
 import type { JSX } from '@solidjs/web';
-import { href, articleHref, articlePath, plain, type Catalog, type Route } from './model';
+import { articleHref, articlePath, plain, type Catalog, type Route } from './model';
 import { GameImage } from './RichText';
 import { EntryGroups } from './EntryGroup';
 import { chapterKey, type createChapterState } from './chapter-state';
@@ -58,7 +58,7 @@ export default function Breadcrumb(props: {
   chapterState: ReturnType<typeof createChapterState>;
   chapterLabel: string;
   title: string;
-  labels: { breadcrumb: string; browse: string; chapter: string; overview: string; entry: string; search: string; searchTab: string; close: string };
+  labels: { breadcrumb: string; browse: string; chapter: string; entry: string; search: string; searchTab: string; close: string };
   onMobileDismiss: () => void;
   rememberSearchScroll: (list: HTMLElement) => void;
   mobileStatus: () => JSX.Element;
@@ -182,7 +182,6 @@ export default function Breadcrumb(props: {
     };
   });
   const ChapterLinks = () => <ul>
-    <li><a href={href({ ...props.route, section: '', id: '' })} aria-current={props.route.section ? undefined : 'page'}><span>{props.labels.overview}</span></a></li>
     <For each={props.catalog?.sections ?? []}>{chapter => <li><a href={props.chapterLink(chapter)} data-chapter-switch="" aria-current={chapter.id === props.route.section ? 'location' : undefined}><Show when={chapter.icon}><GameImage image={chapter.icon!} class="breadcrumb-icon chapter-native-icon" /></Show><span>{plain(chapter.name)}</span></a></li>}</For></ul>;
   const EntryLinks = () => <EntryGroups groups={groups()} items={group => groupedEntries().get(group) ?? []} currentPath={articlePath(props.route)} itemLink={itemLink} reveal={() => true} />;
   const Chevron = () => <span class="breadcrumb-chevron" aria-hidden="true">{'\u2060'}</span>; // Keep the icon with the preceding text.

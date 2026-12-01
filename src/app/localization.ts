@@ -35,7 +35,7 @@ export function pageHeading(page: Page, messages = pageMessages(page)): string {
     if (section) return section.name;
     if (profile) return profileName(profile, page.route.locale);
   }
-  return messages.welcome;
+  return messages.brand;
 }
 
 export function pageTitle(page: Page): string {

@@ -1,6 +1,6 @@
 import { createSignal, createMemo, createUniqueId, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
-import { href, articleHref, homeHref, libraryLocales, pageLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
+import { href, articleHref, editionStartHref, homeHref, pwaStartHref, libraryLocales, pageLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
 import { formatCount, gameName, pageDescription, pageHeading, pageMessages, pageTitle, profileName } from './app/localization';
 import RichText, { GameImage, RichTextBlocks } from './app/RichText';
 import ArticleNavigator from './app/ArticleNavigator';
@@ -96,11 +96,12 @@ function json<T>(url: string): Promise<T> {
   return requests.get(url) as Promise<T>;
 }
 type ChooseArticle = (catalog: Catalog, route: Route) => Route;
+const lastArticleKey = 'civilopedia:last-article';
 async function readEdition(version: string, route: Route, chooseArticle?: ChooseArticle) {
   const base = contentBase({ version }, route);
   const catalog = await json<Catalog>(base + '/catalog.json');
-  if (route.section && !catalog.sections.some(section => section.id === route.section)) throw new ContentError('chapterMissing');
   if (chooseArticle) route = chooseArticle(catalog, route);
+  if (!catalog.sections.some(section => section.id === route.section)) throw new ContentError('chapterMissing');
   const article = route.id ? (await json<Record<string, Article>>(base + '/' + route.section + '.json'))[articlePath(route)] : null;
   if (route.id && !article) throw new ContentError('articleMissing');
   return { route, catalog, article, adjacent: article ? adjacentEntries(catalog, route) : undefined };
@@ -150,6 +151,8 @@ export default function App() {
   let entryCount = 0;
   const entryPrefix = Math.random().toString(36).slice(2);
   const scrollPositions = new Map<string, number>();
+  const visitedEditions = new Map<string, string>();
+  const editionVisitKey = (route: Route) => `civilopedia:last-visited:${packId(route)}`;
   const chapterState = createChapterState();
   const newHistoryEntry = () => entryPrefix + '-' + ++entryCount;
   function currentHistoryEntry(state: HistoryEntry | null) {
@@ -226,7 +229,7 @@ export default function App() {
     const next = { ...route()!, profile: profileId, section: '', id: '' };
     const item = current();
     const match = item && catalogVariantPath(item, profileId);
-    return match ? articleHref(next, match) : href(next);
+    return match ? articleHref(next, match) : editionStartHref(next, profileFor(library(), next));
   }
   const itemLink = (path: string) => articleHref(route()!, path);
   // Chapter overview routes are reserved for future trees and other chapter tools.
@@ -242,10 +245,36 @@ export default function App() {
     if (!hydrated() || !catalog()?.full) return chapterLink(section);
     return href(chapterArticle(section, { ...currentRoute, section: section.id }));
   }
-  function rememberArticle(visited: Page) {
-    if (visited.status === 200 && visited.route && visited.article) {
-      chapterState.save(chapterKey(visited.route), { article: visited.article.path });
-    }
+  function rememberVisit(visited: Page) {
+    const target = visited.route;
+    if (visited.status !== 200 || !target?.section) return;
+    if (visited.article) chapterState.save(chapterKey(target), { article: visited.article.path });
+    const key = editionVisitKey(target), path = href(target);
+    visitedEditions.set(key, path);
+    try {
+      localStorage.setItem(key, path);
+      if (visited.article) localStorage.setItem(lastArticleKey, path);
+    } catch { /* Keep the in-memory copy. */ }
+  }
+  function lastArticleRoute() {
+    try {
+      const last = parseRoute(localStorage.getItem(lastArticleKey) ?? '');
+      if (last?.id && profileFor(library(), last)) return last;
+    } catch { /* Home is available when storage is blocked. */ }
+  }
+  function lastEditionRoute(target: Route) {
+    const key = editionVisitKey(target);
+    let path = visitedEditions.get(key);
+    try { path = localStorage.getItem(key) ?? path; } catch { /* Use the in-memory copy. */ }
+    const last = path && parseRoute(path);
+    return last && last.section && packId(last) === packId(target) ? last : undefined;
+  }
+  function resumeEdition(catalog: Catalog, target: Route): Route {
+    const last = lastEditionRoute(target);
+    const chapter = last && catalog.sections.find(section => section.id === last.section);
+    if (last && chapter && (!last.id || chapter.items.some(item => item.path === articlePath(last)))) return last;
+    const first = catalog.sections.find(section => section.items.length)?.items[0];
+    return first ? parseRoute(articleHref(target, first.path))! : target;
   }
   async function siteMessages(locale: string) {
     const available = await json<Record<string, UiStrings>>(siteMessagesPath(library().version));
@@ -265,7 +294,7 @@ export default function App() {
     setBusy(false);
     setShowLoading(false);
   }
-  async function navigate(url: URL, mode: 'push' | 'pop' | 'replace' = 'push', scroll: ScrollIntent = 0, browse?: HTMLDialogElement) {
+  async function navigate(url: URL, mode: 'push' | 'pop' | 'replace' | 'launch' = 'push', scroll: ScrollIntent = 0, browse?: HTMLDialogElement, fromHomeEdition = false) {
     dismissChapterTooltips();
     let next = parseRoute(url.pathname);
     const request = ++ticket;
@@ -283,10 +312,13 @@ export default function App() {
       if (url.pathname !== '/') {
         if (!next || !profileFor(library(), next)) throw new ContentError('editionMissing');
         const { route: loadedRoute, ...loaded } = await loadEdition(library(), next, !!page().offline,
-          scroll === 'chapter' ? (catalog, target) => chapterArticle(catalog.sections.find(section => section.id === target.section)!, target) : undefined);
+          fromHomeEdition ? resumeEdition : scroll === 'chapter' ? (catalog, target) => {
+            const section = catalog.sections.find(section => section.id === target.section);
+            return section ? chapterArticle(section, target) : target;
+          } : undefined);
         next = loadedRoute;
         content = loaded;
-        if (scroll === 'chapter') url.pathname = href(next);
+        if (fromHomeEdition || scroll === 'chapter') url.pathname = href(next);
       }
       const fallbackMessages = homeLocale && homeLocale !== 'en-US' ? await siteMessages(homeLocale)
         : next && !content.catalog?.messages ? await siteMessages(next.locale).catch(() => undefined) : undefined;
@@ -303,11 +335,13 @@ export default function App() {
         if (entry === renderedEntry) history.replaceState({ ...history.state, scroll: previousScroll }, '');
         entry = newHistoryEntry();
         history.pushState({ civilopediaEntry: entry, scroll: 0 }, '', url.pathname + url.search);
+      } else if (mode === 'launch') {
+        history.replaceState(history.state, '', url.pathname);
       }
       renderedEntry = undefined;
       const nextPage: Page = { route: next, homeLocale, library: library(), ...content, status: 200, messages: fallbackMessages };
       chapterState.saveBrowseList();
-      rememberArticle(nextPage);
+      rememberVisit(nextPage);
       setPage(nextPage);
       document.title = pageTitle(nextPage);
       document.documentElement.lang = pageLocale(nextPage);
@@ -346,8 +380,8 @@ export default function App() {
         window.scrollTo({ top: scroll === 'edition' ? previousScroll : scroll, left: 0, behavior: 'instant' });
       });
     } catch (failure) {
-      if (request === ticket) {
-        retryNavigation = () => void navigate(url, mode, scroll, browse);
+      if (request === ticket && mode !== 'launch') {
+        retryNavigation = () => void navigate(url, mode, scroll, browse, fromHomeEdition);
         setError(uiError(failure, 'loadFailed'));
         if (mode !== 'push') {
           renderedEntry = undefined;
@@ -425,7 +459,7 @@ export default function App() {
     updateLayout();
     narrow.addEventListener('change', updateLayout);
     setHydrated(true); setOnline(navigator.onLine);
-    rememberArticle(page());
+    rememberVisit(page());
     void (async () => {
       if (!('popover' in HTMLElement.prototype)) await import('@oddbird/popover-polyfill');
       if (!('interestForElement' in HTMLButtonElement.prototype)) await import('interestfor');
@@ -471,7 +505,7 @@ export default function App() {
       }
       const scrollToArticle = browse || (target?.id && mobile());
       const scroll = anchor.closest('.entry-picker') ? 'preserve' : scrollToArticle ? 'article' : 0;
-      void navigate(url, 'push', scroll, browse);
+      void navigate(url, 'push', scroll, browse, anchor.hasAttribute('data-home-edition'));
     };
     const pop = (event: PopStateEvent) => {
       document.querySelector<HTMLDialogElement>('.mobile-navigation[open]')?.close('history');
@@ -483,7 +517,15 @@ export default function App() {
     entry = renderedEntry = currentHistoryEntry(history.state);
     document.addEventListener('click', click); addEventListener('popstate', pop); history.scrollRestoration = 'manual';
     const initialUrl = new URL(location.href);
-    if (page().offline || !navigator.onLine && route() || initialUrl.pathname === '/' && requestedHomeLocale(initialUrl) !== locale()) {
+    const launching = initialUrl.pathname + initialUrl.search === pwaStartHref;
+    const last = launching ? lastArticleRoute() : undefined;
+    if (launching) {
+      initialUrl.search = '';
+      history.replaceState(history.state, '', initialUrl);
+    }
+    if (last) {
+      void navigate(new URL(href(last), location.origin), 'launch');
+    } else if (page().offline || !navigator.onLine && route() || initialUrl.pathname === '/' && requestedHomeLocale(initialUrl) !== locale()) {
       void navigate(initialUrl, 'replace', history.state?.scroll ?? 0);
     } else if (route()) {
       const request = ticket, url = new URL(location.href);
@@ -535,7 +577,7 @@ export default function App() {
   }
   const LanguageSelect = (props: { id: string; labelledBy?: string }) => <>
     <Show when={!props.labelledBy}>
-      <label class={props.id === 'language' ? 'sr-only' : undefined} for={props.id}>{ui('language')}</label>
+      <label class="sr-only" for={props.id}>{ui('language')}</label>
     </Show>
     <select class="header-select language-select" id={props.id} name="language" aria-labelledby={props.labelledBy}
       onChange={event => {
@@ -556,14 +598,19 @@ export default function App() {
     <a class="skip" href="#article-title">{ui('skipArticle')}</a>
     <Show when={route() && page().catalog}><a class="skip skip-chapter" href="#breadcrumb-chapter" onClick={skipToChapter}>{ui('skipChapter')}</a></Show>
     <header class="masthead"><div class="brand-group"><a class="brand-seal" href={homeLink()} aria-label={ui('home')}><img class="seal" src="/icons/icon-512.png" width="144" height="144" alt="" /></a><div class="brand-copy"><a class="brand" href={homeLink()}>{ui('brand')}</a><Show when={route()} fallback={<small class="brand-subtitle">{ui('homeSubtitle')}</small>}><div class="header-selectors">
-      <label class="sr-only" for="game">{ui('game')}</label><select class="header-select" id="game" name="game" value={route()!.game} onChange={event => navigateFromSelect(event.currentTarget, route()!.game, href(defaultRoute(event.currentTarget.value as Game)))}><For each={library().games}>{game => <option value={game.id}>{gameName(game, route()!.locale)}</option>}</For></select>
+      <label class="sr-only" for="game">{ui('game')}</label><select class="header-select" id="game" name="game" value={route()!.game} onChange={event => {
+        const target = defaultRoute(event.currentTarget.value as Game);
+        navigateFromSelect(event.currentTarget, route()!.game, editionStartHref(target, profileFor(library(), target)));
+      }}><For each={library().games}>{game => <option value={game.id}>{gameName(game, route()!.locale)}</option>}</For></select>
       <label class="sr-only" for="edition">{ui(route()!.game === '7' ? 'age' : route()!.game === '6' ? 'ruleset' : 'edition')}</label>
       <select class="header-select" id="edition" name="edition" value={route()!.profile} onChange={event => navigateFromSelect(event.currentTarget, route()!.profile, variantLink(event.currentTarget.value), 'edition')}>
         {/* Language changes can update option text without changing the selected option. */}
         <button type="button">{profile() ? selectorEditionName(profile()!) : ''}</button>
         <For each={currentGame()?.profiles}>{edition => <option value={edition.id}>{selectorEditionName(edition)}</option>}</For>
       </select>
-    </div></Show></div></div><div class="header-actions"><Show when={profile()}><div class="header-language"><LanguageSelect id="language" /></div></Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></header>
+    </div></Show></div></div><div class="header-actions"><Show when={route()} fallback={<div class="header-language home-language"><LanguageSelect id="home-language" /></div>}>
+      <Show when={profile()}><div class="header-language"><LanguageSelect id="language" /></div></Show>
+    </Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></header>
     <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label={ui('chapters')}><For each={primarySections()}>{section => <ChapterLink url={chapterSwitchLink(section)} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
     <div class={route() && page().catalog ? 'workspace' : 'landing'}>
       <Show when={!mobile() && route() && page().catalog}><Rail><ArticleNavigator route={route()!} catalog={page().catalog!} navigation={navigation} labels={searchLabels()} /></Rail></Show>
@@ -572,7 +619,7 @@ export default function App() {
         <Show when={error() && !settingsOpen()}><NavigationError /></Show>
         <Show when={route()}>
           <Breadcrumb mobile={mobile()} route={route()!} catalog={page().catalog} chapterLink={chapterSwitchLink} chapterState={chapterState} chapterLabel={page().article?.section ?? currentEditionName()} title={title()}
-              labels={{ breadcrumb: ui('breadcrumb'), browse: ui('browse'), chapter: ui('chapter'), overview: ui('overview'), entry: ui('entry'), search: ui('search'), searchTab: ui('searchTab'), close: ui('close') }}
+              labels={{ breadcrumb: ui('breadcrumb'), browse: ui('browse'), chapter: ui('chapter'), entry: ui('entry'), search: ui('search'), searchTab: ui('searchTab'), close: ui('close') }}
               onMobileDismiss={dismissMobileNavigation} rememberSearchScroll={navigation.rememberSearchScroll} mobileStatus={() => <>
                 <p class="navigation-status" role="status">{loadingText()}</p>
                 <Show when={error()}><NavigationError /></Show>
@@ -581,28 +628,29 @@ export default function App() {
                 route={route()!} catalog={page().catalog} navigation={navigation} labels={searchLabels()} />} />
         </Show>
         <div aria-busy={busy() ? 'true' : 'false'}>
-          <div class="article-heading"><Show when={route()}><p class="eyebrow">{displayGame()} · {route()!.locale}</p></Show><h1 id="article-title" tabindex="-1">{plain(title())}</h1>
+          <div class={['article-heading', { 'sr-only': !route() && page().status === 200 }]}><Show when={route()}><p class="eyebrow">{displayGame()} · {route()!.locale}</p></Show><h1 id="article-title" tabindex="-1">{plain(title())}</h1>
             <Show keyed when={page().article?.portrait}>{portrait => <figure class="article-portrait"><GameImage image={portrait} label={plain(title())} class="portrait" /></figure>}</Show>
           </div>
           <Show when={page().status === 404}><p>{ui('unavailableDetail')}</p><a href={homeLink()}>{ui('library')}</a></Show>
           <Show when={!route()}>
-            <div class="library-intro"><p class="intro">{ui('homeIntro')}</p><div class="library-language"><LanguageSelect id="home-language" /></div></div>
-            <div class="game-grid"><For each={library().games}>{game => <section class="game-card">
-              <span class="edition-numeral">{({ '5': 'V', '6': 'VI', '7': 'VII' })[game.id]}</span><h2>{gameName(game, locale())}</h2>
-              <For each={game.profiles}>{edition => {
+            <div class="game-grid"><For each={library().games}>{game => <article class="game-card">
+              <h2>{gameName(game, locale())}</h2>
+              <ul class="game-editions" role="list"><For each={game.profiles}>{edition => {
                 const language = () => editionLocale(edition);
-                const overview = () => ({ game: game.id, profile: edition.id, locale: language(), section: '', id: '' });
+                const target = () => ({ game: game.id, profile: edition.id, locale: language(), section: '', id: '' });
                 const name = () => profileName(edition, language());
-                const firstArticle = () => edition.locales.find(option => option.id === language())?.firstArticle ?? edition.firstArticle ?? '';
-                return <div class="edition-row">
-                  <a href={articleHref(overview(), firstArticle())}><span lang={language()}>{name()}</span>
-                    <small>{countLabel('articleCount', edition.articles)} · {countLabel('languageCount', edition.locales.length)}{edition.status === 'pilot' ? ` · ${ui('dataPreview')}` : ''}</small></a>
-                  <a href={href(overview())} aria-label={`${ui('overview')} · ${name()} · ${gameName(game, locale())}`}>{ui('overview')}</a>
-                </div>;
-              }}</For>
-            </section>}</For></div>
+                const destination = () => {
+                  const last = hydrated() && lastEditionRoute(target());
+                  return last ? href(last) : editionStartHref(target(), edition);
+                };
+                return <li class="edition-row"><a href={destination()} data-home-edition="">
+                  <span lang={language()}>{name()}</span>
+                  <small class="edition-stats">{countLabel('articleCount', edition.articles)} · {countLabel('languageCount', edition.locales.length)}</small>
+                </a></li>;
+              }}</For></ul>
+            </article>}</For></div>
           </Show>
-          <Show when={route() && page().catalog && !page().article && page().status === 200}><div class="chapter-grid"><For each={page().catalog!.sections.filter(section => !route()!.section || section.id === route()!.section)}>{section => <section><Show when={plain(section.name) !== plain(title())}><h2><a href={chapterLink(section)}>{plain(section.name)}</a></h2></Show><p>{countLabel('articleCount', section.count)}</p><ul><For each={section.items.slice(0, route()!.section ? undefined : 4)}>{item => <li><a href={itemLink(item.path)}>{item.name}</a></li>}</For></ul><a href={chapterLink(section)}>{ui('browseChapter')} ↗</a></section>}</For></div></Show>
+          <Show when={route()?.section && page().catalog && !page().article && page().status === 200}><div class="chapter-grid"><For each={page().catalog!.sections.filter(section => section.id === route()!.section)}>{section => <section><Show when={plain(section.name) !== plain(title())}><h2><a href={chapterLink(section)}>{plain(section.name)}</a></h2></Show><p>{countLabel('articleCount', section.count)}</p><ul><For each={section.items}>{item => <li><a href={itemLink(item.path)}>{item.name}</a></li>}</For></ul><a href={chapterLink(section)}>{ui('browseChapter')} ↗</a></section>}</For></div></Show>
           <Show when={page().article}>{article => <article class={['article-layout', { 'has-portrait': !!article().portrait }]}>
             <Show when={articleChapters().body.length || article().notices.length || !article().chapters.length}>
               <div class="article-copy article-body">
@@ -675,7 +723,7 @@ export default function App() {
             <Show when={!saved().length}><p>{ui('noneSaved')}</p></Show>
             <ul><For each={saved()}>{pack => {
               const edition = () => savedEdition(pack);
-              return <li><div><a lang={edition().target.locale} onClick={() => settingsDialog?.close()} href={href(edition().target)}>{edition().label}</a><span class="saved-size">{sizeLabel(pack.bytes)}</span></div><button disabled={download()} onClick={() => void removeEdition(pack.id)}>{ui('remove')}</button></li>;
+              return <li><div><a lang={edition().target.locale} onClick={() => settingsDialog?.close()} href={editionStartHref(edition().target, profileFor(library(), edition().target))}>{edition().label}</a><span class="saved-size">{sizeLabel(pack.bytes)}</span></div><button disabled={download()} onClick={() => void removeEdition(pack.id)}>{ui('remove')}</button></li>;
             }}</For></ul>
           </div>
         </section>

@@ -1,12 +1,9 @@
 {
   "messages": {
-    "homeSubtitle": "A enciclopédia de Civilization",
-    "homeIntro": "Explore as pessoas, ideias e descobertas que moldam uma civilização. Escolha uma enciclopédia e acompanhe suas histórias por diferentes conjuntos de regras e Eras.",
     "languageCount": "{count} idiomas",
-    "dataPreview": "prévia dos dados",
+    "homeSubtitle": "A enciclopédia de Civilization",
     "brand": "Civilopédia",
     "home": "Início da Civilopédia",
-    "welcome": "O conhecimento molda civilizações.",
     "browse": "Explorar",
     "searchTab": "Buscar",
     "search": "Buscar artigos",

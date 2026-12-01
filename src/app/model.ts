@@ -34,6 +34,10 @@ export function articleHref(route: Route, path: string) {
   const [section, id = ''] = path.split('/');
   return href({ ...route, section, id });
 }
+export function editionStartHref(route: Route, profile?: Profile) {
+  const path = profile?.locales.find(locale => locale.id === route.locale)?.firstArticle ?? profile?.firstArticle;
+  return path ? articleHref(route, path) : href({ ...route, section: '', id: '' });
+}
 export function parseRoute(path: string): Route | null {
   const segments = path.split('/').filter(Boolean);
   if (segments.length < 4 || segments.length > 6 || segments[0] !== 'civilization' || !['5', '6', '7'].includes(segments[1])) return null;
@@ -51,6 +55,7 @@ export function libraryLocales(library: Library) {
   return locales;
 }
 export const homeHref = (locale: string) => locale === 'en-US' ? '/' : '/?lang=' + encodeURIComponent(locale);
+export const pwaStartHref = '/?source=pwa';
 export const pageLocale = (page: Page) => page.route?.locale ?? page.homeLocale ?? 'en-US';
 export const contentBase = (library: Pick<Library, 'version'>, route: Route) => `/content/${library.version}/${route.game}/${route.profile}/${route.locale}`;
 export const siteMessagesPath = (version: string) => `/content/${version}/site-messages.json`;

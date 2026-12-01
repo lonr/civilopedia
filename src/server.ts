@@ -18,7 +18,7 @@ const setup: StartServerRenderSetup = event => {
     if (locale && homeLocales.has(locale)) page.homeLocale = locale;
   } else if (url.pathname === '/offline/') page.offline = true;
   else {
-    if (!route || !profileFor(page.library, route)) page.status = 404;
+    if (!route?.section || !profileFor(page.library, route)) page.status = 404;
     else {
       const prefix = `content/${library.version}/${route.game}/${route.profile}/${route.locale}`;
       const full: Catalog = read(prefix + '/catalog.json');

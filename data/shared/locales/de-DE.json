@@ -1,12 +1,9 @@
 {
   "messages": {
-    "homeSubtitle": "Die Civilization-Enzyklopädie",
-    "homeIntro": "Entdecke die Menschen, Ideen und Erfindungen, die eine Zivilisation prägen. Wähle eine Enzyklopädie und folge ihren Geschichten durch Regelsätze und Zeitalter.",
     "languageCount": "{count} Sprachen",
-    "dataPreview": "Datenvorschau",
+    "homeSubtitle": "Die Civilization-Enzyklopädie",
     "brand": "Zivilopädie",
     "home": "Startseite der Zivilopädie",
-    "welcome": "Wissen formt Zivilisationen.",
     "browse": "Stöbern",
     "searchTab": "Suche",
     "search": "Artikel suchen",

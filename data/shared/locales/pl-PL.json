@@ -1,12 +1,9 @@
 {
   "messages": {
-    "homeSubtitle": "Encyklopedia Civilization",
-    "homeIntro": "Poznaj ludzi, idee i odkrycia kształtujące cywilizacje. Wybierz encyklopedię i odkrywaj jej opowieści w różnych zestawach reguł i epokach.",
     "languageCount": "Liczba języków: {count}",
-    "dataPreview": "podgląd danych",
+    "homeSubtitle": "Encyklopedia Civilization",
     "brand": "Civilopedia",
     "home": "Strona główna Civilopedii",
-    "welcome": "Wiedza kształtuje cywilizacje.",
     "browse": "Przeglądaj",
     "searchTab": "Szukaj",
     "search": "Szukaj artykułów",

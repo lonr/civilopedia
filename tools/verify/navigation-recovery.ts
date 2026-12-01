@@ -46,12 +46,12 @@ export async function checkNavigationRecovery(browser: Browser, origin: string) 
     await heading('Introduction').waitFor();
 
     await tab.route(catalog, route => route.fulfill({ status: 503 }));
-    const french = base + 'fr-FR/';
+    const french = base + 'fr-FR/units/';
     const retryFrench = tab.getByRole('button', { name: 'Réessayer', exact: true });
     await open(french);
     await retryFrench.waitFor();
     await tab.locator('#language').selectOption('en-US');
-    await tab.waitForURL(origin + base + 'en-US/');
+    await tab.waitForURL(origin + base + 'en-US/units/');
     await tab.goBack();
     await heading('Article indisponible').waitFor();
     assert.equal(tab.url(), origin + french);
@@ -196,7 +196,7 @@ export async function checkNavigationRecovery(browser: Browser, origin: string) 
     assert.equal(tab.url(), origin + warrior, 'Closing Browse cancels an uncommitted chapter selection');
 
     await tab.setViewportSize({ width: 320, height: 640 });
-    await open(base + 'en-US/');
+    await open(warrior);
     assert.equal(await tab.locator('.masthead').evaluate(header => {
       const game = header.querySelector<HTMLSelectElement>('#game')!;
       const edition = header.querySelector<HTMLSelectElement>('#edition')!;

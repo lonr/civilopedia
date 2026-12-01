@@ -1,12 +1,9 @@
 {
   "messages": {
-    "homeSubtitle": "L’encyclopédie de Civilization",
-    "homeIntro": "Découvrez les personnages, les idées et les découvertes qui façonnent une civilisation. Choisissez une encyclopédie et suivez ses récits à travers les ensembles de règles et les âges.",
     "languageCount": "{count} langues",
-    "dataPreview": "aperçu des données",
+    "homeSubtitle": "L’encyclopédie de Civilization",
     "brand": "Civilopédia",
     "home": "Accueil de la Civilopédia",
-    "welcome": "Le savoir façonne les civilisations.",
     "browse": "Parcourir",
     "searchTab": "Recherche",
     "search": "Rechercher des articles",

@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, copyFileSy
 import { resolve, dirname } from 'node:path';
 import { loadDatasets, media } from '../data/load.ts';
 import { downloadRoutes } from '../../src/offline/packs.ts';
-import { href, packId, siteMessagesPath, type Library, type Route, type Asset, type Pack } from '../../src/app/model.ts';
+import { editionStartHref, href, packId, pwaStartHref, siteMessagesPath, type Library, type Route, type Asset, type Pack } from '../../src/app/model.ts';
 import { gameName, profileName } from '../../src/app/localization.ts';
 import { siteLocales, siteLocaleSources } from '../data/site-locales.ts';
 import { paths } from './target.ts';
@@ -57,7 +57,6 @@ for (const dataset of datasets) {
     const assets: Asset[] = [json(prefix + '/catalog.json', catalog)];
     const images = new Set<string>();
     for (const section of catalog.sections) if (section.icon) images.add(section.icon.src);
-    routes.push(href(route));
     for (const section of catalog.sections) {
       routes.push(href({ ...route, section: section.id }));
       const articles = Object.fromEntries(section.items.map(item => [item.path, dataset.articles[index].get(item.path)!]));
@@ -89,7 +88,22 @@ if (new Set(routes).size !== routes.length) throw new Error('Duplicate generated
 for (const file of media.values()) { const output = resolve(root, '.' + file.url); mkdirSync(dirname(output), { recursive: true }); copyFileSync(file.source, output); }
 const icons = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 for (const name of icons) { mkdirSync(resolve(root, 'icons'), { recursive: true }); copyFileSync('public/images/icons/' + name, resolve(root, 'icons', name)); }
-json('/manifest.webmanifest', { id: '/', name: 'Civilopedia', short_name: 'Civilopedia', start_url: '/', scope: '/', display: 'standalone', background_color: '#101c22', theme_color: '#14232a', icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] });
+const shortcuts = library.games.map(game => {
+  const profile = game.profiles[0];
+  const url = editionStartHref({ game: game.id, profile: profile.id, locale: 'en-US', section: '', id: '' }, profile);
+  if (!routes.includes(url)) throw new Error('Missing game shortcut target: ' + url);
+  return { name: 'Open ' + game.name, short_name: game.name, url };
+});
+json('/manifest.webmanifest', {
+  id: '/', name: 'Civilopedia', short_name: 'Civilopedia', start_url: pwaStartHref, scope: '/', display: 'standalone',
+  background_color: '#101c22', theme_color: '#14232a',
+  icons: [
+    { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+    { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+    { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ],
+  shortcuts,
+});
 writeFileSync(resolve(root, '_headers'), `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n${noindex ? '  X-Robots-Tag: noindex\n' : ''}${library.games.some(game => game.id === '5') ? '/civilization/5/*\n  X-Robots-Tag: noindex\n' : ''}/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/media/*\n  Cache-Control: public, max-age=31536000, immutable\n/content/*\n  Cache-Control: public, max-age=31536000, immutable\n/sw.js\n  Cache-Control: no-cache\n`);
 if (!staging && process.env.CIVILOPEDIA_DEV !== '1') {
   writeFileSync(`${paths.generated}/routes.json`, JSON.stringify(routes));
