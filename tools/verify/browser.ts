@@ -473,7 +473,7 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
   await tab.setViewportSize(viewport); await tab.goto(startingURL); await tab.locator('[data-hydrated="true"]').waitFor();
   checks.push('Breadcrumb pickers preserve native chapter order, keep page scroll during entry selection, fit chapters to the available height, and restore entry scroll after dismissal and selection');
 }
-async function checkWrappedBreadcrumb(tab: import('playwright-core').Page) {
+async function checkMobileBreadcrumb(tab: import('playwright-core').Page) {
   const startingURL = tab.url(), viewport = tab.viewportSize()!;
   await tab.setViewportSize({ width: 320, height: 844 });
   await tab.goto(origin + '/civilization/6/gathering-storm/en-US/civilizations/leader-harald-alt/');
@@ -483,16 +483,18 @@ async function checkWrappedBreadcrumb(tab: import('playwright-core').Page) {
     const entry = list.querySelector('.breadcrumb-entry')!.getBoundingClientRect();
     const separator = getComputedStyle(list.lastElementChild!, '::before');
     const icons = [...list.querySelectorAll('.breadcrumb-chevron')];
-    const iconsFollowText = icons.every(icon => {
+    const iconsFollowLabels = icons.every(icon => {
       const iconBox = icon.getBoundingClientRect();
-      const lastLine = [...icon.previousElementSibling!.getClientRects()].at(-1)!;
-      return Math.abs(iconBox.left - lastLine.right) < 1 && Math.abs(iconBox.top - lastLine.top) < 2 && iconBox.width > 0;
+      const label = icon.previousElementSibling!;
+      return Math.abs(iconBox.left - label.getBoundingClientRect().right) < 1 && iconBox.width > 0;
     });
     const editionIcon = getComputedStyle(document.querySelector('#edition')!, '::picker-icon').maskImage;
     const iconsMatch = editionIcon.startsWith('url(') && icons.every(icon => getComputedStyle(icon, '::after').maskImage === editionIcon);
-    return { entryWraps: entry.top >= chapter.bottom, iconsFollowText, iconsMatch, separatorAbsent: separator.content === 'none' };
+    const label = list.querySelector('.breadcrumb-entry > span')!;
+    const entryEllipsized = label.scrollWidth > label.clientWidth && getComputedStyle(label).textOverflow === 'ellipsis';
+    return { sameRow: entry.top === chapter.top, entryEllipsized, iconsFollowLabels, iconsMatch, separatorAbsent: separator.content === 'none' };
   });
-  assert.deepEqual(geometry, { entryWraps: true, iconsFollowText: true, iconsMatch: true, separatorAbsent: true });
+  assert.deepEqual(geometry, { sameRow: true, entryEllipsized: true, iconsFollowLabels: true, iconsMatch: true, separatorAbsent: true });
   const dialog = tab.getByRole('dialog', { name: 'Browse' });
   const headerRow = dialog.locator('.browse-header');
   const close = dialog.getByRole('button', { name: 'Close', exact: true });
@@ -503,7 +505,7 @@ async function checkWrappedBreadcrumb(tab: import('playwright-core').Page) {
   const chapter = tab.locator('.breadcrumb-chapter');
   const entry = tab.locator('.breadcrumb-entry');
   const chapterBounds = (await chapter.boundingBox())!;
-  assert.equal((await search.boundingBox())!.y, chapterBounds.y, 'Search aligns with the first breadcrumb row');
+  assert.equal((await search.boundingBox())!.y, chapterBounds.y, 'Search aligns with the breadcrumb row');
   const dialogSize = await tab.evaluate(() => ({ x: 0, y: 0, width: document.documentElement.clientWidth, height: visualViewport!.height }));
   let header: Awaited<ReturnType<typeof headerRow.boundingBox>> = null;
   for (const [trigger, tabName] of [[chapter, 'Chapter'], [entry, 'Entry'], [search, 'Search']] as const) {
@@ -643,7 +645,7 @@ async function checkWrappedBreadcrumb(tab: import('playwright-core').Page) {
     return chapter.getBoundingClientRect().top === entry.getBoundingClientRect().top
       && getComputedStyle(entry, '::before').content === 'none';
   });
-  assert.ok(singleRow, 'Both pickers share a row when they fit, with no separator');
+  assert.ok(singleRow, 'Both pickers still share a row at wider mobile widths, with no separator');
   await tab.setViewportSize({ width: 320, height: 844 });
   await tab.goto(origin + '/civilization/6/gathering-storm/zh-Hans-CN/civilizations/leader-harald-alt/');
   await tab.locator('[data-hydrated="true"]').waitFor();
@@ -1078,7 +1080,7 @@ try {
   await checkChapterScroll(tab);
   await checkChapterResume();
   await checkBreadcrumbNavigation(tab);
-  if (paths.target === 'all' || game === '6') await checkWrappedBreadcrumb(tab);
+  if (paths.target === 'all' || game === '6') await checkMobileBreadcrumb(tab);
   if (paths.target === 'all' || game === '7') {
     for (const age of ['antiquity', 'exploration', 'modern']) {
       await tab.goto(origin + `/civilization/7/${age}/en-US/concepts/intro/`);

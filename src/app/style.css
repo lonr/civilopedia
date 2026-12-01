@@ -784,8 +784,11 @@ main:has(.mobile-navigation[open]) > :is(.navigation-status, .error) { display: 
 @media (max-width: 850px) {
   .workspace { display: flex; padding-block: 10px 0; }
   .breadcrumb { min-block-size: 44px; padding-block: 0; align-items: flex-start; gap: 4px; }
-  .breadcrumb > ol { row-gap: 0; }
-  .breadcrumb-choice { padding-block: 4px; }
+  .breadcrumb > ol { flex-wrap: nowrap; }
+  .breadcrumb > ol > li { min-inline-size: 44px; }
+  .breadcrumb-choice { display: flex; align-items: center; padding-block: 4px; }
+  .breadcrumb-choice > span:first-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .breadcrumb-chevron { flex: none; }
   .breadcrumb-search { display: grid; align-self: flex-start; }
   .breadcrumb-search svg { inline-size: 20px; block-size: 20px; }
 }
