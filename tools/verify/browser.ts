@@ -1883,19 +1883,28 @@ try {
   // Breadcrumb pickers and the shared search index also work offline.
   await context.setOffline(true);
   await tab.locator('.breadcrumb-chapter').click();
-  await tab.locator('[aria-labelledby=browse-tab-chapter] a').first().waitFor();
-  assert.ok(await tab.locator('[aria-labelledby=browse-tab-chapter] a').count() > 1);
-  const offlineChapter = tab.locator('[aria-labelledby=browse-tab-chapter] a:not([aria-current])').first();
+  const offlineChapters = tab.locator('[aria-labelledby=browse-tab-chapter]');
+  await offlineChapters.locator('a').first().waitFor();
+  assert.ok(await offlineChapters.locator('a').count() > 1);
+  const offlineChapter = game === '5'
+    ? offlineChapters.locator('a[href$="/home/home/"]')
+    : offlineChapters.locator('a:not([aria-current])').first();
   const offlineDestination = origin + await offlineChapter.getAttribute('href');
   await offlineChapter.click();
   await tab.waitForURL(offlineDestination);
-  await tab.locator('.breadcrumb-entry').waitFor();
+  if (game === '5') {
+    await tab.locator('button.breadcrumb-chapter').waitFor();
+    await tab.locator('.breadcrumb-entry, .breadcrumb-search').waitFor({ state: 'detached' });
+  } else {
+    await tab.locator('.breadcrumb-entry').waitFor();
+  }
   await tab.goBack();
   await tab.waitForURL(origin + warrior);
   await tab.locator('.breadcrumb-entry').click();
   const offlineEntries = tab.locator('[aria-labelledby=browse-tab-entry] #mobile-article-results');
   const selectedEntry = offlineEntries.locator('a[aria-current="page"]');
   await checkEntryIcon(selectedEntry, portraitFor(warrior));
+  assert.equal(await selectedEntry.getAttribute('href'), warrior);
   assert.equal(await selectedEntry.evaluate(link => {
     const row = link.getBoundingClientRect();
     const title = link.querySelector('span')!.getBoundingClientRect();
