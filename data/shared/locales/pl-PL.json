@@ -1,5 +1,12 @@
 {
   "messages": {
+    "trophyGold": "Złoto",
+    "trophySilver": "Srebro",
+    "trophyBronze": "Brąz",
+    "citizenUnit": "obywatela",
+    "cultureYield": "Kultura",
+    "happinessYield": "Zadowolenie",
+    "goldYield": "Złoto",
     "languageCount": "Liczba języków: {count}",
     "homeSubtitle": "Encyklopedia Civilization",
     "brand": "Civilopedia",

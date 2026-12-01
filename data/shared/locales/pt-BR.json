@@ -1,5 +1,12 @@
 {
   "messages": {
+    "trophyGold": "Ouro",
+    "trophySilver": "Prata",
+    "trophyBronze": "Bronze",
+    "citizenUnit": "cidadão",
+    "cultureYield": "Cultura",
+    "happinessYield": "Felicidade",
+    "goldYield": "Ouro",
     "languageCount": "{count} idiomas",
     "homeSubtitle": "A enciclopédia de Civilization",
     "brand": "Civilopédia",

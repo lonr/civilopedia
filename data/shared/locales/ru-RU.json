@@ -1,5 +1,12 @@
 {
   "messages": {
+    "trophyGold": "Золото",
+    "trophySilver": "Серебро",
+    "trophyBronze": "Бронза",
+    "citizenUnit": "горожанина",
+    "cultureYield": "Культуре",
+    "happinessYield": "Счастью",
+    "goldYield": "Золоту",
     "languageCount": "Языки ({count})",
     "homeSubtitle": "Энциклопедия Civilization",
     "brand": "Цивилопедия",

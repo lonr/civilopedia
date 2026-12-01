@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { articleIconLabel } from '../../src/app/article-icon-label.ts';
+import english from '../../data/shared/locales/en-US.json' with { type: 'json' };
+import german from '../../data/shared/locales/de-DE.json' with { type: 'json' };
 import { parseRichText, type TextBlock } from '../../src/lib/rich-text.ts';
 
 const visible = (blocks: TextBlock[]): string => blocks.map(block => block.kind === 'list' ? block.items.map(visible).join('|') : block.children.map(node => node.kind === 'text' ? node.text : node.kind === 'break' ? '\n' : `[${node.name}]`).join('')).join('');
@@ -61,4 +64,22 @@ test('inline contexts preserve list text without emitting block nodes', () => {
   assert.equal(blocks.length, 1);
   assert.equal(blocks[0].kind, 'paragraph');
   assert.match(visible(blocks), /One\n• Two/);
+});
+
+test('article icon labels preserve reward tiers and the standalone science unit', () => {
+  const trophies = articleIconLabel({ game: '5', profile: 'brave-new-world', locale: 'de-DE', section: 'world-congress', id: 'resolution-world-games' }, german.messages);
+  assert.deepEqual(['GOLD', 'SILVER', 'BRONZE'].map(tier => trophies('ICON_TROPHY_' + tier, '')), ['Gold', 'Silber', 'Bronze']);
+  assert.equal(trophies('ICON_PRODUCTION', 'contribute '), undefined);
+
+  const science = articleIconLabel({ game: '6', profile: 'gathering-storm', locale: 'en-US', section: 'concepts', id: 'science-2' }, english.messages);
+  assert.equal(science('ICON_CITIZEN', ' '), undefined);
+  assert.equal(science('ICON_CITIZEN', ' Citizens (0.5 per '), 'citizen');
+  assert.equal(science('ICON_CITIZEN', ' Citizens（每位 '), 'citizen');
+});
+
+test('Colosseum yield labels respect where the native translation spells out Culture', () => {
+  const route = { game: '7' as const, profile: 'antiquity', locale: 'en-US', section: 'wonders', id: 'wonder-colosseum' };
+  assert.equal(articleIconLabel(route, english.messages)('ICON:YIELD_CULTURE', '+3 '), 'Culture');
+  assert.equal(articleIconLabel({ ...route, locale: 'ja-JP' }, english.messages)('ICON:YIELD_CULTURE', ''), undefined);
+  assert.equal(articleIconLabel({ ...route, locale: 'pl-PL' }, english.messages)('ICON:YIELD_CULTURE', ''), undefined);
 });

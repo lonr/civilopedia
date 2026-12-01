@@ -1,5 +1,12 @@
 {
   "messages": {
+    "trophyGold": "금",
+    "trophySilver": "은",
+    "trophyBronze": "동",
+    "citizenUnit": "시민",
+    "cultureYield": "문화",
+    "happinessYield": "행복도",
+    "goldYield": "금",
     "languageCount": "언어 {count}개",
     "homeSubtitle": "문명 백과사전",
     "brand": "문명 백과사전",

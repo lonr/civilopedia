@@ -3,6 +3,7 @@ import { getRequestEvent } from '@solidjs/web';
 import { href, articleHref, editionStartHref, homeHref, pwaStartHref, libraryLocales, pageLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
 import { formatCount, gameName, pageDescription, pageHeading, pageMessages, pageTitle, profileName } from './app/localization';
 import RichText, { GameImage, RichTextBlocks } from './app/RichText';
+import { articleIconLabel, type IconLabel } from './app/article-icon-label';
 import ArticleNavigator from './app/ArticleNavigator';
 import Rail from './app/Rail';
 import { createArticleNavigation } from './app/article-navigation';
@@ -24,7 +25,7 @@ function groupByHeading<T extends { title: string }>(items: T[]) {
   return groups;
 }
 
-function ArticleChapters(props: { chapters: Article['chapters']; title: string; game: Game; icons: Article['icons'] }) {
+function ArticleChapters(props: { chapters: Article['chapters']; title: string; game: Game; icons: Article['icons']; labelIcon?: IconLabel }) {
   const groups = createMemo(() => groupByHeading(props.chapters));
   return <For each={groups()}>{group => {
     const heading = () => group.heading && group.heading !== props.title;
@@ -34,7 +35,7 @@ function ArticleChapters(props: { chapters: Article['chapters']; title: string; 
         <Show when={chapter.subtitle}>{subtitle => <Show when={heading()} fallback={<h2><RichText text={subtitle()} icons={props.icons} /></h2>}>
           <h3><RichText text={subtitle()} icons={props.icons} /></h3>
         </Show>}</Show>
-        <For each={chapter.paragraphs}>{paragraph => <RichTextBlocks text={paragraph} game={props.game} icons={props.icons} />}</For>
+        <For each={chapter.paragraphs}>{paragraph => <RichTextBlocks text={paragraph} game={props.game} icons={props.icons} labelIcon={props.labelIcon} />}</For>
       </>}</For>
     </section>;
   }}</For>;
@@ -676,7 +677,7 @@ export default function App() {
             <Show when={articleChapters().body.length || article().notices.length || !article().chapters.length}>
               <div class="article-copy article-body">
                 <For each={article().notices}>{notice => <p class="notice">{notice}</p>}</For>
-                <ArticleChapters chapters={articleChapters().body} title={plain(title())} game={route()!.game} icons={article().icons} />
+                <ArticleChapters chapters={articleChapters().body} title={plain(title())} game={route()!.game} icons={article().icons} labelIcon={articleIconLabel(route()!, messages())} />
                 <Show when={!article().chapters.length}><p>{ui('referenceOnly')}</p></Show>
               </div>
             </Show>

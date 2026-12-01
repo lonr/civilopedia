@@ -1,5 +1,12 @@
 {
   "messages": {
+    "trophyGold": "金牌",
+    "trophySilver": "银牌",
+    "trophyBronze": "铜牌",
+    "citizenUnit": "公民",
+    "cultureYield": "文化值",
+    "happinessYield": "幸福值",
+    "goldYield": "金币",
     "languageCount": "{count} 种语言",
     "homeSubtitle": "《文明》百科全书",
     "brand": "文明百科",

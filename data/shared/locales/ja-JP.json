@@ -1,5 +1,12 @@
 {
   "messages": {
+    "trophyGold": "金",
+    "trophySilver": "銀",
+    "trophyBronze": "銅",
+    "citizenUnit": "市民",
+    "cultureYield": "文化力",
+    "happinessYield": "幸福度",
+    "goldYield": "ゴールド",
     "languageCount": "{count} 言語",
     "homeSubtitle": "シヴィライゼーション百科事典",
     "brand": "シヴィロペディア",
