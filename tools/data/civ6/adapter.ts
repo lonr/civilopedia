@@ -7,7 +7,7 @@ import { makeLocalizer, entryText, readableKey } from '../../../src/lib/civ-form
 import { nativeFactText, type NativeFactExpression } from '../../../src/lib/native-fact-text.ts';
 import { articleText } from '../site-locales.ts';
 import { orderedEntryGroups } from '../../../src/lib/entry-groups.ts';
-import type { TranslationData } from '../../../src/lib/content-types.ts';
+import type { NativeFact, NativeFactBox, TranslationData } from '../../../src/lib/content-types.ts';
 const nice = (text: string) => readableKey(text.replace(/^(?:TXT_KEY_|LOC_)/, ''));
 const rulesetNames: Record<Ruleset, string> = {
   standard: 'LOC_RULESET_NAME',
@@ -15,6 +15,22 @@ const rulesetNames: Record<Ruleset, string> = {
   'gathering-storm': 'LOC_PEDIA_CONCEPTS_PAGEGROUP_EXPANSION2_NAME',
 };
 const expansionNames = { 'rise-and-fall': 'LOC_EXPANSION1_NAME', 'gathering-storm': 'LOC_EXPANSION2_NAME' } as const;
+
+function sidebarItems(box: NativeFactBox): NativeFact[] {
+  if (box.title !== 'LOC_UI_PEDIA_UNLOCKS') return box.items;
+
+  // Civ VI batches unlocks into rows of four. The website displays one unlock per line.
+  const items: NativeFact[] = [];
+  for (const item of box.items) {
+    const previous = items.at(-1);
+    if (item.kind === 'icons' && previous?.kind === 'icons') {
+      items[items.length - 1] = { ...previous, icons: [...(previous.icons ?? []), ...(item.icons ?? [])] };
+    } else {
+      items.push(item);
+    }
+  }
+  return items;
+}
 
 export function loadCiv6Datasets(bundle: GameData): Dataset[] {
   const datasets: Dataset[] = [];
@@ -60,7 +76,7 @@ export function loadCiv6Datasets(bundle: GameData): Dataset[] {
       for (const entry of ordered) {
         const path = slug(entry.section) + '/' + slug(entry.id);
         const tx = (key: string) => entryText(lookup, entry, key, locale.slug);
-        const facts: Article['facts'] = (entry.nativeSidebar ?? []).map(box => ({ title: text(box.title), rows: box.items.map(item => ({
+        const facts: Article['facts'] = (entry.nativeSidebar ?? []).map(box => ({ title: text(box.title), rows: sidebarItems(box).map(item => ({
           kind: item.kind === 'separator' ? 'separator' : item.kind === 'header' ? 'header' : item.kind === 'icons' ? 'icons' : 'text',
           text: item.text ? tx(item.text) : item.icon?.tooltip ? tx(item.icon.tooltip) : '', value: item.value === undefined ? undefined : typeof item.value === 'string' ? tx(item.value) : String(item.value),
           target: (() => { const key = item.target ?? item.icon?.target; return key && profile.entries.has(key) ? slug(key) : undefined; })(),

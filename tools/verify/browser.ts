@@ -1384,6 +1384,15 @@ try {
     await tab.locator('.facts a[href$="/buildings/building-granary/"]').waitFor();
     assert.ok((await tab.locator('.facts').innerText()).includes('Granary'));
     checks.push('VI icon-only unlock rows retain visible names and destination links');
+    await tab.goto(origin + '/civilization/6/gathering-storm/en-US/civics/civic-nationalism/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    const nationalismUnlocks = tab.locator('.facts section', { has: tab.getByRole('heading', { name: 'Unlocks', exact: true }) });
+    assert.equal(await nationalismUnlocks.locator('.icon-group').count(), 1);
+    assert.deepEqual(await nationalismUnlocks.getByRole('link').allTextContents(), [
+      'Casus Belli', 'Open-Air Museum', 'Grande Armée', 'National Identity', 'Minas Geraes',
+    ]);
+    await nationalismUnlocks.getByText('Declare Colonial War', { exact: true }).waitFor();
+    checks.push('VI Nationalism unlocks render as one list in native order');
     await tab.goto(origin + '/civilization/6/gathering-storm/en-US/technologies/tech-currency/');
     await tab.locator('[data-hydrated="true"]').waitFor();
     const currencyUnlocks = tab.locator('.facts section', { has: tab.getByRole('heading', { name: 'Unlocks', exact: true }) });
