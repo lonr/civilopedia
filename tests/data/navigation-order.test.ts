@@ -14,6 +14,15 @@ test('native chapter order and standalone introductions survive all catalog adap
       assert.ok(!result.groups.get(concepts.items[1].group)?.some(item => item.path === 'concepts/intro'));
       assert.equal(catalog.sections.some(section => section.id === 'religion'), dataset.profile.id !== 'modern');
       assert.ok(catalog.sections.every(section => section.items.length > 0));
+      if (dataset.profile.id === 'antiquity') {
+        const culture = searchCatalog(indexCatalog(catalog), '', 'culture');
+        const groups = [...culture.groups.keys()];
+        if (catalog.locale === 'en-US') {
+          assert.deepEqual(groups.slice(0, 4), ['Civics', 'Achaemenid Persian Civic', 'Aksumite Civics', 'Antiquity Test of Time']);
+        } else if (catalog.locale === 'zh-Hans-CN') {
+          assert.deepEqual(groups.slice(0, 4), ['市政', '阿克苏姆市政', '阿契美尼德波斯市政', '埃及市政']);
+        }
+      }
     } else if (dataset.game === '6') {
       assert.equal(paths[0], 'concepts/intro');
       assert.ok(paths.indexOf('concepts/cities-1') < paths.indexOf('concepts/cities-2'));

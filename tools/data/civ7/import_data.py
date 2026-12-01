@@ -6,6 +6,8 @@ from tools.data.capture.snapshots import verify
 
 
 def normalize(builder, identifier, content, locales, image_source, chapters, inline, provenance):
+    if any(type(group.get('sort')) is not int for group in content['groups']):
+        raise ValueError('Missing native VII group order; re-export the Age: ' + identifier)
     chapter_file, chapter_report = chapters
     inline_file, inline_report = inline
     chapter_map = {}

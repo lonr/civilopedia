@@ -80,8 +80,14 @@ export function civ7BrowseView(profile: Civ7Profile, localize: Localizer, locale
       items.push({ path: civ7Path(page), name: civ7Title(localize, page, true) });
       groups.set(page.group, items);
     }
-    const groupOrder = profile.groups.filter(group => group.section === section.id);
-    return { id: section.id, name: t(section.name), groups: [...groups].sort(([a], [b]) => groupOrder.findIndex(row => row.id === a) - groupOrder.findIndex(row => row.id === b))
-      .map(([id, items]) => ({ name: t(groupOrder.find(row => row.id === id)?.name ?? null), items })) };
+    const groupOrder = profile.groups
+      .filter(group => group.section === section.id && groups.has(group.id))
+      .map(group => ({ ...group, name: t(group.name) }))
+      .sort((a, b) => a.sort - b.sort || collator.compare(a.name, b.name));
+    const ungrouped = groups.get(null);
+    return { id: section.id, name: t(section.name), groups: [
+      ...(ungrouped ? [{ name: '', items: ungrouped }] : []),
+      ...groupOrder.map(group => ({ name: group.name, items: groups.get(group.id)! })),
+    ] };
   });
 }

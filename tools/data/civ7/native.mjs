@@ -262,7 +262,9 @@ function exportAge(supportsSSO) {
   return {
     sections: instance.sections.map(section => ({ id: section.sectionID, name: section.nameKey, icon: section.icon })),
     groups: [...instance.pageGroupsBySection.values()].flat().map(group => ({
-      section: group.sectionID, id: group.pageGroupID, name: group.nameKey,
+      section: group.sectionID, id: group.pageGroupID,
+      name: instance.findPageTextKey(group.sectionID, group.pageGroupID, 'TAB_NAME') ?? group.nameKey,
+      sort: group.sortIndex,
     })),
     pages,
   };

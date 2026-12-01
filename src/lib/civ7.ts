@@ -30,7 +30,7 @@ export type Civ7Page = {
 };
 type Civ7Content = {
   sections: { id: string; name: string; icon: string }[];
-  groups: { section: string; id: string; name: string }[];
+  groups: { section: string; id: string; name: string; sort: number }[];
   pages: Civ7Page[];
 };
 export type Civ7Profile = Civ7Content & { age: Civ7Age; entries: Map<string, Civ7Page>; metadata: Profile; directory: string };
@@ -40,7 +40,19 @@ export function loadCiv7(bundle: GameData = loadGameData('7')): Civ7Profile[] {
     const age = metadata.id as Civ7Age;
     const directory = join(bundle.directory, 'profiles', age);
     const content = readJSON<Civ7Content>(join(directory, 'content.json'));
-    for (const page of content.pages) if (!Number.isFinite(page.sort)) throw new Error(`Missing native VII page order: ${age}/${page.key}`);
+    const groups = new Set<string>();
+    for (const group of content.groups) {
+      const key = `${group.section}/${group.id}`;
+      if (!Number.isSafeInteger(group.sort)) throw new Error(`Missing native VII group order: ${age}/${key}`);
+      if (groups.has(key)) throw new Error(`Duplicate native VII group: ${age}/${key}`);
+      groups.add(key);
+    }
+    for (const page of content.pages) {
+      if (!Number.isFinite(page.sort)) throw new Error(`Missing native VII page order: ${age}/${page.key}`);
+      if (page.group !== null && !groups.has(`${page.section}/${page.group}`)) {
+        throw new Error(`Missing native VII page group: ${age}/${page.key}/${page.group}`);
+      }
+    }
     const entries = new Map(content.pages.map(page => [civ7Path(page), page]));
     if (entries.size !== content.pages.length) throw new Error(`Duplicate Civilization VII routes for ${age}`);
     return { ...content, age, directory, entries, metadata };
