@@ -680,7 +680,49 @@ export default function App() {
                 <Show when={!article().chapters.length}><p>{ui('referenceOnly')}</p></Show>
               </div>
             </Show>
-            <aside class="facts" aria-label={ui('facts')} aria-hidden={!article().facts.length && !article().quotes.length ? 'true' : undefined} hidden={!article().portrait && !article().facts.length && !article().quotes.length}><div class="facts-panel"><For each={factGroups()}>{group => <section><Show when={group.heading}><h2>{group.heading}</h2></Show><For each={group.items.flatMap(box => box.rows)}>{row => row.kind === 'separator' ? <hr /> : row.kind === 'header' ? <h3><RichText text={row.text} icons={article().icons} /></h3> : <div class={row.kind === 'icons' ? 'fact-row icon-group' : 'fact-row'}><For each={row.links}>{link => <div class="fact-link"><Show when={link.image}><GameImage image={link.image!} /></Show><div><Show when={link.target} fallback={<RichText text={link.text} icons={article().icons} />}><a href={itemLink(link.target!)}><RichText text={link.text} icons={article().icons} /></a></Show><Show when={link.detail}><small><RichText text={link.detail!} icons={article().icons} /></small></Show></div></div>}</For><For each={row.images}>{image => <GameImage image={image} />}</For><Show when={row.target} fallback={<span><RichText text={row.text} icons={article().icons} /></span>}><a href={itemLink(row.target!)}><RichText text={row.text} icons={article().icons} /></a></Show><Show when={row.value !== undefined}><span class="fact-value"><RichText text={row.value!} icons={article().icons} /></span></Show></div>}</For></section>}</For></div><For each={article().quotes}>{quote => <blockquote><RichText text={quote.text} icons={article().icons} /><Show when={quote.author}><footer>{quote.author}</footer></Show></blockquote>}</For></aside>
+            <Show when={article().portrait || factGroups().length || article().quotes.length}>
+              <div class="article-sidebar">
+                <Show when={factGroups().length}>
+                  <aside class="facts facts-panel" aria-label={ui('facts')}>
+                    <For each={factGroups()}>{group => (
+                      <section>
+                        <Show when={group.heading}><h2>{group.heading}</h2></Show>
+                        <For each={group.items.flatMap(box => box.rows)}>{row =>
+                          row.kind === 'separator' ? <hr /> :
+                          row.kind === 'header' ? <h3><RichText text={row.text} icons={article().icons} /></h3> :
+                            <div class={row.kind === 'icons' ? 'fact-row icon-group' : 'fact-row'}>
+                              <For each={row.links}>{link => (
+                                <div class="fact-link">
+                                  <Show when={link.image}><GameImage image={link.image!} /></Show>
+                                  <div>
+                                    <Show when={link.target} fallback={<RichText text={link.text} icons={article().icons} />}>
+                                      <a href={itemLink(link.target!)}><RichText text={link.text} icons={article().icons} /></a>
+                                    </Show>
+                                    <Show when={link.detail}><small><RichText text={link.detail!} icons={article().icons} /></small></Show>
+                                  </div>
+                                </div>
+                              )}</For>
+                              <For each={row.images}>{image => <GameImage image={image} />}</For>
+                              <Show when={row.target} fallback={<span><RichText text={row.text} icons={article().icons} /></span>}>
+                                <a href={itemLink(row.target!)}><RichText text={row.text} icons={article().icons} /></a>
+                              </Show>
+                              <Show when={row.value !== undefined}>
+                                <span class="fact-value"><RichText text={row.value!} icons={article().icons} /></span>
+                              </Show>
+                            </div>
+                        }</For>
+                      </section>
+                    )}</For>
+                  </aside>
+                </Show>
+                <For each={article().quotes}>{quote => (
+                  <figure class="article-quote">
+                    <blockquote><RichText text={quote.text} icons={article().icons} /></blockquote>
+                    <Show when={quote.author}><figcaption>{quote.author}</figcaption></Show>
+                  </figure>
+                )}</For>
+              </div>
+            </Show>
             <Show when={articleChapters().history.length}>
               <div class="article-copy article-history">
                 <ArticleChapters chapters={articleChapters().history} title={plain(title())} game={route()!.game} icons={article().icons} />

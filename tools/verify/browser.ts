@@ -827,7 +827,7 @@ try {
       assert.equal(sizes.transform, 'none');
       assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       const body = (await tab.locator('.article-body').boundingBox())!;
-      const facts = (await tab.locator('.facts').boundingBox())!;
+      const facts = (await tab.locator('.article-sidebar').boundingBox())!;
       const history = (await tab.locator('.article-history').boundingBox())!;
       if (width <= 580) {
         const title = (await tab.locator('#article-title').boundingBox())!;
@@ -836,7 +836,7 @@ try {
         assert.ok(stage.y + stage.height <= body.y && body.y + body.height <= facts.y &&
           facts.y + facts.height <= history.y,
           'Phone articles show the description and full reference before history');
-        assert.equal(await tab.locator('.facts + .article-history').count(), 1, 'History follows the full facts panel directly');
+        assert.equal(await tab.locator('.article-sidebar + .article-history').count(), 1, 'History follows the full sidebar directly');
         assert.equal(await tab.locator('.article-layout > :last-child').getAttribute('class'), 'article-copy article-history',
           'History ends the article in source order');
       } else {
@@ -1151,11 +1151,16 @@ try {
     await tab.goto(origin + '/civilization/7/antiquity/en-US/leaders/leader-alexander/');
     await tab.locator('[data-hydrated="true"]').waitFor();
     const ability = (await tab.locator('.article-body > section:last-child > .text-list:last-child > li:last-child').boundingBox())!;
-    const quote = (await tab.locator('.facts blockquote').boundingBox())!;
+    const quote = (await tab.locator('.article-quote blockquote').boundingBox())!;
+    assert.equal(await tab.locator('aside.facts').count(), 0, 'A quote-only article has no Facts landmark');
     const articleGap = await tab.locator('.article-layout').evaluate(element => parseFloat(getComputedStyle(element).rowGap));
     assert.equal(quote.y - ability.y - ability.height, articleGap, 'The last ability item and quote are separated by a single gap');
     await tab.setViewportSize({ width: 1440, height: 1000 });
     checks.push('VII Alexander uses a single gap above the quote on phones');
+    await tab.goto(origin + '/civilization/7/antiquity/en-US/wonders/wonder-colosseum/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    const attribution = tab.locator('.article-quote > blockquote + figcaption');
+    assert.ok((await attribution.innerText()).trim(), 'Attribution is a caption following the quotation');
     await tab.goto(origin + '/civilization/7/antiquity/ko-KR/civilizations/civilization-great-britain/');
     await tab.locator('[data-hydrated="true"]').waitFor();
     assert.ok(await tab.locator('article li > ul > li').count() > 0, 'Localized VII nested lists retain their hierarchy');
@@ -1368,19 +1373,37 @@ try {
     await tab.setViewportSize({ width: 390, height: 844 });
     await tab.goto(origin + '/civilization/6/gathering-storm/en-US/civilizations/leader-kublai-khan-mongolia/');
     await tab.locator('[data-hydrated="true"]').waitFor();
-    const quote = (await tab.locator('.facts blockquote').boundingBox())!;
+    const quote = (await tab.locator('.article-quote blockquote').boundingBox())!;
     const history = (await tab.locator('.article-history').boundingBox())!;
     const articleGap = await tab.locator('.article-layout').evaluate(element => parseFloat(getComputedStyle(element).rowGap));
     assert.equal(history.y - quote.y - quote.height, articleGap, 'Only the article gap separates the quote from history');
-    assert.equal(await tab.locator('.facts blockquote footer').count(), 0, 'An unattributed quote has no empty footer');
+    assert.equal(await tab.locator('.article-quote figcaption').count(), 0, 'An unattributed quote has no empty caption');
+    assert.equal(await tab.locator('aside.facts + figure.article-quote').count(), 1, 'The quote sits outside the Facts landmark');
     const textEdges = await tab.locator('.facts h2, .facts h3, .fact-row, .article-history h2, .article-history p')
       .evaluateAll(elements => elements.map(element => element.getBoundingClientRect().left));
     assert.ok(textEdges.every(edge => edge === textEdges[0]), 'Headings, facts and prose share a mobile text edge');
     const dividers = tab.locator('.facts hr:visible');
     assert.equal(await dividers.count(), 1, 'Only the interior native separator is visible');
     assert.equal(await dividers.evaluate(element => getComputedStyle(element).borderBlockStartWidth), '1px');
+    for (const [width, desktop] of [[390, false], [850, false], [851, true], [1440, true]] as const) {
+      await tab.setViewportSize({ width, height: 1000 });
+      const portrait = (await tab.locator('.article-portrait .portrait').boundingBox())!;
+      const quote = (await tab.locator('.article-quote').boundingBox())!;
+      const facts = (await tab.locator('.facts-panel').boundingBox())!;
+      assert.ok(portrait.y + portrait.height <= quote.y, 'The quote sits below the portrait');
+      if (desktop) {
+        assert.ok(Math.abs(quote.y - portrait.y - portrait.height - 12) < 1, 'Desktop leaves 12 px below the portrait artwork');
+        assert.ok(quote.y + quote.height <= facts.y, 'Desktop shows the quote before the facts');
+        assert.ok(await tab.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.article-quote'), {
+          x: portrait.x + portrait.width / 2, y: quote.y + 2,
+        }), 'The quote remains selectable where it overlaps the portrait stage');
+      } else {
+        assert.ok(facts.y + facts.height <= quote.y, 'Mobile shows the facts before the quote');
+      }
+    }
     await tab.setViewportSize(viewport);
     checks.push('VI Kublai Khan has aligned text, visible fact-group dividers and one gap between the quote and history');
+    checks.push('VI Kublai Khan shows the quote 12 px below the desktop portrait, above facts on desktop and below facts on mobile');
     await tab.goto(origin + '/civilization/6/gathering-storm/en-US/units/unit-settler/'); await tab.locator('[data-hydrated="true"]').waitFor();
     await checkChapterOrder(tab, '6');
     await tab.locator('.facts').getByText('Production Cost', { exact: true }).waitFor();
@@ -1511,7 +1534,7 @@ try {
       await tab.goto(origin + `/civilization/5/${profile}/en-US/technologies/tech-engineering/`);
       await tab.locator('[data-hydrated="true"]').waitFor();
       assert.doesNotMatch(await tab.locator('article').innerText(), /TXT_KEY_|\{@?\d/);
-      assert.doesNotMatch(await tab.locator('.facts blockquote').innerText(), /•|\[TAB\]/, 'Paragraph breaks must not turn into bullets');
+      assert.doesNotMatch(await tab.locator('.article-quote blockquote').innerText(), /•|\[TAB\]/, 'Paragraph breaks must not turn into bullets');
       assert.ok((await tab.request.get(new URL((await tab.locator('svg.portrait image').getAttribute('href'))!, origin).href)).ok());
     }
     await tab.goto(origin + '/civilization/5/brave-new-world/fr-FR/units/unit-caravan/');
