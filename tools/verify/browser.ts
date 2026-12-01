@@ -6,6 +6,7 @@ import { paths } from '../build/target.ts';
 import { editionStartHref, href, parseRoute, plain, pwaStartHref, type Catalog, type Image, type Library, type Page } from '../../src/app/model.ts';
 import type { InstalledPack } from '../../src/offline/packs.ts';
 import { checkNavigationRecovery } from './navigation-recovery.ts';
+import { checkStaticNavigation } from './static-navigation.ts';
 import { checkOfflineRecovery } from './offline-recovery.ts';
 import { checkPortraitNavigation } from './portrait-navigation.ts';
 const origin = process.env.PROTOTYPE_ORIGIN ?? 'http://127.0.0.1:4421';
@@ -754,6 +755,8 @@ async function checkLocalizedInterfaces(tab: import('playwright-core').Page) {
 try {
   await checkStaticEditionLinks();
   if (paths.target === 'all' || game === '6') {
+    await checkStaticNavigation(context.browser()!, origin);
+    checks.push('Before hydration, chapter links reach the static index, controls match their capabilities, and the enhanced picker preserves focus and Back');
     await checkClosedGroupArtwork();
     await checkNavigationRecovery(context.browser()!, origin);
     checks.push('Failed navigation retries the intended URL, history restores both directions, superseded requests are ignored, and portraits and mobile search react to changes');

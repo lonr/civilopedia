@@ -136,6 +136,7 @@ function uiError(cause: unknown, key: FailureKey): UiError {
 export default function App() {
   const initial = import.meta.env.SSR ? getRequestEvent()!.locals.page as Page : initialPage();
   const [page, setPage] = createSignal(initial);
+  const [pickersReady, setPickersReady] = createSignal(false);
   const [error, setError] = createSignal<UiError>(), [busy, setBusy] = createSignal(false), [hydrated, setHydrated] = createSignal(false);
   const [mobile, setMobile] = createSignal(false);
   const [showLoading, setShowLoading] = createSignal(false);
@@ -484,6 +485,11 @@ export default function App() {
     rememberVisit(page());
     void (async () => {
       if (!('popover' in HTMLElement.prototype)) await import('@oddbird/popover-polyfill');
+      const chapterFocused = document.activeElement?.matches('a#breadcrumb-chapter');
+      setPickersReady(true);
+      if (chapterFocused) requestAnimationFrame(() => {
+        if (document.activeElement === document.body) document.getElementById('breadcrumb-chapter')?.focus({ preventScroll: true });
+      });
       if (!('interestForElement' in HTMLButtonElement.prototype)) await import('interestfor');
     })();
     const dismissTooltips = () => dismissChapterTooltips();
@@ -618,8 +624,8 @@ export default function App() {
   const NavigationError = () => <p role="alert" class="error">{errorText(error()!)} <button onClick={() => retryNavigation?.()}>{ui('retry')}</button></p>;
   return <div class="app" data-game={route()?.game} data-release={library().version} data-hydrated={hydrated() ? 'true' : 'false'}>
     <a class="skip" href="#article-title">{ui('skipArticle')}</a>
-    <Show when={route() && page().catalog}><a class="skip skip-chapter" href="#breadcrumb-chapter" onClick={skipToChapter}>{ui('skipChapter')}</a></Show>
-    <header class="masthead"><div class="brand-group"><a class="brand-seal" href={homeLink()} aria-label={ui('home')}><img class="seal" src="/icons/icon-512.png" width="144" height="144" alt="" /></a><div class="brand-copy"><a class="brand" href={homeLink()}>{ui('brand')}</a><Show when={route()} fallback={<small class="brand-subtitle">{ui('homeSubtitle')}</small>}><div class="header-selectors">
+    <Show when={page().catalog?.sections.some(section => section.id === route()?.section)}><a class="skip skip-chapter" href="#breadcrumb-chapter" onClick={skipToChapter}>{ui('skipChapter')}</a></Show>
+    <header class="masthead"><div class="brand-group"><a class="brand-seal" href={homeLink()} aria-label={ui('home')}><img class="seal" src="/icons/icon-512.png" width="144" height="144" alt="" /></a><div class="brand-copy"><a class="brand" href={homeLink()}>{ui('brand')}</a><Show when={route()} fallback={<small class="brand-subtitle">{ui('homeSubtitle')}</small>}><Show when={hydrated()} fallback={<div class="header-context">{[displayGame(), currentEditionName()].filter(Boolean).join(' · ')}</div>}><div class="header-selectors">
       <label class="sr-only" for="game">{ui('game')}</label><select class="header-select" id="game" name="game" value={route()!.game} onChange={event => {
         const target = defaultRoute(event.currentTarget.value as Game);
         navigateFromSelect(event.currentTarget, route()!.game, editionStartHref(target, profileFor(library(), target)));
@@ -630,23 +636,23 @@ export default function App() {
         <button type="button">{profile() ? selectorEditionName(profile()!) : ''}</button>
         <For each={currentGame()?.profiles}>{edition => <option value={edition.id}>{selectorEditionName(edition)}</option>}</For>
       </select>
-    </div></Show></div></div><div class="header-actions"><Show when={route()} fallback={<div class="header-language home-language"><LanguageSelect id="home-language" /></div>}>
+    </div></Show></Show></div></div><Show when={hydrated()}><div class="header-actions"><Show when={route()} fallback={<div class="header-language home-language"><LanguageSelect id="home-language" /></div>}>
       <Show when={profile()}><div class="header-language"><LanguageSelect id="language" /></div></Show>
-    </Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></header>
+    </Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></Show></header>
     <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label={ui('chapters')}><For each={primarySections()}>{section => <ChapterLink url={chapterSwitchLink(section)} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
     <div class={route() && page().catalog ? 'workspace' : 'landing'}>
-      <Show when={!mobile() && route() && page().catalog}><Rail><ArticleNavigator route={route()!} catalog={page().catalog!} navigation={navigation} labels={searchLabels()} /></Rail></Show>
+      <Show when={!mobile() && route() && page().catalog}><Rail><ArticleNavigator interactive={hydrated()} route={route()!} catalog={page().catalog!} navigation={navigation} labels={searchLabels()} /></Rail></Show>
       <main>
         <p class="navigation-status" role="status">{settingsOpen() ? '' : loadingText()}</p>
         <Show when={error() && !settingsOpen()}><NavigationError /></Show>
         <Show when={route()}>
-          <Breadcrumb mobile={mobile()} route={route()!} catalog={page().catalog} chapterLink={chapterSwitchLink} chapterState={chapterState} chapterLabel={page().article?.section ?? currentEditionName()} title={title()}
+          <Breadcrumb ready={pickersReady()} mobile={mobile()} route={route()!} catalog={page().catalog} chapterLink={chapterSwitchLink} chapterState={chapterState} chapterLabel={page().article?.section ?? currentEditionName()} title={title()}
               labels={{ breadcrumb: ui('breadcrumb'), browse: ui('browse'), chapter: ui('chapter'), entry: ui('entry'), search: ui('search'), searchTab: ui('searchTab'), close: ui('close') }}
               onMobileDismiss={dismissMobileNavigation} rememberSearchScroll={navigation.rememberSearchScroll} mobileStatus={() => <>
                 <p class="navigation-status" role="status">{loadingText()}</p>
                 <Show when={error()}><NavigationError /></Show>
               </>}
-              mobileArticles={(browseOnly, onSearch) => <ArticleNavigator mobile browseOnly={browseOnly()} onSearch={onSearch}
+              mobileArticles={(browseOnly, onSearch) => <ArticleNavigator interactive mobile browseOnly={browseOnly()} onSearch={onSearch}
                 route={route()!} catalog={page().catalog} navigation={navigation} labels={searchLabels()} />} />
         </Show>
         <div aria-busy={busy() ? 'true' : 'false'}>
