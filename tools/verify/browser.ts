@@ -1349,6 +1349,22 @@ try {
     assert.equal(await tab.locator('article ul.text-list > li').count(), 2, 'VI line-start bullets become semantic items');
     assert.equal(await tab.locator('article p ul').count(), 0);
     checks.push('VI coal power plant renders line-start icon bullets as a list');
+    for (const ruleset of ['standard', 'rise-and-fall', 'gathering-storm']) {
+      await tab.goto(`${origin}/civilization/6/${ruleset}/en-US/features/feature-floodplains/`);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      const facts = tab.locator('.facts');
+      const appeal = facts.locator('.fact-row').filter({ hasText: 'Appeal to Adjacent Tiles: -1' });
+      assert.equal(await appeal.textContent(), 'Appeal to Adjacent Tiles: -1');
+      assert.equal(await appeal.locator('svg').count(), 0);
+      assert.equal(await facts.locator('.fact-row').filter({ hasText: 'Food' }).locator('svg').count(), 1);
+      await facts.getByRole('link', { name: 'Wheat', exact: true }).waitFor();
+    }
+    await tab.goto(origin + '/civilization/6/gathering-storm/en-US/unitpromotions/promotion-close-air-support/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    const prerequisite = tab.locator('.facts').getByRole('link', { name: 'Box Formation', exact: true });
+    assert.match((await prerequisite.getAttribute('href'))!, /\/unitpromotions\/promotion-box-formation\/$/);
+    assert.equal(await prerequisite.locator('svg').count(), 0);
+    checks.push('VI Facts rows omit decorative bullets across rulesets and preserve yields and links');
     await tab.setViewportSize({ width: 390, height: 844 });
     await tab.goto(origin + '/civilization/6/gathering-storm/en-US/civilizations/leader-kublai-khan-mongolia/');
     await tab.locator('[data-hydrated="true"]').waitFor();

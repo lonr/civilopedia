@@ -179,7 +179,18 @@ export default function App() {
     }
     return { body, history };
   });
-  const factGroups = createMemo(() => groupByHeading(page().article?.facts ?? []));
+  const factGroups = createMemo(() => {
+    const facts = page().article?.facts ?? [];
+    if (route()?.game !== '6') return groupByHeading(facts);
+
+    // The Facts panel already gives each label its own row, including in saved editions.
+    return groupByHeading(facts.map(box => ({
+      ...box,
+      rows: box.rows.map(row => row.kind === 'text'
+        ? { ...row, text: row.text.replace(/^\s*\[ICON_BULLET\]\s*/i, '') }
+        : row),
+    })));
+  });
   const messages = createMemo(() => pageMessages(page()));
   const ui = <K extends keyof ReturnType<typeof pageMessages>,>(key: K) => messages()[key];
   const websiteSourceLicense = () => ui('websiteSourceLicense').split(/(\{source\}|CC BY-NC-SA 4\.0)/u);
