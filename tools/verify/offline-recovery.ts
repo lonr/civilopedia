@@ -4,8 +4,38 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Browser } from 'playwright-core';
 
+const warriorPath = '/civilization/6/gathering-storm/en-US/units/unit-warrior/';
+
+export async function checkUnavailableOfflineStorage(browser: Browser, origin: string) {
+  for (const missing of ['serviceWorker', 'caches'] as const) {
+    const context = await browser.newContext();
+    try {
+      await context.addInitScript(key => {
+        Reflect.deleteProperty(key === 'serviceWorker' ? Navigator.prototype : window, key);
+      }, missing);
+      const tab = await context.newPage();
+      await tab.goto(origin + warriorPath);
+      await tab.getByRole('button', { name: 'Settings', exact: true }).click();
+      const save = tab.getByRole('button', { name: 'Save this edition', exact: true });
+      await save.waitFor();
+      assert.equal(await save.isDisabled(), true);
+      await tab.locator('.download-status').getByText('Offline saving is unavailable in this browser or session.', { exact: true }).waitFor();
+      await tab.locator('#settings-language').selectOption('de-DE');
+      await tab.waitForURL('**/de-DE/**');
+      await tab.locator('.download-status').getByText('Das Speichern zum Offline-Lesen ist in diesem Browser oder dieser Sitzung nicht verfügbar.', { exact: true }).waitFor();
+      await tab.getByRole('button', { name: 'Schließen', exact: true }).click();
+      await tab.getByRole('heading', { level: 1, name: 'Krieger', exact: true }).waitFor();
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 export async function checkOfflineRecovery(browser: Browser, upstream: string, version: string) {
   const nextVersion = version.replace(/^./, initial => initial === '0' ? '1' : '0');
+  let shellStarted!: () => void, releaseShell!: () => void;
+  const requestedShell = new Promise<void>(resolve => { shellStarted = resolve; });
+  const heldShell = new Promise<void>(resolve => { releaseShell = resolve; });
   let manifestStarted!: () => void, releaseManifest!: () => void;
   const requestedManifest = new Promise<void>(resolve => { manifestStarted = resolve; });
   const heldManifest = new Promise<void>(resolve => { releaseManifest = resolve; });
@@ -16,6 +46,8 @@ export async function checkOfflineRecovery(browser: Browser, upstream: string, v
     try {
       const pathname = new URL(request.url!, upstream).pathname;
       if (failShell && pathname === '/offline/') {
+        shellStarted();
+        await heldShell;
         response.writeHead(503).end('Temporary shell failure');
         return;
       }
@@ -42,7 +74,7 @@ export async function checkOfflineRecovery(browser: Browser, upstream: string, v
     gateway.listen(0, '127.0.0.1');
     await once(gateway, 'listening');
     const origin = 'http://127.0.0.1:' + (gateway.address() as AddressInfo).port;
-    const warrior = origin + '/civilization/6/gathering-storm/en-US/units/unit-warrior/';
+    const warrior = origin + warriorPath;
     const tab = await context.newPage();
     const settings = tab.getByRole('button', { name: 'Settings', exact: true });
     const save = tab.getByRole('button', { name: 'Save this edition', exact: true });
@@ -51,6 +83,10 @@ export async function checkOfflineRecovery(browser: Browser, upstream: string, v
     await tab.goto(warrior);
     await tab.locator('[data-hydrated="true"]').waitFor();
     await settings.click();
+    await tab.locator('.download-status').getByText('Preparing offline storage…', { exact: true }).waitFor();
+    assert.equal(await save.isDisabled(), true);
+    await requestedShell;
+    releaseShell();
     const retry = tab.getByRole('button', { name: 'Retry offline setup' });
     await retry.waitFor();
     assert.equal(await save.isDisabled(), true);
@@ -91,6 +127,7 @@ export async function checkOfflineRecovery(browser: Browser, upstream: string, v
     await settings.click();
     await tab.locator('.saved-downloads').getByRole('link', { name: /Gathering Storm/ }).waitFor();
   } finally {
+    releaseShell();
     releaseManifest();
     await context.close();
     gateway.close();

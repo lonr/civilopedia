@@ -141,7 +141,8 @@ export default function App() {
   const [mobile, setMobile] = createSignal(false);
   const [showLoading, setShowLoading] = createSignal(false);
   const [saved, setSaved] = createSignal<InstalledPack[]>([]), [download, setDownload] = createSignal(false), [progress, setProgress] = createSignal(0);
-  const [shellReady, setShellReady] = createSignal(false), [online, setOnline] = createSignal(true);
+  const [offlineSetup, setOfflineSetup] = createSignal<'unavailable' | 'preparing' | 'waiting' | 'ready'>('unavailable');
+  const [online, setOnline] = createSignal(true);
   const [downloadStatus, setDownloadStatus] = createSignal<'ready' | 'agesSaved'>();
   const [setupError, setSetupError] = createSignal<UiError>(), [downloadError, setDownloadError] = createSignal<UiError>();
   const [settingsOpen, setSettingsOpen] = createSignal(false);
@@ -431,16 +432,31 @@ export default function App() {
   }
   const downloadSummary = () => route() ? library().downloads[packId(route()!)] : undefined;
   const allAgesSaved = () => route()?.game === '7' && viiAges.every(age => saved().some(pack => pack.id === `7/${age}/${route()!.locale}`));
+  const shellReady = () => offlineSetup() === 'ready';
+  const setupMessage = () => {
+    if (!downloadSummary() || setupError()) return '';
+    switch (offlineSetup()) {
+      case 'unavailable': return ui('offlineSetupUnavailable');
+      case 'preparing': return ui('offlineSetupPreparing');
+      case 'waiting': return ui('offlineSetupNeedsConnection');
+      case 'ready': return '';
+    }
+  };
+  function offlineStorageAvailable() {
+    try { return import.meta.env.PROD && !!navigator.serviceWorker && !!window.caches; }
+    catch { return false; }
+  }
   async function prepareOffline() {
-    if (!import.meta.env.PROD || !('serviceWorker' in navigator) || !('caches' in window) || setupController) return;
+    if (setupController || !offlineStorageAvailable()) return;
     const pending = setupController = new AbortController();
     setSetupError(undefined);
+    setOfflineSetup('preparing');
     try {
       const ready = await setupOffline(library().version, pending.signal);
-      if (!pending.signal.aborted) setShellReady(ready);
+      if (!pending.signal.aborted) setOfflineSetup(ready ? 'ready' : 'waiting');
     } catch (failure) {
       if (!pending.signal.aborted) {
-        setShellReady(false);
+        setOfflineSetup('waiting');
         setSetupError(uiError(failure, 'setupFailed'));
       }
     } finally { setupController = null; }
@@ -575,7 +591,7 @@ export default function App() {
         if (navigator.serviceWorker.controller) location.reload();
       }).catch(failure => setSetupError(uiError(failure, 'setupFailed')));
     }
-    if (import.meta.env.PROD && 'serviceWorker' in navigator && 'caches' in window) {
+    if (offlineStorageAvailable()) {
       void prepareOffline();
       void installedPacks().then(setSaved).catch(failure => setDownloadError(uiError(failure, 'storageFailed')));
     }
@@ -777,7 +793,6 @@ export default function App() {
           </section>
         </Show>
         <Show when={error() && settingsOpen()}><NavigationError /></Show>
-        <Show when={setupError() && settingsOpen()}><p role="alert" class="error">{errorText(setupError()!)} <button disabled={!online()} onClick={() => void prepareOffline()}>{ui('retrySetup')}</button></p></Show>
         <Show when={downloadError() && settingsOpen()}><p role="alert" class="error">{errorText(downloadError()!)}</p></Show>
         <section class="downloads" aria-labelledby="downloads-title">
           <h3 id="downloads-title">{ui('offline')}</h3>
@@ -786,8 +801,9 @@ export default function App() {
             <p class="download-edition">{displayGame()} · {route()!.game === '7' ? currentGame()?.profiles.map(editionName).join(' · ') : currentEditionName()} · {profile()?.locales.find(locale => locale.id === route()!.locale)?.name}</p>
             <Show when={downloadSummary()}>{summary => <div class="download-summary"><p>{countLabel('fileCount', summary().files)} · {sizeLabel(summary().bytes)}</p><button disabled={!shellReady() || download()} onClick={() => void saveEdition()}>{ui(route()?.game === '7' ? 'downloadGame' : 'download')}</button></div>}</Show>
           </Show>
+          <Show when={setupError() && settingsOpen()}><p role="alert" class="error">{errorText(setupError()!)} <Show when={offlineSetup() !== 'unavailable'}><button disabled={!online()} onClick={() => void prepareOffline()}>{ui('retrySetup')}</button></Show></p></Show>
           <Show when={download()}><div class="download-progress"><progress max="1" value={progress()} aria-label={ui('offline')} /><button onClick={() => controller?.abort()}>{ui('cancel')}</button></div></Show>
-          <p class="download-status" role="status">{download() ? `${ui('downloading')} ${progressLabel()}` : downloadStatus() || allAgesSaved() ? ui(downloadStatus() ?? 'agesSaved') : ''}</p>
+          <p class="download-status" role="status">{download() ? `${ui('downloading')} ${progressLabel()}` : setupMessage() || (downloadStatus() || allAgesSaved() ? ui(downloadStatus() ?? 'agesSaved') : '')}</p>
           <div class="saved-downloads">
             <h4>{ui('saved')}</h4>
             <Show when={!saved().length}><p>{ui('noneSaved')}</p></Show>

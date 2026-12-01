@@ -7,7 +7,7 @@ import { editionStartHref, href, parseRoute, plain, pwaStartHref, type Catalog, 
 import type { InstalledPack } from '../../src/offline/packs.ts';
 import { checkNavigationRecovery } from './navigation-recovery.ts';
 import { checkStaticNavigation } from './static-navigation.ts';
-import { checkOfflineRecovery } from './offline-recovery.ts';
+import { checkOfflineRecovery, checkUnavailableOfflineStorage } from './offline-recovery.ts';
 import { checkPortraitNavigation } from './portrait-navigation.ts';
 const origin = process.env.PROTOTYPE_ORIGIN ?? 'http://127.0.0.1:4421';
 const reportPath = resolve(paths.reports, 'browser-report.json');
@@ -760,8 +760,10 @@ try {
     await checkClosedGroupArtwork();
     await checkNavigationRecovery(context.browser()!, origin);
     checks.push('Failed navigation retries the intended URL, history restores both directions, superseded requests are ignored, and portraits and mobile search react to changes');
+    await checkUnavailableOfflineStorage(context.browser()!, origin);
+    checks.push('Missing service workers or Cache Storage explain why offline saving is unavailable in both English and German');
     await checkOfflineRecovery(context.browser()!, origin, library.version);
-    checks.push('Offline setup can retry, manifest cancellation completes promptly, and saved content survives service-worker release activation');
+    checks.push('Offline setup reports preparation and can retry, manifest cancellation completes promptly, and saved content survives service-worker release activation');
   }
   let tab = await context.newPage(); observe(tab);
   if (paths.target === 'all' || game === '6') {
