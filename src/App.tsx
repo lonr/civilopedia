@@ -232,6 +232,16 @@ export default function App() {
     return match ? articleHref(next, match) : editionStartHref(next, profileFor(library(), next));
   }
   const itemLink = (path: string) => articleHref(route()!, path);
+  function adjacentEntryName(entry: { path: string; name: string }) {
+    const name = plain(entry.name);
+    const [sectionId, id] = entry.path.split('/');
+    const current = route();
+    if (sectionId === current?.section || current?.game === '5') return name;
+    // Concepts uses its intro route for the distinct Getting Started title.
+    if (sectionId === 'concepts' || !/(^|-)intro$/.test(id)) return name;
+    const chapter = plain(page().catalog?.sections.find(section => section.id === sectionId)?.name ?? '');
+    return chapter && chapter !== name ? `${chapter} — ${name}` : name;
+  }
   // Chapter overview routes are reserved for future trees and other chapter tools.
   const chapterLink = (section: Catalog['sections'][number]) => section.items[0] ? itemLink(section.items[0].path) : href({ ...route()!, section: section.id, id: '' });
   function chapterArticle(section: Catalog['sections'][number], target: Route): Route {
@@ -671,13 +681,13 @@ export default function App() {
               <Show when={adjacent().previous}>{entry => (
                 <a rel="prev" href={itemLink(entry().path)}>
                   <span class="entry-direction"><span aria-hidden="true">← </span>{ui('previousEntry')}</span>
-                  <EntryLabel name={plain(entry().name)} portrait={entry().portrait} />
+                  <EntryLabel name={adjacentEntryName(entry())} portrait={entry().portrait} />
                 </a>
               )}</Show>
               <Show when={adjacent().next}>{entry => (
                 <a rel="next" href={itemLink(entry().path)}>
                   <span class="entry-direction">{ui('nextEntry')}<span aria-hidden="true"> →</span></span>
-                  <EntryLabel name={plain(entry().name)} portrait={entry().portrait} />
+                  <EntryLabel name={adjacentEntryName(entry())} portrait={entry().portrait} />
                 </a>
               )}</Show>
             </nav>

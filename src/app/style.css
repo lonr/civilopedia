@@ -224,6 +224,7 @@ h1 { font-size: 54px; font-weight: bold; color: #ffe6aa; }
   border-radius: 3px;
   overflow-wrap: anywhere;
 }
+.adjacent-entries .entry-label { min-block-size: var(--breadcrumb-icon-size); }
 .adjacent-entries a[rel="next"] { grid-column: 2; text-align: end; }
 .adjacent-entries a[rel="next"] .entry-label { justify-content: flex-end; }
 .adjacent-entries a:hover { border-color: var(--gold); }
