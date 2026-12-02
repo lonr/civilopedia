@@ -7,7 +7,9 @@ import { parseRoute, profileFor, href, catalogVariantPath, packId, siteMessagesP
 import { downloadRoutes } from '../../src/offline/packs.ts';
 import { paths } from '../build/target.ts';
 import { assertInlineIcons } from '../data/inline-icons.ts';
-const root = resolve(paths.client);
+const [artifact = paths.client, ...extra] = process.argv.slice(2);
+assert.equal(extra.length, 0, 'Expected at most one client artifact directory');
+const root = resolve(artifact);
 const library: Library = JSON.parse(readFileSync(`${paths.public}/library.json`, 'utf8'));
 const siteMessages: Record<string, UiStrings> = JSON.parse(readFileSync(resolve(root, '.' + siteMessagesPath(library.version)), 'utf8'));
 const routes: string[] = JSON.parse(readFileSync(`${paths.generated}/routes.json`, 'utf8'));

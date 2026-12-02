@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { paths } from './target.ts';
 const start = performance.now();
 const stages: Record<string, number> = {};
@@ -9,6 +9,9 @@ for (const [name, command, args] of [
   ['prerender', process.execPath, ['tools/build/prerender.ts']],
   ['verify', process.execPath, ['tools/verify/build.ts']],
 ] as const) {
+  if (name === 'compile') {
+    for (const output of [paths.client, paths.server]) rmSync(output, { recursive: true, force: true });
+  }
   const before = performance.now();
   const result = spawnSync(command, [...args], { stdio: 'inherit', env: process.env });
   if (result.error) throw result.error;

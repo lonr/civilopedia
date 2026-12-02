@@ -57,7 +57,7 @@ BUILD_GAME=7 pnpm deploy:assets --dry-run
 BUILD_GAME=7 pnpm deploy:assets
 ```
 
-Configure the selected account and production domain before release. `deploy:assets` runs the full static verifier, selects the matching Wrangler environment and uploads the existing build. Retain the corresponding generated inventories alongside the client candidate for later verification.
+Configure the selected account and production domain before release. `deploy:assets` copies the selected build to a private temporary directory, runs the full static verifier on that copy and passes the same directory to the matching Wrangler environment. The copy requires temporary disk space on filesystems without copy-on-write support. Retain the corresponding generated inventories alongside the client candidate for later verification.
 
 Each origin serves `/`, `/offline/`, `/sw.js`, `/library.json`, `/content/`, `/media/`, `/assets/`, `/manifest.webmanifest` and `/robots.txt`. Builds with indexing enabled also emit sitemaps. Canonical and language alternate URLs use the target's `SITE_URL`. The home page lists the included games. Service-worker scope, Cache Storage and the installed-edition registry are isolated by origin. Test previews on distinct ports or origins, or clear site data before switching the same port between scopes.
 

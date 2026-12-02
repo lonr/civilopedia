@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -43,9 +43,9 @@ test('release gate rejects invalid manifests, unlisted files and invalid HTML as
   }
   renderPage('/assets/site.css');
   const manifest = client + base + '/pack.json';
-  function verify(failure?: RegExp) {
+  function verify(failure?: RegExp, artifact?: string) {
     const script = fileURLToPath(new URL('../../tools/verify/build.ts', import.meta.url));
-    const result = spawnSync(process.execPath, [script], { cwd: root, encoding: 'utf8', env: { ...process.env, BUILD_GAME: 'all', CIVILOPEDIA_DEV: '0' } });
+    const result = spawnSync(process.execPath, [script, ...(artifact ? [artifact] : [])], { cwd: root, encoding: 'utf8', env: { ...process.env, BUILD_GAME: 'all', CIVILOPEDIA_DEV: '0' } });
     if (failure) {
       assert.equal(result.status, 1, result.stderr);
       assert.match(result.stderr, failure);
@@ -53,6 +53,11 @@ test('release gate rejects invalid manifests, unlisted files and invalid HTML as
   }
   json(manifest, pack);
   verify();
+  cpSync(join(root, client), join(root, 'upload'), { recursive: true });
+  writeFileSync(join(root, 'upload', '.DS_Store'), '');
+  verify(/Unexpected deployed file: .*upload\/\.DS_Store/, 'upload');
+  rmSync(join(root, 'upload', '.DS_Store'));
+  verify(undefined, 'upload');
   const report = JSON.parse(readFileSync(join(root, 'artifacts/solid/build-report.json'), 'utf8'));
   assert.deepEqual(report.inventories, { '6/standard': 0 });
   renderPage('/assets/missing.css');
