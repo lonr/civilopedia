@@ -1,6 +1,6 @@
 import { createSignal, createMemo, createUniqueId, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
-import { href, articleHref, editionStartHref, homeHref, pwaStartHref, libraryLocales, pageLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
+import { href, articleHref, editionStartHref, homeHref, pwaStartHref, thirdPartyNotices, libraryLocales, pageLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
 import { formatCount, gameName, pageHeading, pageMessages, profileName } from './app/localization';
 import { updatePageMetadata } from './app/page-metadata';
 import RichText, { GameImage, RichTextBlocks } from './app/RichText';
@@ -793,7 +793,7 @@ export default function App() {
             if (part === '{source}') return <a href="https://github.com/lonr/civilopedia">{ui('websiteSource')}</a>;
             if (part === 'CC BY-NC-SA 4.0') return <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">{part}</a>;
             return part;
-          }}</For></p>
+          }}</For>{import.meta.env.PROD && <> · <a href={thirdPartyNotices} lang="en">Third-party notices</a></>}</p>
         </footer>
       </main>
     </div>

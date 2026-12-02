@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { paths } from '../build/target.ts';
 const root = resolve(paths.client);
-const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.xml': 'application/xml', '.webmanifest': 'application/manifest+json' };
+const types: Record<string, string> = { '.txt': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.xml': 'application/xml', '.webmanifest': 'application/manifest+json' };
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url!, 'http://localhost'), path = decodeURIComponent(url.pathname);

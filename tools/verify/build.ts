@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
-import { parseRoute, profileFor, href, catalogVariantPath, packId, siteMessagesPath, type Article, type Page, type Pack, type Library, type Catalog, type UiStrings } from '../../src/app/model.ts';
+import { parseRoute, profileFor, href, catalogVariantPath, packId, siteMessagesPath, thirdPartyNotices, type Article, type Page, type Pack, type Library, type Catalog, type UiStrings } from '../../src/app/model.ts';
 import { downloadRoutes } from '../../src/offline/packs.ts';
 import { paths } from '../build/target.ts';
 import { assertInlineIcons } from '../data/inline-icons.ts';
@@ -51,6 +51,12 @@ const packs = expectedPacks.map(expectedPack => {
 });
 for (const file of files) assert.ok(permitted.delete(file), `Unexpected deployed file: ${file}`);
 assert.equal(permitted.size, 0, `Missing deployed file: ${permitted.values().next().value}`);
+assert.equal(readFileSync(root + thirdPartyNotices, 'utf8'), readFileSync(paths.generated + thirdPartyNotices, 'utf8'),
+  'Deployed third-party notices differ from the client bundle notices');
+const worker = readFileSync(resolve(root, 'sw.js'), 'utf8');
+assert.ok(worker.includes(`const RELEASE = '${library.version}';`), 'Service worker release mismatch');
+const shellAssets: string[] = JSON.parse(worker.match(/^const SHELL_ASSETS = (.*);$/m)?.[1] ?? '[]');
+assert.ok(shellAssets.includes(thirdPartyNotices), 'Third-party notices missing from the offline shell');
 if (paths.target !== 'all') {
   for (const route of routes) assert.ok(!parseRoute(route) || parseRoute(route)!.game === paths.target);
   for (const file of files) {

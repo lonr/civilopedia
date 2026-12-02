@@ -55,6 +55,7 @@ export function libraryLocales(library: Library) {
   return locales;
 }
 export const homeHref = (locale: string) => locale === 'en-US' ? '/' : '/?lang=' + encodeURIComponent(locale);
+export const thirdPartyNotices = '/third-party-notices.txt';
 export const pwaStartHref = '/?source=pwa';
 export const pageLocale = (page: Page) => page.route?.locale ?? page.homeLocale ?? 'en-US';
 export const contentBase = (library: Pick<Library, 'version'>, route: Route) => `/content/${library.version}/${route.game}/${route.profile}/${route.locale}`;

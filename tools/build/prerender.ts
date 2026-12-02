@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { parseRoute, profileFor, siteMessagesPath, type Library } from '../../src/app/model.ts';
+import { parseRoute, profileFor, siteMessagesPath, thirdPartyNotices, type Library } from '../../src/app/model.ts';
 import { paths } from './target.ts';
 import { renderServiceWorker } from './release.ts';
 const { handleRequest } = await import(pathToFileURL(resolve(paths.server, 'server.js')).href);
@@ -26,7 +26,7 @@ assert.equal(notFound.status, 404); writeFileSync(`${paths.client}/404.html`, aw
 const compilerFiles: string[] = JSON.parse(readFileSync(`${paths.generated}/compiler-files.json`, 'utf8'));
 const assets = compilerFiles.filter(file => file.startsWith('assets/') && /\.(?:js|css|webp)$/.test(file)).map(file => '/' + file);
 const shellFiles = ['/404.html', '/sw.js', '/robots.txt'];
-const shell = ['/offline/', '/library.json', siteMessagesPath(library.version), '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', ...assets];
+const shell = ['/offline/', '/library.json', siteMessagesPath(library.version), '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', thirdPartyNotices, ...assets];
 writeFileSync(`${paths.client}/sw.js`, renderServiceWorker(library.version, shell));
 if (library.site && !library.noindex) {
   const sitemapPaths = routes.filter(path => {
