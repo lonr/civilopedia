@@ -9,13 +9,15 @@ class NativePanelTests(unittest.TestCase):
     def test_chapter_introductions_retain_all_native_explanatory_blocks(self):
         panels = NativePanels({})
         capture = SimpleNamespace(controls=SimpleNamespace(HomePageBlurbLabel=SimpleNamespace(text='{TXT_KEY_OPENING}')),
+                                  portraitSource=None, portrait={'atlas': 'TECH_ATLAS_1', 'index': 47},
                                   homepageBlocks={1: SimpleNamespace(BBTextHeader=SimpleNamespace(text='{TXT_KEY_HEADING}'),
                                                                    BBTextLabel=SimpleNamespace(text='{TXT_KEY_BODY}'))})
         panels.lua = SimpleNamespace(globals=lambda: SimpleNamespace(begin_native_homepage=lambda category: capture))
-        page = {}
+        page = {'textFields': {}}
         panels.capture_homepage(page, 3)
+        self.assertEqual(page['textFields']['Quote'], 'TXT_KEY_OPENING')
+        self.assertEqual(page['artwork'], capture.portrait)
         self.assertEqual(page['chapters'], [
-            {'title': '', 'paragraphs': ['TXT_KEY_OPENING']},
             {'title': 'TXT_KEY_HEADING', 'paragraphs': ['TXT_KEY_BODY']},
         ])
 

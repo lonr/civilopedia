@@ -17,7 +17,7 @@ const sources = Object.fromEntries(Object.entries(profiles).map(([id, inventory]
 ]));
 const strings = (value: unknown): string[] => typeof value === 'string' ? [value] : Array.isArray(value) ? value.flatMap(strings) : value && typeof value === 'object' ? Object.values(value).flatMap(strings) : [];
 const checkedImages = new Map<string, string>();
-let articles = 0, chapters = 0, artwork = 0, fallbackPages = 0, nativePanels = 0;
+let articles = 0, chapters = 0, artwork = 0, homePages = 0, fallbackPages = 0, nativePanels = 0;
 for (const path of routes.filter(path => path.startsWith('/civilization/5/'))) {
   const html = readFileSync(resolve(paths.client, '.' + path, 'index.html'), 'utf8');
   const page: Page = JSON.parse(html.match(/<script[^>]*id="page-data"[^>]*>([\s\S]*?)<\/script>/)![1]);
@@ -39,7 +39,26 @@ for (const path of routes.filter(path => path.startsWith('/civilization/5/'))) {
   assert.equal(game?.profiles.find(profile => profile.id === route.profile)?.status, 'pilot', path);
   if (coverage[route.profile].locales[route.locale.replaceAll('-', '_')].missingKeys.length === 0) assert.ok(!article.notices.some(text => text.includes('English fallback')), `Unexpected fallback in complete locale: ${path}`);
   if (article.notices.some(text => text.includes('English fallback'))) fallbackPages++;
-  const request = portraits[route.profile][source.key];
+  const profileArt = portraits[route.profile];
+  if (source.section === 'home') {
+    assert.equal(article.quotes.length, 1, path);
+    assert.ok(article.quotes[0].text.trim(), path);
+    assert.ok(article.portrait, path);
+    const portrait = html.indexOf('class="article-portrait"');
+    const quote = html.indexOf('<blockquote>');
+    assert.ok(portrait >= 0 && portrait < quote && quote < html.indexOf('class="article-copy article-body"'), path);
+    if (source.portraitCandidates) {
+      const expected = new Set(source.portraitCandidates.map((key: string) => {
+        const { src, ...geometry } = profileArt[key];
+        return JSON.stringify([src.split('/')[1].split('.')[0], geometry]);
+      }));
+      assert.ok(article.portraitChoices && article.portraitChoices.length > 1, path);
+      assert.deepEqual(new Set(article.portraitChoices.map(({ src, ...geometry }) =>
+        JSON.stringify([src.split('/').at(-1)!.split('.')[0], geometry]))), expected, path);
+    }
+    homePages++;
+  }
+  const request = profileArt[source.portraitCandidates?.[0] ?? source.key];
   if (request) {
     assert.ok(article.portrait, path);
     const { src, ...geometry } = article.portrait;
@@ -56,12 +75,15 @@ for (const path of routes.filter(path => path.startsWith('/civilization/5/'))) {
       assert.equal(rendered[2].match(/\bhref="([^"]*)"/)?.[1], src, `Portrait SVG image: ${path}`);
       assert.equal(rendered[2].match(/\bwidth="([^"]*)"/)?.[1], String(width), `Portrait SVG image width: ${path}`);
       assert.equal(rendered[2].match(/\bheight="([^"]*)"/)?.[1], String(height), `Portrait SVG image height: ${path}`);
+    } else if (source.section === 'home') {
+      const rendered = html.match(/<figure\b[^>]*\bclass="article-portrait"[^>]*>\s*<img\b[^>]*\bsrc="([^"]*)"/);
+      assert.equal(rendered?.[1], src, `Fixed home portrait: ${path}`);
     }
     artwork++;
   }
   articles++; chapters += article.chapters.length;
 }
 assert.equal(articles, Object.values(profiles).reduce((count: number, inventory: any) => count + inventory.pageCount * 5, 0));
-const report = { articles, chapters, nativePanels, artwork, fallbackPages, unresolvedTokens: 0, preview: true, noindex: true };
+const report = { articles, chapters, homePages, nativePanels, artwork, fallbackPages, unresolvedTokens: 0, preview: true, noindex: true };
 writeFileSync(`${paths.reports}/civ5-pages.json`, JSON.stringify(report, null, 2) + '\n');
 console.log(report);

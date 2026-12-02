@@ -8,7 +8,7 @@ export type Article = {
   path: string; identity: string; title: string; section: string;
   chapters: { title: string; subtitle?: string; paragraphs: string[]; history?: true }[];
   facts: { title: string; rows: Fact[] }[]; quotes: { text: string; author?: string }[];
-  portrait?: Image; icons: Record<string, Image>; notices: string[];
+  portrait?: Image; portraitChoices?: Image[]; icons: Record<string, Image>; notices: string[];
 };
 export type Item = { path: string; identity: string; name: string; group: string; variants: Partial<Record<string, true | string>>; portrait?: Image };
 type AdjacentEntry = Pick<Item, 'path' | 'name' | 'portrait'>;

@@ -25,6 +25,15 @@ function groupByHeading<T extends { title: string }>(items: T[]) {
   return groups;
 }
 
+function ArticleQuotes(props: Pick<Article, 'quotes' | 'icons'>) {
+  return <For each={props.quotes}>{quote => (
+    <figure class="article-quote">
+      <blockquote><RichText text={quote.text} icons={props.icons} /></blockquote>
+      <Show when={quote.author}><figcaption>{quote.author}</figcaption></Show>
+    </figure>
+  )}</For>;
+}
+
 function ArticleChapters(props: { chapters: Article['chapters']; title: string; game: Game; icons: Article['icons']; labelIcon?: IconLabel }) {
   const groups = createMemo(() => groupByHeading(props.chapters));
   return <For each={groups()}>{group => {
@@ -136,6 +145,7 @@ function uiError(cause: unknown, key: FailureKey): UiError {
 export default function App() {
   const initial = import.meta.env.SSR ? getRequestEvent()!.locals.page as Page : initialPage();
   const [page, setPage] = createSignal(initial);
+  const [portraitIndex, setPortraitIndex] = createSignal(0);
   const [pickersReady, setPickersReady] = createSignal(false);
   const [error, setError] = createSignal<UiError>(), [busy, setBusy] = createSignal(false), [hydrated, setHydrated] = createSignal(false);
   const [mobile, setMobile] = createSignal(false);
@@ -169,6 +179,20 @@ export default function App() {
   }
   const library = () => page().library;
   const route = () => page().route;
+  const portrait = () => {
+    const article = page().article;
+    return article?.portraitChoices?.[portraitIndex()] ?? article?.portrait;
+  };
+  const civ5Home = () => route()?.game === '5' && page().article?.identity.startsWith('FrontPage/');
+  function choosePortrait(article: Page['article'], previous = -1) {
+    const count = article?.portraitChoices?.length ?? 0;
+    if (count < 2) {
+      setPortraitIndex(0);
+      return;
+    }
+    const index = Math.floor(Math.random() * (previous === -1 ? count : count - 1));
+    setPortraitIndex(previous !== -1 && index >= previous ? index + 1 : index);
+  }
   const locale = () => pageLocale(page());
   const homeLocales = libraryLocales(initial.library);
   const homeOptions = [...homeLocales.values()];
@@ -366,6 +390,7 @@ export default function App() {
       const nextPage: Page = { route: next, homeLocale, library: library(), ...content, status: 200, messages: fallbackMessages };
       chapterState.saveBrowseList();
       rememberVisit(nextPage);
+      choosePortrait(nextPage.article, same && nextPage.article?.path === page().article?.path ? portraitIndex() : -1);
       setPage(nextPage);
       document.title = pageTitle(nextPage);
       document.documentElement.lang = pageLocale(nextPage);
@@ -498,6 +523,7 @@ export default function App() {
     updateLayout();
     narrow.addEventListener('change', updateLayout);
     setHydrated(true); setOnline(navigator.onLine);
+    choosePortrait(page().article);
     rememberVisit(page());
     void (async () => {
       if (!('popover' in HTMLElement.prototype)) await import('@oddbird/popover-polyfill');
@@ -525,13 +551,15 @@ export default function App() {
       if (!target && url.pathname !== '/') return;
       event.preventDefault();
       const browse = anchor.closest<HTMLDialogElement>('.mobile-navigation') ?? undefined;
+      const currentChapter = anchor.hasAttribute('data-chapter-switch') && anchor.hasAttribute('aria-current');
+      if (currentChapter && page().article?.portraitChoices) choosePortrait(page().article, portraitIndex());
       if (browse && anchor.hasAttribute('aria-current')) {
         dismissMobileNavigation();
         browse.close('selected');
         return;
       }
       if (anchor.hasAttribute('data-chapter-switch')) {
-        if (anchor.hasAttribute('aria-current')) {
+        if (currentChapter) {
           if (busy() && url.pathname === location.pathname) {
             // Reselecting the visible chapter supersedes an uncommitted switch.
             ++ticket;
@@ -673,7 +701,7 @@ export default function App() {
         </Show>
         <div aria-busy={busy() ? 'true' : 'false'}>
           <div class={['article-heading', { 'sr-only': !route() && page().status === 200 }]}><Show when={route()}><p class="eyebrow">{displayGame()} · {route()!.locale}</p></Show><h1 id="article-title" tabindex="-1">{plain(title())}</h1>
-            <Show keyed when={page().article?.portrait}>{portrait => <figure class="article-portrait"><GameImage image={portrait} label={plain(title())} class="portrait" /></figure>}</Show>
+            <Show keyed when={portrait()}>{image => <figure class="article-portrait"><GameImage image={image} label={civ5Home() ? undefined : plain(title())} class="portrait" /></figure>}</Show>
           </div>
           <Show when={page().status === 404}><p>{ui('unavailableDetail')}</p><a href={homeLink()}>{ui('library')}</a></Show>
           <Show when={!route()}>
@@ -696,6 +724,9 @@ export default function App() {
           </Show>
           <Show when={route()?.section && page().catalog && !page().article && page().status === 200}><div class="chapter-grid"><For each={page().catalog!.sections.filter(section => section.id === route()!.section)}>{section => <section><Show when={plain(section.name) !== plain(title())}><h2><a href={chapterLink(section)}>{plain(section.name)}</a></h2></Show><p>{countLabel('articleCount', section.count)}</p><ul><For each={section.items}>{item => <li><a href={itemLink(item.path)}>{item.name}</a></li>}</For></ul><a href={chapterLink(section)}>{ui('browseChapter')} ↗</a></section>}</For></div></Show>
           <Show when={page().article}>{article => <article class={['article-layout', { 'has-portrait': !!article().portrait }]}>
+            <Show when={civ5Home()}>
+              <div class="article-sidebar"><ArticleQuotes quotes={article().quotes} icons={article().icons} /></div>
+            </Show>
             <Show when={articleChapters().body.length || article().notices.length || !article().chapters.length}>
               <div class="article-copy article-body">
                 <For each={article().notices}>{notice => <p class="notice">{notice}</p>}</For>
@@ -703,7 +734,7 @@ export default function App() {
                 <Show when={!article().chapters.length}><p>{ui('referenceOnly')}</p></Show>
               </div>
             </Show>
-            <Show when={article().portrait || factGroups().length || article().quotes.length}>
+            <Show when={!civ5Home() && (article().portrait || factGroups().length || article().quotes.length)}>
               <div class="article-sidebar">
                 <Show when={factGroups().length}>
                   <aside class="facts facts-panel" aria-label={ui('facts')}>
@@ -738,12 +769,7 @@ export default function App() {
                     )}</For>
                   </aside>
                 </Show>
-                <For each={article().quotes}>{quote => (
-                  <figure class="article-quote">
-                    <blockquote><RichText text={quote.text} icons={article().icons} /></blockquote>
-                    <Show when={quote.author}><figcaption>{quote.author}</figcaption></Show>
-                  </figure>
-                )}</For>
+                <ArticleQuotes quotes={article().quotes} icons={article().icons} />
               </div>
             </Show>
             <Show when={articleChapters().history.length}>

@@ -36,8 +36,12 @@ test('native chapter order and standalone introductions survive all catalog adap
         assert.equal(intro.path, section.id === 'home' ? 'home/home' : `${section.id}/intro`);
         assert.equal(intro.group, '');
         const article = dataset.articles[dataset.catalogs.indexOf(catalog)].get(intro.path)!;
-        assert.ok(article.chapters.length >= 2, 'V introductions retain the native opening and explanatory text');
-        assert.doesNotMatch(JSON.stringify(article.chapters), /TXT_KEY_/);
+        assert.ok(article.chapters.length > 0, 'V introductions retain the native explanatory text');
+        const headings = article.chapters.map(chapter => chapter.title).filter(Boolean);
+        assert.equal(headings.length, section.id === 'terrain' ? 2 : 0, 'V home pages keep headings for distinct topics');
+        assert.equal(article.quotes.length, 1, 'V introductions render the native opening as a quote');
+        assert.ok(article.quotes[0].text.trim());
+        assert.doesNotMatch(JSON.stringify([article.chapters, article.quotes]), /TXT_KEY_/);
       }
       assert.deepEqual(searchCatalog(indexCatalog(catalog), '', 'home').items.map(item => item.path), catalog.sections.map(section => section.items[0].path));
       assert.equal(new Set(indexCatalog(catalog).items.map(item => item.path)).size, dataset.profile.articles);

@@ -27,6 +27,20 @@ export function loadCiv5Datasets(bundle: GameData): Dataset[] {
       return icon;
     };
     const portraitFor = (key: string) => nativeImage(bundle, key.startsWith('icons/') ? art.icons[key.slice(6)]?.small : art.portraits[key]);
+    const homePortraits = new Map<string, Article['portraitChoices']>();
+    for (const entry of inventory.pages) {
+      if (entry.section !== 'home') continue;
+      const choices = (entry.portraitCandidates as string[] | undefined)?.map(key => {
+        const image = portraitFor(key);
+        if (!image) throw new Error(`Missing V home portrait candidate: ${id}/${key}`);
+        return image;
+      });
+      if (choices?.length) {
+        homePortraits.set(entry.key, [...new Map(choices.map(image => [JSON.stringify(image), image])).values()]);
+      } else if (!portraitFor(entry.key)) {
+        throw new Error(`Missing V home portrait: ${id}/${entry.key}`);
+      }
+    }
     const referencePaths = new Map<string, string>(inventory.pages.map((page: any) => [page.key, civ5PageRoute(page).path]));
     const introductions = new Set<string>(inventory.pages.filter((page: any) => page.section === 'home').map((page: any) => civ5PageRoute(page).path));
     const sectionTitles = new Map<string, string>(inventory.pages.filter((page: any) => page.section === 'home')
@@ -53,8 +67,10 @@ export function loadCiv5Datasets(bundle: GameData): Dataset[] {
         const title = t(entry.name);
         if (!Array.isArray(entry.chapters)) throw new Error('V bundle lacks native prose; re-export with tools/data/civ5/capture.py');
         const numberedHistory = entry.layout === 'Civilizations' || entry.layout === 'Leaders';
+        // The page title already introduces the sole explanatory section on these home pages.
+        const singleHomeSection = entry.section === 'home' && entry.chapters.length === 1;
         const chapters = entry.chapters.map((chapter: { title: string; paragraphs: Civ5Expression[] }) => ({
-          title: t(chapter.title),
+          title: singleHomeSection ? '' : t(chapter.title),
           paragraphs: chapter.paragraphs.map(key => t(key)),
           history: (chapter.title === 'TXT_KEY_PEDIA_HISTORICAL_LABEL' ||
             (numberedHistory && /_(?:HEADING_\d+|FACTOID(?:_HEADING)?)$/.test(chapter.title))) || undefined,
@@ -73,7 +89,8 @@ export function loadCiv5Datasets(bundle: GameData): Dataset[] {
             ...(missing.size ? [`${missing.size} source text keys are unavailable.`] : []),
           ],
         };
-        article.portrait = portraitFor(entry.key);
+        article.portraitChoices = homePortraits.get(entry.key);
+        article.portrait = article.portraitChoices?.[0] ?? portraitFor(entry.key);
         if (map.has(path)) throw new Error(`Duplicate V path: ${path}`);
         map.set(path, article);
         const group = inventory.groups[entry.section].find((group: { id: number }) => group.id === entry.placements[0].group);

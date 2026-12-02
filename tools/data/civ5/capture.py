@@ -144,6 +144,7 @@ def build_inventory(db, screen, icon_support, english):
         raise ValueError(f'Unrecognized native category count: {count}')
     groups = capture_groups(lua, count)
     pages = {}
+    home_portrait_sources = {}
     for category in range(1, count + 1):
         section = SECTIONS[category - 1]
         for group, articles in sorted(lists[category].items()):
@@ -173,10 +174,20 @@ def build_inventory(db, screen, icon_support, english):
                         page['artwork'] = {'atlas': row['IconAtlas'], 'index': row['PortraitIndex']}
                     compose(page, row, db, english)
                     if category == 1:
-                        panels.capture_homepage(page, SECTIONS.index(entity) + 1)
+                        source = panels.capture_homepage(page, SECTIONS.index(entity) + 1)
+                        if source:
+                            home_portrait_sources[entity] = source
                     panels.capture(page, category, native.entryID, db, article_source, SECTIONS)
                     pages[key] = page
                 pages[key]['placements'].append({'group': group, 'index': index})
+    for section, source in home_portrait_sources.items():
+        table = source.split()[0]
+        eligible = {row['Type'] for row in db.execute('SELECT Type FROM ' + source)}
+        candidates = [page['key'] for page in pages.values() if page['section'] == section
+                      and page['layout'] == table and page['id'] in eligible and page.get('artwork')]
+        if not candidates:
+            raise ValueError(f'No native V home portrait candidates: {section}')
+        pages[f'home/{section}']['portraitCandidates'] = candidates
     return {
         'status': 'native-list-pilot', 'pageCount': len(pages), 'sectionCount': count,
         'sections': dict(Counter(page['section'] for page in pages.values())),

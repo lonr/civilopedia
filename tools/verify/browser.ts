@@ -871,7 +871,8 @@ try {
   await tab.setViewportSize({ width: 320, height: 780 });
   for (const [articleGame, profile] of [['5', 'brave-new-world'], ['6', 'gathering-storm'], ['7', 'antiquity']]) {
     if (paths.target !== 'all' && paths.target !== articleGame) continue;
-    await tab.goto(`${origin}/civilization/${articleGame}/${profile}/en-US/concepts/intro/`);
+    const entry = articleGame === '5' ? 'concept-cities' : 'intro';
+    await tab.goto(`${origin}/civilization/${articleGame}/${profile}/en-US/concepts/${entry}/`);
     await tab.locator('[data-hydrated="true"]').waitFor();
     assert.equal(await tab.locator('.article-history, .article-portrait').count(), 0, 'Text-only entries render no empty history or portrait');
     await tab.locator('.breadcrumb-entry').click();
@@ -1505,6 +1506,7 @@ try {
     checks.push('VI Japanese Printing uses native headings and rulesets, localized search and settings, and updates the title and selected ruleset on language change');
   }
   if (paths.target === 'all' || game === '5') {
+    const viewport = tab.viewportSize()!;
     await checkPortraitNavigation(context.browser()!, origin);
     checks.push('V cross-sheet portrait navigation replaces the old SVG while the destination sheet is pending');
     await tab.goto(origin + '/civilization/5/brave-new-world/en-US/units/unit-caravan/'); await tab.locator('[data-hydrated="true"]').waitFor();
@@ -1525,7 +1527,27 @@ try {
       await tab.locator('.article-list a[href$="/units/intro/"]').click();
       await tab.waitForURL(origin + edition + 'units/intro/');
       await tab.locator('.article-list a[aria-current][href$="/units/intro/"]').waitFor();
-      assert.ok(await tab.locator('article section').count() >= 2, 'V introductions include native explanatory text');
+      assert.ok(await tab.locator('.article-body section').count() > 0, 'V introductions include native explanatory text');
+      const homeQuote = tab.locator('.article-quote blockquote');
+      assert.ok((await homeQuote.innerText()).includes('George Washington'));
+      const homePortrait = tab.locator('.article-portrait .portrait');
+      const quoteIsBelowPortrait = async () => {
+        const image = (await homePortrait.boundingBox())!;
+        const quote = (await homeQuote.boundingBox())!;
+        assert.ok(quote.y >= image.y + image.height, 'The V home quote appears below the portrait');
+      };
+      await quoteIsBelowPortrait();
+      const portraitCell = () => homePortrait.evaluate(svg => [svg.getAttribute('viewBox'), svg.querySelector('image')?.getAttribute('href')]);
+      const beforeChapterClick = await portraitCell();
+      await tab.locator('.chapter-nav a[href$="/units/intro/"]').click();
+      const beforeTrailClick = await portraitCell();
+      assert.notDeepEqual(beforeTrailClick, beforeChapterClick, 'Reselecting the chapter icon refreshes its home portrait');
+      await tab.locator('#breadcrumb-chapter').click();
+      await tab.locator('.chapter-picker a[href$="/units/intro/"]').click();
+      assert.notDeepEqual(await portraitCell(), beforeTrailClick, 'Reselecting the chapter in the trail refreshes its home portrait');
+      await tab.setViewportSize({ width: 390, height: 844 });
+      await quoteIsBelowPortrait();
+      await tab.setViewportSize(viewport);
       await tab.goto(origin + edition + 'technologies/intro/');
       await tab.waitForURL(origin + edition + 'technologies/intro/');
       await tab.locator('.article-list a[aria-current][href$="/technologies/intro/"]').waitFor();

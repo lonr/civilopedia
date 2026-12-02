@@ -110,6 +110,8 @@ def pack_portraits(output, report):
     """Reuse the application's existing sprite geometry and keep asset headroom."""
     unique = {}
     for row in report.values():
+        if row['key'].startswith('home/'):
+            continue
         unique.setdefault(row['image']['sha256'], []).append(row)
     entries = sorted(unique.items())
     for start in range(0, len(entries), 64):
@@ -198,17 +200,21 @@ def main():
                 continue
             request = page['artwork']
             try:
-                rows = list(db.execute('SELECT * FROM IconTextureAtlases WHERE Atlas = ? AND IconSize <= 256 ORDER BY IconSize DESC', (request['atlas'],)))
-                if not rows:
-                    raise ValueError('Atlas unavailable')
-                row = rows[0]
-                size, index = int(row['IconSize']), request['index']
-                columns, rows = int(row['IconsPerRow']), int(row['IconsPerColumn'])
+                filename = request.get('texture')
+                if filename:
+                    size, index, columns, rows = 256, 0, 1, 1
+                else:
+                    row = db.execute('SELECT * FROM IconTextureAtlases WHERE Atlas = ? AND IconSize <= 256 ORDER BY IconSize DESC LIMIT 1', (request['atlas'],)).fetchone()
+                    if row is None:
+                        raise ValueError('Atlas unavailable')
+                    filename = row['Filename']
+                    size, index = int(row['IconSize']), request['index']
+                    columns, rows = int(row['IconsPerRow']), int(row['IconsPerColumn'])
                 if not 0 <= index < columns * rows:
                     raise ValueError('Portrait cell outside atlas grid')
-                data, source = texture(row['Filename'])
-                index_name = Path(row['Filename']).stem + '-index.dds'
-                atlas = decoded(row['Filename'])
+                data, source = texture(filename)
+                index_name = Path(filename).stem + '-index.dds'
+                atlas = decoded(filename)
                 if atlas.size == (columns * size, rows * size):
                     left, top = index % columns * size, index // columns * size
                     portrait = atlas.convert('RGBA').crop((left, top, left + size, top + size))
@@ -222,7 +228,7 @@ def main():
                 portrait.save(target)
                 report[profile + '/' + page['key']] = {
                     **request, 'profile': profile, 'key': page['key'], 'size': size, 'archive': source,
-                    'texture': row['Filename'], 'ddsSha256': sha256(data).hexdigest(), **index_record,
+                    'texture': filename, 'ddsSha256': sha256(data).hexdigest(), **index_record,
                     'image': file_record(target, str(target.relative_to(args.output))),
                 }
             except (ValueError, OSError, NotImplementedError) as error:

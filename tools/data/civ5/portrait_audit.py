@@ -8,6 +8,10 @@ def read_rgba(path):
         return image.convert('RGBA')
 
 
+def matches_artwork(request, row):
+    return all(row.get(field) == value for field, value in request.items())
+
+
 def check_crop(sheet, portrait_path, sprite, key):
     x, y, cell, width, height = (sprite[name] for name in ('x', 'y', 'cell', 'width', 'height'))
     if (not all(type(value) is int for value in (x, y, cell, width, height))

@@ -114,6 +114,9 @@ for (const pack of packs) {
       assert.ok(expected.has(href({ game: catalog.game, profile, locale, section: chapter, id })));
       assert.deepEqual(item.portrait, articles[item.path].portrait, `Wrong catalog portrait: ${pack.id}/${item.path}`);
       if (item.portrait) assert.ok(assetUrls.has(item.portrait.src), `Entry portrait missing from offline pack: ${pack.id}/${item.path}`);
+      for (const image of articles[item.path].portraitChoices ?? []) {
+        assert.ok(assetUrls.has(image.src), `Home portrait missing from offline pack: ${pack.id}/${item.path}`);
+      }
       for (const variant of Object.keys(item.variants)) {
         const path = catalogVariantPath(item, variant);
         assert.ok(path, `Invalid catalog variant: ${pack.id}/${item.path} -> ${variant}`);

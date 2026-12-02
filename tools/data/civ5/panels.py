@@ -106,10 +106,19 @@ class NativePanels:
                 raise ValueError(f'Unrecognized native V introduction text: {value}')
             return match[1]
 
-        chapters = [{'title': '', 'paragraphs': [key(capture.controls.HomePageBlurbLabel.text)]}]
+        page['textFields']['Quote'] = key(capture.controls.HomePageBlurbLabel.text)
+        chapters = []
         for _, block in sorted(capture.homepageBlocks.items()):
             chapters.append({'title': key(block.BBTextHeader.text), 'paragraphs': [key(block.BBTextLabel.text)]})
         page['chapters'] = chapters
+        if capture.portraitSource:
+            return capture.portraitSource
+        if capture.portrait:
+            page['artwork'] = dict(capture.portrait)
+        elif capture.controls.Portrait and capture.controls.Portrait.texture:
+            page['artwork'] = {'texture': capture.controls.Portrait.texture}
+        else:
+            raise ValueError(f'No native V home portrait: {page["key"]}')
 
 
 def localization_sources(page):

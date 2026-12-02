@@ -3,7 +3,7 @@ import argparse
 from functools import lru_cache
 from pathlib import Path
 from tools.data.bundle import ROOT, PROFILES, read, check, publish, record
-from tools.data.civ5.portrait_audit import check_crop, read_rgba
+from tools.data.civ5.portrait_audit import check_crop, matches_artwork, read_rgba
 
 
 def normalize(builder, identifier, content, locales, portraits, chapter, provenance, audit):
@@ -41,7 +41,7 @@ def load_artwork(directory, audit, profile, source, content):
     for key in sorted(expected):
         row = rows[profile + '/' + key]
         if (row['profile'] != profile or row['key'] != key
-                or (key in requests and requests[key] != {'atlas': row['atlas'], 'index': row['index']})):
+                or (key in requests and not matches_artwork(requests[key], row))):
             raise ValueError(f'Wrong V artwork reference: {profile}/{key}')
         portrait = check(directory, row['image'])
         sprite = row.get('sprite')

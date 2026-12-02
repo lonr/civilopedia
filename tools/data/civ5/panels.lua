@@ -17,6 +17,7 @@ local function control(name, panel)
         end,
         LocalizeAndSetText = function(self, ...) self:SetText(Locale.ConvertTextKey(...)) end,
         SetHide = function(self, hidden) state(name).hidden = hidden end,
+        SetTexture = function(self, texture) state(name).texture = texture end,
         SetVoids = function(self, id, add) self.articleID = id end,
         RegisterCallback = function(self, event, callback)
             if self.articleID ~= nil and self.panel and capture_categories then
@@ -74,7 +75,24 @@ end
 
 function begin_native_homepage(category)
     native_capture = { controls = {}, buttons = {}, headings = {}, homepageBlocks = {} }
+    local query, hookup = DB.Query, IconHookup
+    DB.Query = function(sql, ...)
+        local source = sql:match("^SELECT PortraitIndex, IconAtlas from (.+) ORDER By Random%(%) LIMIT 1$")
+        if source then
+            native_capture.portraitSource = source
+            return noop
+        end
+        return query(sql, ...)
+    end
+    IconHookup = function(index, size, atlas, control)
+        if control == Controls.Portrait then
+            if atlas then native_capture.portrait = { atlas = atlas, index = index } end
+            return true
+        end
+        return hookup(index, size, atlas, control)
+    end
     capture_categories[category].DisplayHomePage()
+    DB.Query, IconHookup = query, hookup
     return native_capture
 end
 
