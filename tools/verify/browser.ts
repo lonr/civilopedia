@@ -26,8 +26,10 @@ async function checkEntryIcon(link: Locator, portrait?: Image) {
   }
   assert.equal(await icon.evaluate(element => {
     const { width, height } = element.getBoundingClientRect();
-    return width === 27 && height === 27 && getComputedStyle(element.parentElement!).columnGap === '12px';
-  }), true, 'Entry icons match the chapter picker size and gap');
+    const size = element.closest('.app')?.getAttribute('data-game') === '5' ? 37.8 : 27;
+    return Math.abs(width - size) < .1 && Math.abs(height - size) < .1 &&
+      getComputedStyle(element.parentElement!).columnGap === '12px';
+  }), true, 'Entry icons reserve the game’s artwork size and keep the label gap');
   if (portrait.cell) {
     assert.equal(await icon.getAttribute('aria-hidden'), 'true');
     assert.equal(await icon.getAttribute('viewBox'), `${portrait.x} ${portrait.y} ${portrait.cell} ${portrait.cell}`);
@@ -794,7 +796,14 @@ try {
     checks.push('V localized fact rows with matching labels share a heading');
   }
   await checkLocalizedInterfaces(tab);
-  const portraitSizes = new Map<number, { game: string; stage: number; art: number; glow: string }[]>();
+  const portraitSizes = new Map<number, { artWidth: number; frameWidth: number; frameHeight: number; glow: string }[]>();
+  const navigationRows: number[][] = [];
+  const rowGeometry = (link: Locator) => link.evaluate(element => {
+    const row = element.parentElement!.getBoundingClientRect();
+    const icon = element.querySelector('.breadcrumb-icon')!.getBoundingClientRect();
+    const label = element.querySelector('.entry-label-text, :scope > span:not(.entry-label)')!.getBoundingClientRect();
+    return [row.height, icon.left + icon.width / 2 - row.left, label.left - row.left];
+  });
   for (const [portraitGame, path] of [
     ['5', 'brave-new-world/en-US/units/unit-warrior'],
     ['6', 'gathering-storm/en-US/units/unit-warrior'],
@@ -812,27 +821,43 @@ try {
     await tab.locator('#search').fill('Warrior');
     await checkEntryIcon(tab.locator('#article-results.searching[aria-busy="false"] a[aria-current="page"]'), portrait);
     await tab.locator('#search').fill('');
+    const railRow = await rowGeometry(browse);
     await tab.locator('.breadcrumb-entry').click();
-    await checkEntryIcon(tab.locator('.entry-picker a[aria-current="page"]'), portrait);
+    const selectedEntry = tab.locator('.entry-picker a[aria-current="page"]');
+    await checkEntryIcon(selectedEntry, portrait);
+    const entryRow = await rowGeometry(selectedEntry);
+    await tab.keyboard.press('Escape');
+    await tab.locator('#breadcrumb-chapter').click();
+    const chapterRow = await rowGeometry(tab.locator('.chapter-picker a[aria-current="location"]'));
+    navigationRows.push([...railRow, ...entryRow, ...chapterRow]);
     await tab.keyboard.press('Escape');
     for (const width of [320, 390, 679, 700, 744, 960, 1032, 1100, 1199, 1200, 1440]) {
       await tab.setViewportSize({ width, height: 1000 });
       const sizes = await tab.locator('.article-portrait').evaluate(figure => {
         const portrait = figure.querySelector('.portrait')!;
-        const stage = figure.getBoundingClientRect(), art = portrait.getBoundingClientRect();
+        const frame = figure.getBoundingClientRect(), art = portrait.getBoundingClientRect();
         const image = portrait.querySelector('image') ?? portrait;
-        return { stage: stage.width, height: stage.height, art: art.width, glow: getComputedStyle(figure, '::before').width,
-          centered: Math.abs(art.x + art.width / 2 - stage.x - stage.width / 2) < 1 && Math.abs(art.y + art.height / 2 - stage.y - stage.height / 2) < 1,
-          contained: art.left >= stage.left && art.right <= stage.right && art.top >= stage.top && art.bottom <= stage.bottom,
+        const { backgroundPosition, backgroundSize, marginBlockEnd } = getComputedStyle(figure);
+        return { artWidth: art.width, artHeight: art.height, frameWidth: frame.width, frameHeight: frame.height,
+          glow: backgroundSize, glowPosition: backgroundPosition, marginBlockEnd,
+          centered: Math.abs(art.x + art.width / 2 - frame.x - frame.width / 2) < 1 &&
+            Math.abs(art.y + art.height / 2 - frame.y - frame.height / 2) < 1,
+          artTop: art.top,
           scale: getComputedStyle(image).scale, transform: getComputedStyle(image).transform };
       });
-      assert.ok(sizes.centered && sizes.contained, 'The complete portrait fits and is centered in its reserved area');
-      assert.ok(Math.abs(sizes.stage - sizes.height) < 1, 'Portrait space is reserved as a square');
+      assert.ok(sizes.centered, 'The artwork is centered on both axes inside the portrait slot');
+      assert.equal(sizes.glowPosition, '50% 50%', 'The glow shares the artwork center');
+      assert.equal(sizes.marginBlockEnd, '0px', 'The portrait itself has no bottom margin');
+      if (width <= 850) {
+        assert.ok(Math.abs(sizes.frameWidth - sizes.artWidth) < 1 && Math.abs(sizes.frameHeight - sizes.artHeight) < 1,
+          'The compact frame fits the artwork');
+      }
+      assert.ok(Math.abs(sizes.artWidth - sizes.artHeight) < 1, 'Portraits preserve the square source cell');
       assert.equal(sizes.scale, 'none', 'Enlarge the sprite viewport instead of cropping a scaled sprite sheet');
       assert.equal(sizes.transform, 'none');
       assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       const body = (await tab.locator('.article-body').boundingBox())!;
-      const facts = (await tab.locator('.article-sidebar').boundingBox())!;
+      const facts = (await tab.locator('.article-reference').boundingBox())!;
       const history = (await tab.locator('.article-history').boundingBox())!;
       if (width <= 679) {
         const title = (await tab.locator('#article-title').boundingBox())!;
@@ -841,10 +866,33 @@ try {
         assert.ok(stage.y + stage.height <= body.y && body.y + body.height <= facts.y &&
           facts.y + facts.height <= history.y,
           'Stacked articles show the description and full reference before history');
-        assert.equal(await tab.locator('.article-sidebar + .article-history').count(), 1, 'History follows the full sidebar directly');
         assert.equal(await tab.locator('.article-layout > :last-child').getAttribute('class'), 'article-copy article-history',
           'History ends the article in source order');
       } else {
+        const sidebar = (await tab.locator('.article-sidebar').boundingBox())!;
+        const stage = (await tab.locator('.article-sidebar > .article-portrait').boundingBox())!;
+        const gap = await tab.locator('.article-sidebar').evaluate(element => parseFloat(getComputedStyle(element).rowGap));
+        assert.ok(Math.abs(stage.x + stage.width / 2 - sidebar.x - sidebar.width / 2) < 1, 'The portrait is centered in the sidebar');
+        assert.ok(Math.abs(facts.y - stage.y - stage.height - gap) < 1, 'The reference follows the portrait slot');
+        if (width > 850) {
+          assert.equal(gap, 0, 'The desktop reference starts immediately below the portrait slot');
+          const layers = await tab.locator('.article-sidebar').evaluate(element => {
+            const portrait = element.querySelector('.article-portrait')!;
+            const reference = element.querySelector('.article-reference')!;
+            return {
+              portrait: Number(getComputedStyle(portrait).zIndex) || 0,
+              reference: Number(getComputedStyle(reference).zIndex) || 0,
+              pointerEvents: getComputedStyle(portrait.querySelector('.portrait')!).pointerEvents,
+            };
+          });
+          assert.ok(layers.portrait > layers.reference, 'The artwork paints above the reference');
+          assert.equal(layers.pointerEvents, 'none', 'Overhanging artwork lets pointer events reach the reference');
+          const breadcrumb = (await tab.locator('.breadcrumb').boundingBox())!;
+          const chapters = (await tab.locator('.chapter-nav').boundingBox())!;
+          assert.ok(Math.abs(stage.y - breadcrumb.y) < 1 && breadcrumb.x + breadcrumb.width <= sidebar.x,
+            'The breadcrumb and portrait start in the same row in separate columns');
+          assert.ok(sizes.artTop >= chapters.y + chapters.height, 'The portrait stays below the chapter controls');
+        }
         assert.ok(body.x < facts.x && history.x === body.x && history.y >= body.y + body.height,
           'The full facts panel sits beside the prose on wider screens');
       }
@@ -858,16 +906,27 @@ try {
         await tab.keyboard.press('Escape');
         await tab.locator('#mobile-navigation').waitFor({ state: 'hidden' });
       }
-      portraitSizes.set(width, [...(portraitSizes.get(width) ?? []), { game: portraitGame, ...sizes }]);
+      portraitSizes.set(width, [...(portraitSizes.get(width) ?? []), sizes]);
     }
   }
-  if (paths.target === 'all') for (const rows of portraitSizes.values()) {
+  if (paths.target === 'all') for (const [width, rows] of portraitSizes) {
     const [v, vi, vii] = rows;
-    assert.ok(Math.abs(v.art / vi.art - 1.25) < .01 && Math.abs(vi.art - vii.art) < 1);
-    assert.ok(rows.every(row => Math.abs(row.stage - v.stage) < 1 && row.glow === v.glow), 'All games share reserved space and glow dimensions');
+    assert.ok(Math.abs(v.artWidth / vi.artWidth - 1.4) < .01 && Math.abs(vi.artWidth - vii.artWidth) < 1);
+    assert.ok(rows.every(row => row.glow === v.glow) && parseFloat(v.glow) > 0, 'All games share the same glow size at a given width');
+    if (width > 850) {
+      assert.ok(rows.every(row => Math.abs(row.frameWidth - v.frameWidth) < 1 && Math.abs(row.frameHeight - v.frameHeight) < 1),
+        'Desktop portraits share a frame size across games');
+    }
+  }
+  if (paths.target === 'all') {
+    for (const geometry of navigationRows.slice(1)) {
+      assert.ok(geometry.every((value, index) => Math.abs(value - navigationRows[0][index]) < 1),
+        'Single-line rail and trail rows match in height, icon center, and label inset across games');
+    }
+    checks.push('Civ V rail and trail rows match other games in height, icon center, and label inset');
   }
   checks.push('Tablet portrait widths use two columns with Browse, and the rail returns at 1200 CSS px');
-  checks.push('Portraits reserve shared space, retain full V artwork at 1.25×, and share a fixed glow across responsive widths');
+  checks.push('Artwork and glow center within shared desktop portrait frames, above the reference and clear of navigation controls');
   await tab.setViewportSize({ width: 320, height: 780 });
   for (const [articleGame, profile] of [['5', 'brave-new-world'], ['6', 'gathering-storm'], ['7', 'antiquity']]) {
     if (paths.target !== 'all' && paths.target !== articleGame) continue;
@@ -1409,18 +1468,16 @@ try {
       const facts = (await tab.locator('.facts-panel').boundingBox())!;
       assert.ok(portrait.y + portrait.height <= quote.y, 'The quote sits below the portrait');
       if (desktop) {
-        assert.ok(Math.abs(quote.y - portrait.y - portrait.height - 12) < 1, 'Desktop leaves 12 px below the portrait artwork');
+        const stage = (await tab.locator('.article-portrait').boundingBox())!;
+        assert.ok(Math.abs(quote.y - stage.y - stage.height) < 1, 'The quote starts immediately below the portrait slot');
         assert.ok(quote.y + quote.height <= facts.y, 'Desktop shows the quote before the facts');
-        assert.ok(await tab.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.article-quote'), {
-          x: portrait.x + portrait.width / 2, y: quote.y + 2,
-        }), 'The quote remains selectable where it overlaps the portrait stage');
       } else {
         assert.ok(facts.y + facts.height <= quote.y, 'Mobile shows the facts before the quote');
       }
     }
     await tab.setViewportSize(viewport);
     checks.push('VI Kublai Khan has aligned text, visible fact-group dividers and one gap between the quote and history');
-    checks.push('VI Kublai Khan shows the quote 12 px below the desktop portrait, above facts on desktop and below facts on mobile');
+    checks.push('VI Kublai Khan shows the quote below the portrait, above facts on desktop and below facts on mobile');
     await tab.goto(origin + '/civilization/6/gathering-storm/en-US/units/unit-settler/'); await tab.locator('[data-hydrated="true"]').waitFor();
     await checkChapterOrder(tab, '6');
     await tab.locator('.facts').getByText('Production Cost', { exact: true }).waitFor();
@@ -1509,6 +1566,23 @@ try {
     const viewport = tab.viewportSize()!;
     await checkPortraitNavigation(context.browser()!, origin);
     checks.push('V cross-sheet portrait navigation replaces the old SVG while the destination sheet is pending');
+    await tab.goto(origin + '/civilization/5/brave-new-world/en-US/buildings/building-castle/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    const castle: Page = await tab.locator('#page-data').evaluate(node => JSON.parse(node.textContent!));
+    await checkEntryIcon(tab.locator('.adjacent-entries a[rel="prev"]'), castle.adjacent?.previous?.portrait);
+    await checkEntryIcon(tab.locator('.adjacent-entries a[rel="next"]'), castle.adjacent?.next?.portrait);
+    const factIcons = tab.locator('.facts .fact-link > :is(svg, img)');
+    assert.equal(await factIcons.count(), 2);
+    assert.ok(await factIcons.evaluateAll(icons => icons.every(icon => {
+      const { width, height } = icon.getBoundingClientRect();
+      return Math.abs(width - 37.8) < .1 && Math.abs(height - 37.8) < .1;
+    })), 'Civ V facts portraits share the entry icon size');
+    const yieldIcon = tab.locator('.facts .inline-icon:not(.fact-link > *)').first();
+    assert.equal((await yieldIcon.boundingBox())!.width, 28, 'Inline yield glyphs keep their text size');
+    await tab.locator('#breadcrumb-chapter').click();
+    assert.equal((await tab.locator('.chapter-picker .chapter-native-icon').first().boundingBox())!.width, 34);
+    await tab.keyboard.press('Escape');
+    checks.push('V rail, entry picker, facts, and adjacent links use a shared artwork scale, with chapter icons sized for their native frame');
     await tab.goto(origin + '/civilization/5/brave-new-world/en-US/units/unit-caravan/'); await tab.locator('[data-hydrated="true"]').waitFor();
     await checkChapterOrder(tab, '5');
     assert.ok((await tab.locator('.facts').innerText()).includes('75'));
@@ -1534,9 +1608,9 @@ try {
       assert.ok((await homeQuote.innerText()).includes('George Washington'));
       const homePortrait = tab.locator('.article-portrait .portrait');
       const quoteIsBelowPortrait = async () => {
-        const image = (await homePortrait.boundingBox())!;
+        const slot = (await tab.locator('.article-portrait').boundingBox())!;
         const quote = (await homeQuote.boundingBox())!;
-        assert.ok(quote.y >= image.y + image.height, 'The V home quote appears below the portrait');
+        assert.ok(quote.y >= slot.y + slot.height - 1, 'The V home quote appears below the portrait slot');
       };
       await quoteIsBelowPortrait();
       const portraitCell = () => homePortrait.evaluate(svg => [svg.getAttribute('viewBox'), svg.querySelector('image')?.getAttribute('href')]);
@@ -1549,6 +1623,9 @@ try {
       assert.notDeepEqual(await portraitCell(), beforeTrailClick, 'Reselecting the chapter in the trail refreshes its home portrait');
       await tab.setViewportSize({ width: 390, height: 844 });
       await quoteIsBelowPortrait();
+      const quote = (await homeQuote.boundingBox())!;
+      const body = (await tab.locator('.article-body').boundingBox())!;
+      assert.ok(quote.y + quote.height <= body.y, 'The V introduction quote precedes the prose on phones');
       await tab.setViewportSize(viewport);
       await tab.goto(origin + edition + 'technologies/intro/');
       await tab.waitForURL(origin + edition + 'technologies/intro/');

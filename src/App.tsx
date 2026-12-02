@@ -207,6 +207,7 @@ export default function App() {
     return { body, history };
   });
   const factGroups = createMemo(() => {
+    if (civ5Home()) return [];
     const facts = page().article?.facts ?? [];
     if (route()?.game !== '6') return groupByHeading(facts);
 
@@ -666,6 +667,21 @@ export default function App() {
     </select>
   </>;
   const NavigationError = () => <p role="alert" class="error">{errorText(error()!)} <button onClick={() => retryNavigation?.()}>{ui('retry')}</button></p>;
+  const ArticleHeading = () => <div class={['article-heading', { 'sr-only': !route() && page().status === 200 }]}>
+    <Show when={route()}><p class="eyebrow">{displayGame()} · {route()!.locale}</p></Show>
+    <h1 id="article-title" tabindex="-1">{plain(title())}</h1>
+  </div>;
+  const ArticleBreadcrumb = () => (
+    <Breadcrumb ready={pickersReady()} mobile={mobile()} route={route()!} catalog={page().catalog} chapterLink={chapterSwitchLink}
+      chapterState={chapterState} chapterLabel={page().article?.section ?? currentEditionName()} title={title()}
+      labels={{ breadcrumb: ui('breadcrumb'), browse: ui('browse'), chapter: ui('chapter'), entry: ui('entry'), search: ui('search'), searchTab: ui('searchTab'), close: ui('close') }}
+      onMobileDismiss={dismissMobileNavigation} rememberSearchScroll={navigation.rememberSearchScroll} mobileStatus={() => <>
+        <p class="navigation-status" role="status">{loadingText()}</p>
+        <Show when={error()}><NavigationError /></Show>
+      </>}
+      mobileArticles={(browseOnly, onSearch) => <ArticleNavigator interactive mobile browseOnly={browseOnly()} onSearch={onSearch}
+        route={route()!} catalog={page().catalog} navigation={navigation} labels={searchLabels()} />} />
+  );
   return <div class="app" data-game={route()?.game} data-release={library().version} data-hydrated={hydrated() ? 'true' : 'false'}>
     <a class="skip" href="#article-title">{ui('skipArticle')}</a>
     <Show when={page().catalog?.sections.some(section => section.id === route()?.section)}><a class="skip skip-chapter" href="#breadcrumb-chapter" onClick={skipToChapter}>{ui('skipChapter')}</a></Show>
@@ -689,20 +705,9 @@ export default function App() {
       <main>
         <p class="navigation-status" role="status">{settingsOpen() ? '' : loadingText()}</p>
         <Show when={error() && !settingsOpen()}><NavigationError /></Show>
-        <Show when={route()}>
-          <Breadcrumb ready={pickersReady()} mobile={mobile()} route={route()!} catalog={page().catalog} chapterLink={chapterSwitchLink} chapterState={chapterState} chapterLabel={page().article?.section ?? currentEditionName()} title={title()}
-              labels={{ breadcrumb: ui('breadcrumb'), browse: ui('browse'), chapter: ui('chapter'), entry: ui('entry'), search: ui('search'), searchTab: ui('searchTab'), close: ui('close') }}
-              onMobileDismiss={dismissMobileNavigation} rememberSearchScroll={navigation.rememberSearchScroll} mobileStatus={() => <>
-                <p class="navigation-status" role="status">{loadingText()}</p>
-                <Show when={error()}><NavigationError /></Show>
-              </>}
-              mobileArticles={(browseOnly, onSearch) => <ArticleNavigator interactive mobile browseOnly={browseOnly()} onSearch={onSearch}
-                route={route()!} catalog={page().catalog} navigation={navigation} labels={searchLabels()} />} />
-        </Show>
+        <Show when={route() && !page().article}><ArticleBreadcrumb /></Show>
         <div aria-busy={busy() ? 'true' : 'false'}>
-          <div class={['article-heading', { 'sr-only': !route() && page().status === 200 }]}><Show when={route()}><p class="eyebrow">{displayGame()} · {route()!.locale}</p></Show><h1 id="article-title" tabindex="-1">{plain(title())}</h1>
-            <Show keyed when={portrait()}>{image => <figure class="article-portrait"><GameImage image={image} label={civ5Home() ? undefined : plain(title())} class="portrait" /></figure>}</Show>
-          </div>
+          <Show when={!page().article}><ArticleHeading /></Show>
           <Show when={page().status === 404}><p>{ui('unavailableDetail')}</p><a href={homeLink()}>{ui('library')}</a></Show>
           <Show when={!route()}>
             <div class="game-grid"><For each={library().games}>{game => <article class="game-card">
@@ -723,10 +728,9 @@ export default function App() {
             </article>}</For></div>
           </Show>
           <Show when={route()?.section && page().catalog && !page().article && page().status === 200}><div class="chapter-grid"><For each={page().catalog!.sections.filter(section => section.id === route()!.section)}>{section => <section><Show when={plain(section.name) !== plain(title())}><h2><a href={chapterLink(section)}>{plain(section.name)}</a></h2></Show><p>{countLabel('articleCount', section.count)}</p><ul><For each={section.items}>{item => <li><a href={itemLink(item.path)}>{item.name}</a></li>}</For></ul><a href={chapterLink(section)}>{ui('browseChapter')} ↗</a></section>}</For></div></Show>
-          <Show when={page().article}>{article => <article class={['article-layout', { 'has-portrait': !!article().portrait }]}>
-            <Show when={civ5Home()}>
-              <div class="article-sidebar"><ArticleQuotes quotes={article().quotes} icons={article().icons} /></div>
-            </Show>
+          <Show when={page().article}>{article => <article class={['article-layout', { 'article-intro': civ5Home() }]}>
+            <ArticleBreadcrumb />
+            <ArticleHeading />
             <Show when={articleChapters().body.length || article().notices.length || !article().chapters.length}>
               <div class="article-copy article-body">
                 <For each={article().notices}>{notice => <p class="notice">{notice}</p>}</For>
@@ -734,42 +738,47 @@ export default function App() {
                 <Show when={!article().chapters.length}><p>{ui('referenceOnly')}</p></Show>
               </div>
             </Show>
-            <Show when={!civ5Home() && (article().portrait || factGroups().length || article().quotes.length)}>
+            <Show when={portrait() || factGroups().length || article().quotes.length}>
               <div class="article-sidebar">
-                <Show when={factGroups().length}>
-                  <aside class="facts facts-panel" aria-label={ui('facts')}>
-                    <For each={factGroups()}>{group => (
-                      <section>
-                        <Show when={group.heading}><h2>{group.heading}</h2></Show>
-                        <For each={group.items.flatMap(box => box.rows)}>{row =>
-                          row.kind === 'separator' ? <hr /> :
-                          row.kind === 'header' ? <h3><RichText text={row.text} icons={article().icons} /></h3> :
-                            <div class={row.kind === 'icons' ? 'fact-row icon-group' : 'fact-row'}>
-                              <For each={row.links}>{link => (
-                                <div class="fact-link">
-                                  <Show when={link.image}><GameImage image={link.image!} /></Show>
-                                  <div>
-                                    <Show when={link.target} fallback={<RichText text={link.text} icons={article().icons} />}>
-                                      <a href={itemLink(link.target!)}><RichText text={link.text} icons={article().icons} /></a>
-                                    </Show>
-                                    <Show when={link.detail}><small><RichText text={link.detail!} icons={article().icons} /></small></Show>
-                                  </div>
+                <Show keyed when={portrait()}>{image => <figure class="article-portrait"><GameImage image={image} label={civ5Home() ? undefined : plain(title())} class="portrait" /></figure>}</Show>
+                <Show when={factGroups().length || article().quotes.length}>
+                  <div class="article-reference">
+                    <Show when={factGroups().length}>
+                      <aside class="facts facts-panel" aria-label={ui('facts')}>
+                        <For each={factGroups()}>{group => (
+                          <section>
+                            <Show when={group.heading}><h2>{group.heading}</h2></Show>
+                            <For each={group.items.flatMap(box => box.rows)}>{row =>
+                              row.kind === 'separator' ? <hr /> :
+                              row.kind === 'header' ? <h3><RichText text={row.text} icons={article().icons} /></h3> :
+                                <div class={row.kind === 'icons' ? 'fact-row icon-group' : 'fact-row'}>
+                                  <For each={row.links}>{link => (
+                                    <div class="fact-link">
+                                      <Show when={link.image}><GameImage image={link.image!} /></Show>
+                                      <div>
+                                        <Show when={link.target} fallback={<RichText text={link.text} icons={article().icons} />}>
+                                          <a href={itemLink(link.target!)}><RichText text={link.text} icons={article().icons} /></a>
+                                        </Show>
+                                        <Show when={link.detail}><small><RichText text={link.detail!} icons={article().icons} /></small></Show>
+                                      </div>
+                                    </div>
+                                  )}</For>
+                                  <For each={row.images}>{image => <GameImage image={image} />}</For>
+                                  <Show when={row.target} fallback={<span><RichText text={row.text} icons={article().icons} /></span>}>
+                                    <a href={itemLink(row.target!)}><RichText text={row.text} icons={article().icons} /></a>
+                                  </Show>
+                                  <Show when={row.value !== undefined}>
+                                    <span class="fact-value"><RichText text={row.value!} icons={article().icons} /></span>
+                                  </Show>
                                 </div>
-                              )}</For>
-                              <For each={row.images}>{image => <GameImage image={image} />}</For>
-                              <Show when={row.target} fallback={<span><RichText text={row.text} icons={article().icons} /></span>}>
-                                <a href={itemLink(row.target!)}><RichText text={row.text} icons={article().icons} /></a>
-                              </Show>
-                              <Show when={row.value !== undefined}>
-                                <span class="fact-value"><RichText text={row.value!} icons={article().icons} /></span>
-                              </Show>
-                            </div>
-                        }</For>
-                      </section>
-                    )}</For>
-                  </aside>
+                            }</For>
+                          </section>
+                        )}</For>
+                      </aside>
+                    </Show>
+                    <ArticleQuotes quotes={article().quotes} icons={article().icons} />
+                  </div>
                 </Show>
-                <ArticleQuotes quotes={article().quotes} icons={article().icons} />
               </div>
             </Show>
             <Show when={articleChapters().history.length}>
