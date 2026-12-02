@@ -35,9 +35,9 @@ export function civ7ArticleView(profile: Civ7Profile, entry: Civ7Page, localize:
     }
     if (unit.stats) {
       const { Combat, Range, RangedCombat, Bombard } = unit.stats;
+      if (Range > 0 && RangedCombat > 0) rows.push({ label: 'LOC_UNIT_INFO_RANGE', value: Range });
       if (Combat > 0) rows.push({ label: 'LOC_COMBAT_PREVIEW_MELEE_STRENGTH', value: Combat });
       if (RangedCombat > 0) rows.push({ label: 'LOC_COMBAT_PREVIEW_RANGED_STRENGTH', value: RangedCombat });
-      if (Range > 0 && RangedCombat > 0) rows.push({ label: 'LOC_UNIT_INFO_RANGE', value: Range });
       if (Bombard > 0) rows.push({ label: 'LOC_COMBAT_PREVIEW_BOMBARD_STRENGTH', value: Bombard });
     }
     rows.push({ label: 'LOC_PEDIA_SIDEBAR_UNIT_MOVE_RANGE', value: unit.moves }, { label: 'LOC_PEDIA_SIDEBAR_UNIT_SIGHT_RANGE', value: unit.sight });

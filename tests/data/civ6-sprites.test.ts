@@ -69,22 +69,27 @@ test('VI Facts use full-size entity icons and follow native localized sorting ru
   assert.deepEqual(resources('de-DE').map(row => row.text),
     ['Altertumsstätte', 'Aluminium', 'Elfenbein', 'Öl', 'Räucherwerk', 'Salpeter', 'Salz', 'Silber', 'Uran']);
 
-  const afterHeader = (path: string, header: string) => {
-    const facts = rows('de-DE', path);
+  const afterHeader = (path: string, header: string, locale = 'de-DE') => {
+    const facts = rows(locale, path);
     const start = facts.findIndex(row => row.kind === 'header' && plain(row.text) === header);
     assert.notEqual(start, -1, header);
     const end = facts.findIndex((row, index) => index > start && row.kind !== 'text');
     return facts.slice(start + 1, end === -1 ? undefined : end).map(row => row.text);
   };
-  assert.deepEqual(afterHeader('districts/district-industrial-zone', 'Schaltet Gebäude frei'),
+  const industrialZone = 'districts/district-industrial-zone';
+  assert.deepEqual(afterHeader(industrialZone, 'Schaltet Gebäude frei'),
     ['Atomkraftwerk', 'Elektronikfabrik', 'Fabrik', 'Kohlekraftwerk', 'Ölkraftwerk', 'Werkstatt']);
+  assert.deepEqual(afterHeader(industrialZone, 'Unlocks Buildings', 'en-US'),
+    ['Coal Power Plant', 'Electronics Factory', 'Factory', 'Nuclear Power Plant', 'Oil Power Plant', 'Workshop']);
   assert.deepEqual(afterHeader('resources/resource-oil', 'Einheiten'),
     ['Artillerie', 'Doppeldecker', 'Infanterie', 'Kampfpanzer', 'Mechanisierte Infanterie', 'Panzer',
       'Raketenartillerie', 'Raketenkreuzer', 'Unterseeboot', 'Zerstörer']);
   const forestTraits = rows('de-DE', 'features/feature-forest').filter(row => /^\[ICON_BULLET\]/i.test(row.text));
   assert.deepEqual(forestTraits.map(row => plain(row.text)),
-    ['Anziehungskraft für angrenzende Geländefelder: 1', 'Fortbewegungsänderung: 1',
+    ['Fortbewegungsänderung: 1', 'Anziehungskraft für angrenzende Geländefelder: 1',
       'Kann zusätzliche Erträge durch Umweltereignisse erhalten.', 'Verteidigungsmodifikator: 3']);
+  const desertHillTraits = rows('en-US', 'features/terrain-desert-hills').filter(row => /^\[ICON_BULLET\]/i.test(row.text));
+  assert.deepEqual(desertHillTraits.map(row => plain(row.text)), ['Movement Change: 1', 'Defense Modifier: 3', 'Hills']);
 
   const unlocks = (path: string) => rows('de-DE', path).flatMap(row => row.links ?? []).map(link => link.text);
   assert.deepEqual(unlocks('technologies/tech-pottery'), ['Großes Bad', 'Kornspeicher', 'Mekewap']);

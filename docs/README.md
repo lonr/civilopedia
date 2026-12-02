@@ -5,6 +5,7 @@ The application is Solid 2 + Start Mode with one normalized dataset contract for
 | Maintained guide | Scope |
 | --- | --- |
 | [Native capture workflow](snapshot-workflow.md) | Capture private inputs, extract candidates/artwork, import complete datasets and verify them. |
+| [Civilopedia order](civilopedia-order.md) | Chapter, group, entry, and Facts ordering rules with comparison pages for V, VI, and VII. |
 | [Game artwork](game-assets.md) | Normalized image ownership, encoding, provenance and publication. |
 | [VI BLP extraction](blp-extraction.md) | Supported decoder formats, commands and validation. |
 | [V integration audit](civ5-integration.md) | Source coverage, language scope and outstanding acceptance checks. |

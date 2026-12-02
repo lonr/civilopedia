@@ -139,7 +139,9 @@ export function loadCiv6Datasets(bundle: GameData): Dataset[] {
       for (const entry of ordered) {
         const path = slug(entry.section) + '/' + slug(entry.id);
         const tx = (key: string) => entryText(lookup, entry, key, locale.slug);
-        const compareFacts = (a: string, b: string) => collator.compare(plain(tx(a)), plain(tx(b)));
+        // Native layouts add the decorative bullet after sorting the localized text.
+        const factSortText = (key: string) => tx(key).replace(/^\[ICON_BULLET\]\s*/i, '');
+        const compareFacts = (a: string, b: string) => collator.compare(factSortText(a), factSortText(b));
         const facts: Article['facts'] = (entry.nativeSidebar ?? []).map(box => ({ title: text(box.title), rows: sidebarItems(box, entry.layout, ruleset, expressions, compareFacts).map(item => ({
           kind: item.kind === 'separator' ? 'separator' : item.kind === 'header' ? 'header' : item.kind === 'icons' ? 'icons' : 'text',
           text: item.text ? tx(item.text) : item.icon?.tooltip ? tx(item.icon.tooltip) : '', value: item.value === undefined ? undefined : typeof item.value === 'string' ? tx(item.value) : String(item.value),

@@ -38,7 +38,7 @@ for (const profile of civ7Profiles) {
     const definitions = db.prepare('SELECT BaseMoves, BaseSightRange, Maintenance, Tier FROM Units WHERE UnitType = ?');
     const costs = db.prepare('SELECT Cost, YieldType FROM Unit_Costs WHERE UnitType = ? ORDER BY YieldType');
     const stats = db.prepare('SELECT Combat, RangedCombat, Range, Bombard FROM Unit_Stats WHERE UnitType = ?');
-    const upgrades = db.prepare('SELECT Unit, UpgradeUnit FROM UnitUpgrades WHERE Unit = ? OR UpgradeUnit = ? ORDER BY Unit, UpgradeUnit');
+    const upgrades = db.prepare('SELECT Unit, UpgradeUnit FROM UnitUpgrades ORDER BY rowid').all();
     for (const page of profile.pages.filter(page => page.section === 'UNITS')) {
       const definition = definitions.get(page.id);
       if (!definition) {
@@ -51,7 +51,9 @@ for (const profile of civ7Profiles) {
       const combat = stats.get(page.id);
       assert.deepEqual(unit.stats, combat ? { ...combat } : null, page.key);
       assert.deepEqual(unit.costs, price, page.key);
-      assert.deepEqual(unit.upgrades, upgrades.all(page.id, page.id).map(row => ({ ...row })), page.key);
+      assert.deepEqual(unit.upgrades, upgrades
+        .filter(row => row.Unit === page.id || row.UpgradeUnit === page.id)
+        .map(({ Unit, UpgradeUnit }) => ({ Unit, UpgradeUnit })), page.key);
       assert.deepEqual([unit.moves, unit.sight, unit.tier, unit.maintenance], [
         definition.BaseMoves, definition.BaseSightRange, definition.Tier, price.length ? definition.Maintenance : null,
       ], page.key);
@@ -59,18 +61,18 @@ for (const profile of civ7Profiles) {
     }
 
     const buildingCost = db.prepare('SELECT Cost FROM Constructibles WHERE ConstructibleType = ?');
-    const maintenance = db.prepare(`SELECT Amount, YieldType FROM Constructible_Maintenances
-      WHERE ConstructibleType = ? AND Amount > 0 ORDER BY YieldType`);
+    const maintenance = db.prepare('SELECT ConstructibleType, Amount, YieldType FROM Constructible_Maintenances ORDER BY rowid').all();
     const resourceClass = db.prepare(`SELECT c.Name FROM Resources r
       JOIN ResourceClasses c USING (ResourceClassType) WHERE r.ResourceType = ?`);
     for (const page of profile.pages) {
       if (page.panels.includes('pedia-page-sidebar-building-cost')) {
         const result = buildingCost.get(page.id);
         const cost = Number(result?.Cost ?? 0);
-        const expected = maintenance.all(page.id).map(row => ({
-          label: { key: 'LOC_UI_PRODUCTION_MAINTENANCE', args: [] },
-          value: row.Amount, icon: row.YieldType,
-        }));
+        const expected = maintenance.filter(row => row.ConstructibleType === page.id && Number(row.Amount) > 0)
+          .map(row => ({
+            label: { key: 'LOC_UI_PRODUCTION_MAINTENANCE', args: [] },
+            value: row.Amount, icon: row.YieldType,
+          }));
         if (cost > 0) expected.unshift({
           label: { key: 'LOC_TERM_BASE_COST', args: [] }, value: cost, icon: 'YIELD_PRODUCTION',
         });

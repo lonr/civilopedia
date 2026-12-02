@@ -19,7 +19,9 @@ const gameInfo = new Proxy({}, {
     if (!tables.has(name)) {
       const exists = gameplay.prepare('SELECT 1 FROM sqlite_master WHERE name = ?').get(name);
       if (!exists) return undefined;
-      const rows = gameplay.prepare(`SELECT * FROM "${name}"`).all();
+      // These Facts rows follow the captured table's rowid sequence.
+      const order = name === 'UnitUpgrades' || name === 'Constructible_Maintenances' ? ' ORDER BY rowid' : '';
+      const rows = gameplay.prepare(`SELECT * FROM "${name}"${order}`).all();
       const typeColumn = {
         Ages: 'AgeType', Units: 'UnitType', ProgressionTreeNodes: 'ProgressionTreeNodeType',
         Yields: 'YieldType', Terrains: 'TerrainType', Biomes: 'BiomeType', Features: 'FeatureType',
@@ -83,8 +85,6 @@ function portrait(section, id) {
 const quoteByType = gameplay.prepare('SELECT Quote AS text, QuoteAuthor AS author FROM TypeQuotes WHERE Type = ?');
 const unitCosts = gameplay.prepare('SELECT YieldType, Cost FROM Unit_Costs WHERE UnitType = ? ORDER BY YieldType');
 const unitStats = gameplay.prepare('SELECT Combat, RangedCombat, Range, Bombard FROM Unit_Stats WHERE UnitType = ?');
-const unitUpgrades = gameplay.prepare(`SELECT Unit, UpgradeUnit
-  FROM UnitUpgrades WHERE Unit = ? OR UpgradeUnit = ? ORDER BY Unit, UpgradeUnit`);
 const civilizationItems = frontend.prepare(`SELECT CivilizationType FROM CivilizationItems
   WHERE Type = ? ORDER BY SortIndex`);
 const civilizationName = gameplay.prepare('SELECT FullName FROM Civilizations WHERE CivilizationType = ?');
@@ -116,7 +116,9 @@ function unitFacts(id) {
       ...requiredConstructibles.all(id).map(row => ({ kind: 'constructible', ...row })),
       ...requiredNodes.all(id).map(row => ({ kind: 'progression', ...row })),
     ],
-    upgrades: unitUpgrades.all(id, id),
+    upgrades: gameInfo.UnitUpgrades
+      .filter(upgrade => upgrade.Unit === id || upgrade.UpgradeUnit === id)
+      .map(({ Unit, UpgradeUnit }) => ({ Unit, UpgradeUnit })),
   };
 }
 
@@ -140,9 +142,6 @@ const sidebar = runInNewContext(textProviderSource + '\n' + sidebarSource + `
   UI: { getIconCSS() {} },
 }, { filename: sidebarPath });
 
-const buildingMaintenance = gameplay.prepare(`SELECT YieldType, Amount FROM Constructible_Maintenances
-  WHERE ConstructibleType = ? AND Amount > 0 ORDER BY YieldType`);
-
 function extraSidebar(id, panels) {
   const result = [];
   for (const panel of panels) {
@@ -159,9 +158,11 @@ function extraSidebar(id, panels) {
       case 'pedia-page-sidebar-building-cost': {
         title = 'LOC_UI_TECH_TREE_HEX_COST';
         const cost = gameInfo.Constructibles.lookup(id)?.Cost;
-        rows = buildingMaintenance.all(id).map(row => ({
-          label: compose('LOC_UI_PRODUCTION_MAINTENANCE'), value: row.Amount, icon: row.YieldType,
-        }));
+        rows = gameInfo.Constructible_Maintenances
+          .filter(row => row.ConstructibleType === id && row.Amount > 0)
+          .map(row => ({
+            label: compose('LOC_UI_PRODUCTION_MAINTENANCE'), value: row.Amount, icon: row.YieldType,
+          }));
         if (cost > 0) rows.unshift({ label: compose('LOC_TERM_BASE_COST'), value: cost, icon: 'YIELD_PRODUCTION' });
         break;
       }
