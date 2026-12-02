@@ -34,12 +34,16 @@ export async function checkNavigationRecovery(browser: Browser, origin: string) 
     await technology.click();
     const loading = tab.locator('main').getByRole('status').filter({ hasText: 'Loading content…' });
     try {
-      await loading.waitFor();
+      await loading.waitFor({ state: 'attached' });
+      assert.deepEqual(await loading.evaluate(element => {
+        const { position, clipPath } = getComputedStyle(element);
+        return { position, clipPath };
+      }), { position: 'absolute', clipPath: 'inset(50%)' }, 'The loading announcement stays accessible without taking up space');
       assert.equal(await tab.locator('main > [aria-busy="true"]').count(), 1);
       await heading('Warrior').waitFor();
     } finally { releaseTechnology(); }
     await retry.waitFor();
-    await loading.waitFor({ state: 'hidden' });
+    await loading.waitFor({ state: 'detached' });
     assert.equal(tab.url(), origin + warrior);
     await retry.click();
     await tab.waitForURL(origin + destination);
@@ -163,7 +167,7 @@ export async function checkNavigationRecovery(browser: Browser, origin: string) 
     }, { times: 1 });
     await mobileResult.click();
     try {
-      await browse.getByRole('status').filter({ hasText: 'Loading content…' }).waitFor();
+      await browse.getByRole('status').filter({ hasText: 'Loading content…' }).waitFor({ state: 'attached' });
       assert.equal(tab.url(), origin + warrior);
     } finally { releaseResult(); }
     const retryResult = browse.getByRole('button', { name: 'Retry', exact: true });

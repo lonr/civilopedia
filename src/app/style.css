@@ -478,7 +478,8 @@ h1 { font-weight: bold; color: #ffe6aa; }
 .rail-search .search-symbol { inset-inline-end: 17px; inline-size: 18px; block-size: 18px; border-width: 3px; }
 .rail-search .search-symbol::after { inset-block-start: 13px; inset-inline-start: 11px; inline-size: 9px; block-size: 3px; }
 .search-status { margin: 7px 3px 0; color: var(--muted); font: .8rem/1.4 system-ui, sans-serif; }
-:is(.search-status, .download-status, .navigation-status):empty {
+.navigation-status,
+:is(.search-status, .download-status):empty {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -486,7 +487,6 @@ h1 { font-weight: bold; color: #ffe6aa; }
   overflow: hidden;
   clip-path: inset(50%);
 }
-.navigation-status:not(:empty) { margin-block: 0 12px; color: var(--muted); }
 .rail .article-list { flex: 1; min-block-size: 0; margin: 0; padding: 8px 0 0; }
 :is(.article-list, .breadcrumb-picker, .mobile-picker) a:focus-visible { outline-offset: -2px; background: #22465a; color: #ffe6aa; }
 .article-list.searching small { display: block; font: .8rem/1.4 system-ui, sans-serif; }
