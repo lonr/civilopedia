@@ -13,7 +13,10 @@ for (const [name, command, args] of [
     for (const output of [paths.client, paths.server]) rmSync(output, { recursive: true, force: true });
   }
   const before = performance.now();
-  const result = spawnSync(command, [...args], { stdio: 'inherit', env: process.env });
+  // Vite otherwise honors an inherited NODE_ENV, changing the shipped client
+  // (including offline support) while leaving the prepared release ID intact.
+  const env = name === 'compile' ? { ...process.env, NODE_ENV: 'production' } : process.env;
+  const result = spawnSync(command, [...args], { stdio: 'inherit', env });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
   stages[name] = (performance.now() - before) / 1000;
