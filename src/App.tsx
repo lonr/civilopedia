@@ -1,7 +1,8 @@
 import { createSignal, createMemo, createUniqueId, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
 import { href, articleHref, editionStartHref, homeHref, pwaStartHref, libraryLocales, pageLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
-import { formatCount, gameName, pageDescription, pageHeading, pageMessages, pageTitle, profileName } from './app/localization';
+import { formatCount, gameName, pageHeading, pageMessages, profileName } from './app/localization';
+import { updatePageMetadata } from './app/page-metadata';
 import RichText, { GameImage, RichTextBlocks } from './app/RichText';
 import { articleIconLabel, type IconLabel } from './app/article-icon-label';
 import ArticleNavigator from './app/ArticleNavigator';
@@ -393,23 +394,7 @@ export default function App() {
       rememberVisit(nextPage);
       choosePortrait(nextPage.article, same && nextPage.article?.path === page().article?.path ? portraitIndex() : -1);
       setPage(nextPage);
-      document.title = pageTitle(nextPage);
-      document.documentElement.lang = pageLocale(nextPage);
-      // SSG metadata must follow CSR transitions, including returning home.
-      if (library().site) {
-        let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-        if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.append(canonical); }
-        canonical.href = new URL(url.pathname, library().site!).href;
-      }
-      document.querySelectorAll('link[rel="alternate"][hreflang]').forEach(link => link.remove());
-      if (next && library().site) for (const locale of profileFor(library(), next)!.locales) {
-        const link = document.createElement('link'); link.rel = 'alternate'; link.hreflang = locale.id; link.href = new URL(href({ ...next, locale: locale.id }), library().site!).href; document.head.append(link);
-      }
-      let robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
-      if (library().noindex || next && profileFor(library(), next)?.status === 'pilot') {
-        if (!robots) { robots = document.createElement('meta'); robots.name = 'robots'; document.head.append(robots); } robots.content = 'noindex';
-      } else robots?.remove();
-      document.querySelector('meta[name="description"]')?.setAttribute('content', pageDescription(nextPage));
+      updatePageMetadata(nextPage);
       requestAnimationFrame(() => {
         if (request !== ticket) return;
         renderedEntry = entry;
@@ -441,9 +426,7 @@ export default function App() {
           const failedPage: Page = { ...page(), route: failedRoute, homeLocale: undefined, catalog: null, article: null, adjacent: undefined, status: 404, messages: fallbackMessages };
           chapterState.saveBrowseList();
           setPage(failedPage);
-          document.title = pageTitle(failedPage);
-          document.querySelector('meta[name="description"]')?.setAttribute('content', pageDescription(failedPage));
-          document.documentElement.lang = pageLocale(failedPage);
+          updatePageMetadata(failedPage);
           requestAnimationFrame(() => {
             if (request !== ticket) return;
             if (focusArticle && !settingsDialog?.open) document.getElementById('article-title')?.focus({ preventScroll: true });

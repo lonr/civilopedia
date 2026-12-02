@@ -52,17 +52,30 @@ export async function checkNavigationRecovery(browser: Browser, origin: string) 
     await tab.route(catalog, route => route.fulfill({ status: 503 }));
     const french = base + 'fr-FR/units/';
     const retryFrench = tab.getByRole('button', { name: 'Réessayer', exact: true });
+    const readMetadata = () => tab.evaluate(() => ({
+      canonical: document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href ?? null,
+      alternates: Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="alternate"][hreflang]'), link => [link.hreflang, link.href]),
+      robots: document.querySelector<HTMLMetaElement>('meta[name="robots"]')?.content ?? null,
+    }));
     await open(french);
+    const expectedMetadata = await readMetadata();
     await retryFrench.waitFor();
     await tab.locator('#language').selectOption('en-US');
     await tab.waitForURL(origin + base + 'en-US/units/');
+    const englishMetadata = await readMetadata();
+    if (expectedMetadata.canonical) {
+      assert.equal(englishMetadata.canonical, expectedMetadata.canonical.replace('/fr-FR/', '/en-US/'));
+      assert.ok(englishMetadata.alternates.length > 1);
+    }
     await tab.goBack();
     await heading('Article indisponible').waitFor();
+    assert.deepEqual(await readMetadata(), { canonical: null, alternates: [], robots: 'noindex' });
     assert.equal(tab.url(), origin + french);
     await tab.unroute(catalog);
     await retryFrench.click();
     await tab.locator('.chapter-grid').waitFor();
     assert.equal(tab.url(), origin + french);
+    assert.deepEqual(await readMetadata(), expectedMetadata);
 
     await open(warrior);
     let release!: () => void, started!: () => void;
