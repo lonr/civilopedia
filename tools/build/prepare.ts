@@ -86,7 +86,7 @@ for (const dataset of datasets) for (const locale of dataset.profile.locales) {
 json('/library.json', library);
 if (new Set(routes).size !== routes.length) throw new Error('Duplicate generated routes');
 for (const file of media.values()) { const output = resolve(root, '.' + file.url); mkdirSync(dirname(output), { recursive: true }); copyFileSync(file.source, output); }
-const icons = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+const icons = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'icon-maskable-1024.png'];
 for (const name of icons) { mkdirSync(resolve(root, 'icons'), { recursive: true }); copyFileSync('public/images/icons/' + name, resolve(root, 'icons', name)); }
 const shortcuts = library.games.map(game => {
   const profile = game.profiles[0];
@@ -96,11 +96,12 @@ const shortcuts = library.games.map(game => {
 });
 json('/manifest.webmanifest', {
   id: '/', name: 'Civilopedia', short_name: 'Civilopedia', start_url: pwaStartHref, scope: '/', display: 'standalone',
-  background_color: '#101c22', theme_color: '#14232a',
+  background_color: '#061A2D', theme_color: '#061A2D',
   icons: [
     { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
     { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
     { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    { src: '/icons/icon-maskable-1024.png', sizes: '1024x1024', type: 'image/png', purpose: 'maskable' },
   ],
   shortcuts,
 });
