@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { siteMessagesPath, type Library } from '../../src/app/model.ts';
+import { parseRoute, profileFor, siteMessagesPath, type Library } from '../../src/app/model.ts';
 import { paths } from './target.ts';
 const { handleRequest } = await import(pathToFileURL(resolve(paths.server, 'server.js')).href);
 const inventory: string[] = JSON.parse(readFileSync(`${paths.generated}/routes.json`, 'utf8'));
@@ -28,7 +28,10 @@ const shellFiles = ['/404.html', '/sw.js', '/robots.txt'];
 const shell = ['/offline/', '/library.json', siteMessagesPath(library.version), '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', ...assets];
 writeFileSync(`${paths.client}/sw.js`, readFileSync('src/offline/service-worker.js', 'utf8').replace('__RELEASE__', library.version).replace('/*__SHELL_ASSETS__*/ []', JSON.stringify(shell)));
 if (library.site && !library.noindex) {
-  const sitemapPaths = routes.filter(path => path !== '/offline/' && !path.startsWith('/civilization/5/'));
+  const sitemapPaths = routes.filter(path => {
+    const route = parseRoute(path);
+    return path !== '/offline/' && (!route || profileFor(library, route)?.status !== 'pilot');
+  });
   const maps: string[] = [];
   for (let offset = 0; offset < sitemapPaths.length; offset += 45000) {
     const name = `/sitemap-${maps.length + 1}.xml`; maps.push(name); shellFiles.push(name);

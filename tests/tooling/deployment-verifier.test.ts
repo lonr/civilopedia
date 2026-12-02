@@ -24,15 +24,16 @@ test('release gate rejects invalid manifests, unlisted files and invalid HTML as
   const catalog = json(client + base + '/catalog.json', { sections: [], messages });
   const asset = { url: base + '/catalog.json', bytes: Buffer.byteLength(catalog), sha256: createHash('sha256').update(catalog).digest('hex') };
   const pack = { id, version: 'test', title: 'Standard', assets: [asset], bytes: asset.bytes };
-  const library = { version: 'test', games: [{ id: '6', profiles: [{ id: 'standard', articles: 0, locales: [{ id: 'en-US' }] }] }], downloads: { [id]: { files: 1, bytes: asset.bytes } } };
+  const library = { version: 'test', noindex: false, games: [{ id: '6', profiles: [{ id: 'standard', articles: 0, locales: [{ id: 'en-US' }] }] }], downloads: { [id]: { files: 1, bytes: asset.bytes } } };
   json('generated/public/library.json', library);
   json('generated/routes.json', ['/']);
   json('generated/packs.json', [pack]);
-  json('generated/public-files.json', ['/library.json', '/content/test/site-messages.json']);
+  json('generated/public-files.json', ['/_headers', '/library.json', '/content/test/site-messages.json']);
   json('generated/compiler-files.json', ['/assets/site.css']);
   json('generated/shell-files.json', ['/404.html']);
   json(client + '/library.json', library);
   json(client + '/content/test/site-messages.json', { 'en-US': messages });
+  writeFileSync(join(root, client, '_headers'), '/*\n  X-Content-Type-Options: nosniff\n');
   writeFileSync(join(root, client, '404.html'), '<h1>Not found</h1>');
   mkdirSync(join(root, client, 'assets', 'directory.css'), { recursive: true });
   writeFileSync(join(root, client, 'assets', 'site.css'), 'body {}');

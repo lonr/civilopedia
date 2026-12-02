@@ -104,7 +104,7 @@ json('/manifest.webmanifest', {
   ],
   shortcuts,
 });
-writeFileSync(resolve(root, '_headers'), `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n${noindex ? '  X-Robots-Tag: noindex\n' : ''}${library.games.some(game => game.id === '5') ? '/civilization/5/*\n  X-Robots-Tag: noindex\n' : ''}/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/media/*\n  Cache-Control: public, max-age=31536000, immutable\n/content/*\n  Cache-Control: public, max-age=31536000, immutable\n/sw.js\n  Cache-Control: no-cache\n`);
+writeFileSync(resolve(root, '_headers'), `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n${noindex ? '  X-Robots-Tag: noindex\n' : ''}/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/media/*\n  Cache-Control: public, max-age=31536000, immutable\n/content/*\n  Cache-Control: public, max-age=31536000, immutable\n/sw.js\n  Cache-Control: no-cache\n`);
 if (!staging && process.env.CIVILOPEDIA_DEV !== '1') {
   writeFileSync(`${paths.generated}/routes.json`, JSON.stringify(routes));
   writeFileSync(`${paths.generated}/public-files.json`, JSON.stringify([

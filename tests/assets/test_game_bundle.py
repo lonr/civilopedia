@@ -22,6 +22,7 @@ class GameBundleTests(unittest.TestCase):
                 self.assertEqual(manifest['game'], game)
                 self.assertEqual([p['id'] for p in manifest['profiles']], [p[0] for p in PROFILES[game]])
                 for profile in manifest['profiles']:
+                    self.assertEqual(profile['status'], 'verified')
                     root = destination / 'profiles' / profile['id']
                     self.assertTrue((root / 'locales/en-US.json').is_file())
                     self.assertTrue((root / 'artwork.json').is_file())

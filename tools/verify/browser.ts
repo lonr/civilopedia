@@ -1515,7 +1515,9 @@ try {
     assert.equal(await tab.locator('.notice').count(), 0, 'The English Caravan article has no preview notice');
     assert.ok((await tab.request.get(new URL((await tab.locator('svg.portrait image').getAttribute('href'))!, origin).href)).ok());
     assert.ok((await tab.locator('svg.portrait').getAttribute('viewBox'))!.endsWith('256 256'));
-    assert.equal(await tab.locator('meta[name="robots"]').getAttribute('content'), 'noindex');
+    const robots = tab.locator('meta[name="robots"]');
+    assert.equal(await robots.count(), library.noindex ? 1 : 0);
+    if (library.noindex) assert.equal(await robots.getAttribute('content'), 'noindex');
     for (const profile of ['base', 'gods-and-kings', 'brave-new-world']) {
       const edition = `/civilization/5/${profile}/en-US/`;
       await tab.goto(origin + edition + 'home/home/');
@@ -1568,7 +1570,9 @@ try {
       assert.ok(text.includes('Washington'));
       assert.ok(text.length > 4000, 'Numbered leader history must be present');
       assert.doesNotMatch(text, /TXT_KEY_|\{@?\d/);
-      assert.equal(await tab.locator('meta[name="robots"]').getAttribute('content'), 'noindex');
+      const robots = tab.locator('meta[name="robots"]');
+      assert.equal(await robots.count(), library.noindex ? 1 : 0);
+      if (library.noindex) assert.equal(await robots.getAttribute('content'), 'noindex');
       await tab.goto(origin + `/civilization/5/${profile}/en-US/technologies/tech-engineering/`);
       await tab.locator('[data-hydrated="true"]').waitFor();
       assert.doesNotMatch(await tab.locator('article').innerText(), /TXT_KEY_|\{@?\d/);

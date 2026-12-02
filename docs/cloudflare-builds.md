@@ -6,7 +6,7 @@ The combined artifact is `dist/client/`. Per-game artifacts are `dist/civ5/clien
 
 Pin Node/pnpm from the root manifests. Supply a complete normalized dataset for every selected game; the default combined build requires all three datasets. Cloud CI must receive those normalized inputs through the release process and must not require the game installation.
 
-`pnpm ci:build` installs dependencies with the frozen lockfile, runs Node and both Python suites, builds and verifies the static artifact, then runs type checking. The default build is noindex. Set `SITE_URL` to the canonical HTTPS origin and `SITE_NOINDEX=0` to enable indexing. V's data-preview routes remain noindex and stay out of sitemaps.
+`pnpm ci:build` installs dependencies with the frozen lockfile, runs Node and both Python suites, builds and verifies the static artifact, then runs type checking. The default build is noindex. Set `SITE_URL` to the canonical HTTPS origin and `SITE_NOINDEX=0` to enable indexing. Indexable builds include verified Civ V routes in their sitemaps.
 
 The verifier checks every HTML route against the source inventory, locale and embedded article identity, every catalog/variant destination, static assets, pack manifests, checksums and file budgets. The default limit is 100,000 files for Paid. Set `ASSET_FILE_LIMIT=20000` for Free. The verifier warns above 90% of the selected limit and enforces a 25 MiB per-file maximum. [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
 

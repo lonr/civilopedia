@@ -69,7 +69,7 @@ Evidence is isolated under `artifacts/solid/civ5/`, `civ6/`, `civ7/` and the com
 
 ## V data integration candidate — 2026-11-13
 
-The [V integration audit](docs/civ5-integration.md) records source coverage and the remaining acceptance gates. V still has `pilot` profile status, preview notices, noindex metadata and a dedicated `/civilization/5/*` noindex header rule. It remains excluded from sitemaps even with `SITE_NOINDEX=0`.
+The [V integration audit](docs/civ5-integration.md) records source coverage and the current release status. This November 13 candidate used `pilot` profile status, preview notices, noindex metadata and a dedicated `/civilization/5/*` noindex header rule. It was excluded from sitemaps even with `SITE_NOINDEX=0`.
 
 - Preserved the 1,080 / 1,315 / 1,562 article inventories and all five locales per profile. English resolves all 3,859 / 4,838 / 5,757 required keys, including nested dependencies. Four Base-language sources are absent locally; each non-English locale still falls back for 3,493 / 3,190 / 3,016 keys. These gaps remain explicit.
 - Compared 16,623 exported fields with verified captures and checked 1,775 numbered heading/body sections. All 19,785 localized V article pages contain composed prose; their 39,435 chapters have zero visible unresolved localization tokens or argument placeholders. All 11,275 localized portrait placements match source checksums.

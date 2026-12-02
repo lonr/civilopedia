@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
-import { parseRoute, href, catalogVariantPath, packId, siteMessagesPath, type Article, type Page, type Pack, type Library, type Catalog, type UiStrings } from '../../src/app/model.ts';
+import { parseRoute, profileFor, href, catalogVariantPath, packId, siteMessagesPath, type Article, type Page, type Pack, type Library, type Catalog, type UiStrings } from '../../src/app/model.ts';
 import { downloadRoutes } from '../../src/offline/packs.ts';
 import { paths } from '../build/target.ts';
 import { assertInlineIcons } from '../data/inline-icons.ts';
@@ -12,10 +12,8 @@ const library: Library = JSON.parse(readFileSync(`${paths.public}/library.json`,
 const siteMessages: Record<string, UiStrings> = JSON.parse(readFileSync(resolve(root, '.' + siteMessagesPath(library.version)), 'utf8'));
 const routes: string[] = JSON.parse(readFileSync(`${paths.generated}/routes.json`, 'utf8'));
 assert.ok(library.games.length > 0);
-if (library.games.some(game => game.id === '5')) {
-  assert.ok(library.games.find(game => game.id === '5')!.profiles.every(profile => profile.status === 'pilot'));
-  assert.match(readFileSync(`${paths.client}/_headers`, 'utf8'), /\/civilization\/5\/\*\n  X-Robots-Tag: noindex/);
-}
+const headers = readFileSync(resolve(root, '_headers'), 'utf8');
+assert.equal(/^  X-Robots-Tag: noindex$/m.test(headers), library.noindex);
 
 assert.ok(paths.target === 'all' || library.games.length === 1 && library.games[0].id === paths.target, 'Wrong build target');
 assert.deepEqual(JSON.parse(readFileSync(resolve(root, 'library.json'), 'utf8')), library);
@@ -74,7 +72,8 @@ for (const path of routes) {
   assert.doesNotMatch(text.match(/<title[^>]*>([\s\S]*?)<\/title>/)?.[1] ?? '', /<!--/);
   assert.equal(text.match(/<html\b[^>]*lang="([^"]+)"/)?.[1], page.route?.locale ?? 'en-US');
   if (page.route?.id) { assert.equal(page.article?.path, page.route.section + '/' + page.route.id); assert.ok(page.article?.title); }
-  if (page.route?.game === '5') assert.match(text, /<meta\b[^>]*name="robots"[^>]*content="noindex"/, `V preview must remain noindex: ${path}`);
+  const noindex = library.noindex || page.offline === true || (page.route && profileFor(library, page.route)?.status === 'pilot') || false;
+  assert.equal(/<meta\b[^>]*name="robots"[^>]*content="noindex"/.test(text), noindex, path);
   if (page.article && page.route) for (const box of page.article.facts) for (const row of box.rows) {
     for (const target of [row.target, ...(row.links ?? []).map(link => link.target)].filter((path): path is string => !!path)) {
       const [section, id] = target.split('/'); assert.ok(expected.has(href({ ...page.route, section, id })), `Broken native fact link: ${path} -> ${target}`);

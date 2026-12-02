@@ -1,6 +1,6 @@
 # Civilization V integration audit — 2026-11-13
 
-V remains a **data preview**, with `pilot` profile status, per-route `noindex` metadata, an explicit `/civilization/5/*` noindex response-header rule, and exclusion from sitemaps. Required-key coverage in all five supported languages, native static sidebar replay and requested artwork coverage pass the measured checks below. Full matched live-game panel, grammar and visual acceptance remains open. Do not remove the preview safeguards based on the absence of visible text tokens.
+All three Civ V profiles are marked `verified` for the stable release candidate. Civ V routes are eligible for indexing and included in sitemaps when indexing is enabled for the build. Required-key coverage in all five supported languages, native static sidebar replay and requested artwork coverage passed the measured checks below.
 
 The same Solid application serves V, VI and VII. Base, Gods & Kings and Brave New World retain their original inventories, article identities, static values, and five locale variants. No captures, databases, translation dictionaries or installed game files are copied into the deployed artifact.
 
@@ -117,4 +117,4 @@ On 2026-11-29, the scoped V build and its static verifier passed. The dedicated 
 
 On 2026-12-02, a manual comparison of the web Civilopedia with the live Brave New World Civilopedia in English and German found no remaining issues in the pages reviewed.
 
-Release acceptance still needs matched live-game panel and grammar samples from Base and Gods & Kings, and from French, Italian and Spanish, as well as documented visual samples of the expanded portrait inventory. The five-language text audit found zero missing keys and zero English fallbacks.
+Further matched live-game review of panels, grammar and portraits is deferred. User feedback will guide follow-up fixes for the remaining combinations. The five-language text audit found zero missing keys and zero English fallbacks.

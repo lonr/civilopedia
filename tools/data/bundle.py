@@ -102,7 +102,7 @@ class Bundle:
             self.json(prefix + name, value)
         self.profiles.append({'id': identifier, 'name': names[identifier], 'articles': articles,
                               'locales': [{'id': locale, 'name': LOCALES[locale]} for locale in sorted(normalized)],
-                              'status': 'pilot' if self.game == '5' else 'verified'})
+                              'status': 'verified'})
 
     def finish(self):
         expected = [identifier for identifier, _ in PROFILES[self.game]]
