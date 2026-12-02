@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, copyFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync, rmSync, copyFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { loadDatasets, media } from '../data/load.ts';
 import { downloadRoutes } from '../../src/offline/packs.ts';
@@ -7,22 +7,20 @@ import { editionStartHref, href, packId, pwaStartHref, siteMessagesPath, type Li
 import { gameName, profileName } from '../../src/app/localization.ts';
 import { siteLocales, siteLocaleSources } from '../data/site-locales.ts';
 import { paths } from './target.ts';
+import { readReleaseIcons, releaseVersion } from './release.ts';
 const start = performance.now();
 // Watch-mode preparation is published only after the complete dataset validates.
 const staging = process.argv.includes('--staging');
 const root = resolve(staging ? `${paths.generated}/.next` : paths.public);
 const datasets = await loadDatasets(paths.target);
-const digest = createHash('sha256');
-for (const file of [...new Set(datasets.flatMap(dataset => dataset.sources)), ...siteLocaleSources, 'pnpm-lock.yaml', 'tools/data/site-locales.ts', 'tools/data/load.ts', 'tools/build/prepare.ts', 'tools/build/target.ts'].sort()) digest.update(file).update(readFileSync(file));
-for (const file of readdirSync('src', { recursive: true }).map(String).sort()) if (/\.(tsx?|css|js|webp)$/.test(file)) digest.update(file).update(readFileSync('src/' + file));
-digest.update(readFileSync('vite.config.ts')).update(readFileSync('tools/build/prerender.ts'));
-for (const asset of [...media.values()].sort((a, b) => a.url.localeCompare(b.url))) digest.update(asset.url).update(asset.sha256);
+const icons = readReleaseIcons();
 const site = process.env.SITE_URL ? new URL(process.env.SITE_URL) : null;
 if (site && (site.pathname !== '/' || site.search || site.hash || site.username || site.password || !['http:', 'https:'].includes(site.protocol))) throw new Error('SITE_URL must be an HTTP(S) origin');
 const noindex = process.env.SITE_NOINDEX !== '0';
 if (!noindex && !site) throw new Error('An indexable build requires SITE_URL');
-digest.update(JSON.stringify({ target: paths.target, site: site?.origin ?? null, noindex }));
-const version = digest.digest('hex').slice(0, 16);
+const version = releaseVersion([...datasets.flatMap(dataset => dataset.sources), ...siteLocaleSources], media.values(), icons, {
+  target: paths.target, site: site?.origin ?? null, noindex,
+});
 const library: Library = { downloads: {}, version, site: site?.origin ?? null, noindex, games: ['7', '6', '5'].flatMap(id => {
   const games = datasets.filter(dataset => dataset.game === id);
   // Expansions are newest first; VII Ages retain their progression order.
@@ -86,8 +84,8 @@ for (const dataset of datasets) for (const locale of dataset.profile.locales) {
 json('/library.json', library);
 if (new Set(routes).size !== routes.length) throw new Error('Duplicate generated routes');
 for (const file of media.values()) { const output = resolve(root, '.' + file.url); mkdirSync(dirname(output), { recursive: true }); copyFileSync(file.source, output); }
-const icons = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'icon-maskable-1024.png'];
-for (const name of icons) { mkdirSync(resolve(root, 'icons'), { recursive: true }); copyFileSync('public/images/icons/' + name, resolve(root, 'icons', name)); }
+mkdirSync(resolve(root, 'icons'), { recursive: true });
+for (const icon of icons) writeFileSync(resolve(root, '.' + icon.url), icon.bytes);
 const shortcuts = library.games.map(game => {
   const profile = game.profiles[0];
   const url = editionStartHref({ game: game.id, profile: profile.id, locale: 'en-US', section: '', id: '' }, profile);
@@ -110,7 +108,7 @@ if (!staging && process.env.CIVILOPEDIA_DEV !== '1') {
   writeFileSync(`${paths.generated}/routes.json`, JSON.stringify(routes));
   writeFileSync(`${paths.generated}/public-files.json`, JSON.stringify([
     '/library.json', siteMessagesPath(version), '/manifest.webmanifest', '/_headers',
-    ...icons.map(name => '/icons/' + name), ...media.keys(),
+    ...icons.map(icon => icon.url), ...media.keys(),
   ]));
   writeFileSync(`${paths.generated}/packs.json`, JSON.stringify(packs));
 }

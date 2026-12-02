@@ -15,7 +15,7 @@ export function dataPlugin(): Plugin {
     configureServer(server) {
       const generated = resolve(server.config.root, paths.generated);
       const publicDirectory = resolve(server.config.root, paths.public);
-      const inputs = ['data', 'tools/data', 'src/lib', 'public', 'tools/build/prepare.ts', 'src/app/model.ts'];
+      const inputs = ['data', 'tools/data', 'src/lib', 'public', 'tools/build/prepare.ts', 'tools/build/release.ts', 'src/app/model.ts'];
       const matches = (file: string) => {
         const path = relative(server.config.root, file).replaceAll('\\', '/');
         return inputs.some(input => path === input || path.startsWith(input + '/'));
