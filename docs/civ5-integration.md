@@ -115,4 +115,6 @@ BUILD_GAME=5 pnpm test:browser
 
 On 2026-11-29, the scoped V build and its static verifier passed. The dedicated `BUILD_GAME=5 pnpm verify:civ5` page audit passed for all 19,785 articles across three profiles and five languages, including chapter introductions. It checked pilot profile status and rendered noindex metadata. The scoped Chrome suite stopped at the breadcrumb entry-list scrolling assertion, before the offline restart checks.
 
-Outstanding release checks are a matched live-game review of native panels and grammar, and visual sampling of the expanded portrait inventory. No missing translation keys or English fallback remain in the current five-language audit. Requested portrait extraction coverage alone does not certify all possible UI artwork or font glyphs.
+On 2026-12-02, a manual comparison of the web Civilopedia with the live Brave New World Civilopedia in English and German found no remaining issues in the pages reviewed.
+
+Release acceptance still needs matched live-game panel and grammar samples from Base and Gods & Kings, and from French, Italian and Spanish, as well as documented visual samples of the expanded portrait inventory. The five-language text audit found zero missing keys and zero English fallbacks.
