@@ -21,6 +21,24 @@ export async function installedPacks(storage: CacheStorage = caches): Promise<In
   const records = await Promise.all((await legacy.keys()).map(async request => (await legacy.match(request))?.json() as Promise<InstalledPack> | undefined));
   return records.filter(record => record !== undefined);
 }
+async function editionCaches(storage: CacheStorage, records: InstalledPack[]) {
+  const names = new Set(await storage.keys());
+  // Browsers without Web Locks can only serialize writes within a single tab.
+  if (globalThis.navigator?.locks) {
+    const registered = new Set(records.map(record => record.cache));
+    await Promise.allSettled([...names].filter(name =>
+      /^civilopedia-edition-[\w-]+-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(name) && !registered.has(name)
+    ).map(name => storage.delete(name)));
+  }
+  return names;
+}
+export async function reconcilePacks() {
+  // A live download owns this lock until publication or cleanup. Opening a
+  // second tab should neither wait for it nor sweep its unpublished cache.
+  await navigator.locks?.request(registryName, { ifAvailable: true }, async lock => {
+    if (lock) await editionCaches(caches, await installedPacks());
+  });
+}
 export async function removePack(id: string, storage: CacheStorage = caches) {
   await withRegistryLock(async () => {
     const records = await installedPacks(storage);
@@ -51,7 +69,9 @@ export async function installPacks(packs: Pack[], options: InstallOptions) {
 async function installLocked(packs: Pack[], options: InstallOptions) {
   const storage = options.storage ?? caches;
   const registry = await storage.open(registryName);
-  const previous = new Map((await installedPacks(storage)).map(pack => [pack.id, pack]));
+  const installed = await installedPacks(storage);
+  const names = await editionCaches(storage, installed);
+  const previous = new Map(installed.map(pack => [pack.id, pack]));
   const staged: InstalledPack[] = [], records: InstalledPack[] = [];
   // Only this transaction's checksum-verified entries can supply later Ages.
   // Each Age still receives its own response in Cache Storage.
@@ -62,7 +82,7 @@ async function installLocked(packs: Pack[], options: InstallOptions) {
     for (const pack of packs) {
       options.signal.throwIfAborted();
       const existing = previous.get(pack.id);
-      const record = existing?.version === pack.version ? existing : await stagePack(pack, verified, {
+      const record = existing?.version === pack.version && names.has(existing.cache) ? existing : await stagePack(pack, verified, {
         ...options, storage, progress: bytes => options.progress(done + bytes, total),
       });
       if (record !== existing) staged.push(record);

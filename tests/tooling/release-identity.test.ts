@@ -31,12 +31,14 @@ test('an icon-only edit changes the release and installed shell cache identity',
         }
       },
       caches: {
+        has: async () => false,
         open: async (name: string) => {
           opened.push(name);
           return { addAll: async (requests: unknown[]) => assert.equal(requests.length, 1) };
         },
       },
       self: {
+        navigator: {},
         addEventListener(name: string, listener: (event: { waitUntil(operation: Promise<void>): void }) => void) {
           if (name === 'install') listener({ waitUntil: operation => { install = operation; } });
         },

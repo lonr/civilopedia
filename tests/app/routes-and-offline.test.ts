@@ -38,7 +38,7 @@ function storage() {
     if (!stores.has(name)) stores.set(name, new Map());
     const store = stores.get(name)!;
     return { put: async (key: string | Request, response: Response) => { store.set(normalize(key), response.clone()); }, match: async (key: string | Request) => store.get(normalize(key))?.clone(), keys: async () => [...store.keys()].map(path => new Request('https://test' + path)), delete: async (key: string | Request) => store.delete(normalize(key)) };
-  }, delete: async (name: string) => stores.delete(name) } as unknown as CacheStorage };
+  }, keys: async () => [...stores.keys()], delete: async (name: string) => stores.delete(name) } as unknown as CacheStorage };
 }
 const bytes = Buffer.from('{"article":"Warrior"}');
 const asset = { url: '/content/test/units.json', bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
@@ -177,7 +177,7 @@ test('persistent registry publication failure preserves all previous Ages and de
       writes++;
       throw new Error('Quota exceeded');
     },
-  } : api.open(name), delete: api.delete.bind(api) } as CacheStorage;
+  } : api.open(name), keys: api.keys.bind(api), delete: api.delete.bind(api) } as CacheStorage;
   await assert.rejects(installPacks(agePacks.map(pack => ({ ...pack, version: 'new' })), { ...options, storage: faultyStorage }), /Quota exceeded/);
   assert.equal(writes, 1);
   assert.deepEqual(await installedPacks(api), original);

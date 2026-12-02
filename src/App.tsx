@@ -11,7 +11,7 @@ import { createArticleNavigation } from './app/article-navigation';
 import Breadcrumb from './app/Breadcrumb';
 import { EntryLabel } from './app/EntryGroup';
 import { chapterKey, createChapterState } from './app/chapter-state';
-import { installedPacks, installPacks, downloadRoutes, viiAges, removePack, type InstalledPack } from './offline/packs';
+import { installedPacks, installPacks, downloadRoutes, viiAges, removePack, reconcilePacks, type InstalledPack } from './offline/packs';
 import { setupOffline } from './offline/setup';
 import './app/style.css';
 
@@ -633,9 +633,14 @@ export default function App() {
         if (navigator.serviceWorker.controller) location.reload();
       }).catch(failure => setSetupError(uiError(failure, 'setupFailed')));
     }
-    if (offlineStorageAvailable()) {
+    const workers = offlineStorageAvailable() ? navigator.serviceWorker : undefined;
+    const reportRelease = () => workers?.controller?.postMessage({ release: initial.library.version });
+    if (workers) {
+      workers.addEventListener('controllerchange', reportRelease);
+      reportRelease();
       void prepareOffline();
       void installedPacks().then(setSaved).catch(failure => setDownloadError(uiError(failure, 'storageFailed')));
+      void reconcilePacks().catch(() => {});
     }
     return () => {
       ++ticket;
@@ -643,6 +648,7 @@ export default function App() {
       removeEventListener('popstate', pop);
       removeEventListener('online', connection); removeEventListener('offline', connection);
       removeEventListener('pagehide', chapterState.saveBrowseList);
+      workers?.removeEventListener('controllerchange', reportRelease);
       narrow.removeEventListener('change', updateLayout);
       removeEventListener('scroll', dismissTooltips, true); removeEventListener('resize', dismissTooltips);
       controller?.abort();
