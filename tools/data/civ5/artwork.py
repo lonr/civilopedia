@@ -110,7 +110,7 @@ def pack_portraits(output, report):
     """Reuse the application's existing sprite geometry and keep asset headroom."""
     unique = {}
     for row in report.values():
-        if row['key'].startswith('home/'):
+        if row['key'].startswith('home/') or 'atlas' not in row:
             continue
         unique.setdefault(row['image']['sha256'], []).append(row)
     entries = sorted(unique.items())

@@ -58,6 +58,13 @@ class NativePanels:
             return
         capture = self.lua.globals().begin_native_article(category, native_id)
         controls = {key: dict(value) for key, value in capture.controls.items()}
+        if page['layout'] == 'Resolutions':
+            page['artwork'] = {'texture': controls['Portrait']['texture']}
+        if page['layout'] == 'LeagueProjects':
+            summary = controls.get('SummaryLabel', {}).get('text', '')
+            # The native summary separates reward expressions with blank lines.
+            summary = summary.replace('[NEWLINE][NEWLINE]', '[NEWLINE]')
+            page['chapters'] = [{'title': '', 'paragraphs': [summary]}] if summary else []
         buttons = [dict(value) for _, value in sorted(capture.buttons.items())]
         boxes = []
         for frame, title, heading_id, value_ids, descendants in self.frames:

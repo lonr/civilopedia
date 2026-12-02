@@ -1,8 +1,51 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { civ5Localizer } from '../../tools/data/civ5/text.ts';
+import { civ5Localizer, type Civ5Expression } from '../../tools/data/civ5/text.ts';
 import { readFileSync } from 'node:fs';
 import { parseRichText } from '../../src/lib/rich-text.ts';
+import type { Artwork } from '../../src/lib/game-data.ts';
+
+const congressProfile = 'data/civ5/profiles/brave-new-world';
+const readCongressData = (file: string) => JSON.parse(readFileSync(congressProfile + '/' + file, 'utf8'));
+const congressPages = readCongressData('content.json').pages as {
+  key: string;
+  layout: string;
+  chapters: { paragraphs: Civ5Expression[] }[];
+  nativeExpressions: Record<string, Exclude<Civ5Expression, string>>;
+}[];
+
+test('V World Congress resolutions use the native World Congress portrait', () => {
+  const { portraits } = readCongressData('artwork.json') as Artwork;
+  const resolutions = congressPages.filter(page => page.layout === 'Resolutions');
+  assert.ok(portraits['home/world-congress']);
+  assert.equal(resolutions.length, 18);
+  for (const page of resolutions) {
+    assert.deepEqual(portraits[page.key], portraits['home/world-congress'], page.key);
+  }
+});
+
+test('V international projects keep all three trophy rewards in one paragraph', () => {
+  const english = readCongressData('locales/en-US.json');
+  const projects = congressPages.filter(page => page.layout === 'LeagueProjects');
+  assert.equal(projects.length, 3);
+  for (const locale of ['en-US', 'de-DE', 'es-ES', 'fr-FR', 'it-IT']) {
+    const rows = readCongressData(`locales/${locale}.json`);
+    for (const page of projects) {
+      const { t, missing, fallback } = civ5Localizer(rows, english, locale, page.nativeExpressions);
+      assert.equal(page.chapters.length, 1, page.key);
+      assert.equal(page.chapters[0].paragraphs.length, 1, page.key);
+      const blocks = parseRichText(t(page.chapters[0].paragraphs[0]), '5');
+      assert.equal(blocks.length, 1, page.key);
+      const [paragraph] = blocks;
+      assert.equal(paragraph.kind, 'paragraph');
+      const trophies = paragraph.children.flatMap(node =>
+        node.kind === 'icon' && node.name.startsWith('ICON_TROPHY_') ? [node.name] : []);
+      assert.deepEqual(trophies, ['ICON_TROPHY_GOLD', 'ICON_TROPHY_SILVER', 'ICON_TROPHY_BRONZE']);
+      assert.equal(paragraph.children.filter(node => node.kind === 'break').length, 2);
+      assert.equal(missing.size + fallback.size, 0);
+    }
+  }
+});
 
 test('V Bogotá history preserves two paragraph breaks without the redundant XML newline', () => {
   const rows = JSON.parse(readFileSync('data/civ5/profiles/brave-new-world/locales/en-US.json', 'utf8'));

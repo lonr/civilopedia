@@ -156,12 +156,7 @@ def compose(page, row, db, english):
         add(HEADINGS['Summary'], row.get('Description'))
     elif layout == 'Religions':
         add(HEADINGS['Summary'], row.get('Civilopedia'))
-    elif layout == 'LeagueProjects':
-        for tier in (3, 2, 1):
-            reward = db.execute('SELECT * FROM LeagueProjectRewards WHERE Type = ?', (row.get(f'RewardTier{tier}'),)).fetchone()
-            if reward:
-                add(reward['Description'], reward['Help'])
-    else:
+    elif layout != 'LeagueProjects':
         fields = ('Help', 'Strategy', 'Civilopedia')
         if layout == 'UnitPromotions': fields = ('Help',)
         if layout == 'Policies': fields = ('Help', 'Civilopedia')
