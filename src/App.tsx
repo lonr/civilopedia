@@ -89,16 +89,16 @@ function dismissChapterTooltips(except?: HTMLElement) {
   });
 }
 
-type ContentErrorKey = 'editionFetchFailed' | 'offlineEditionMissing' | 'editionMissing' | 'articleMissing' | 'chapterMissing';
+type ContentErrorKey = 'editionFetchFailed' | 'offlineEditionMissing' | 'editionMissing' | 'articleMissing' | 'chapterMissing' | 'releaseChanged';
 class ContentError extends Error {
-  constructor(readonly key: ContentErrorKey) { super(key); }
+  constructor(readonly key: ContentErrorKey, readonly status?: number) { super(key); }
 }
 async function fetchJSON<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal }).catch(() => {
     signal?.throwIfAborted();
     throw new ContentError('editionFetchFailed');
   });
-  if (!response.ok) throw new ContentError('editionFetchFailed');
+  if (!response.ok) throw new ContentError('editionFetchFailed', response.status);
   return response.json();
 }
 const requests = new Map<string, Promise<unknown>>();
@@ -117,19 +117,40 @@ async function readEdition(version: string, route: Route, chooseArticle?: Choose
   if (route.id && !article) throw new ContentError('articleMissing');
   return { route, catalog, article, adjacent: article ? adjacentEntries(catalog, route) : undefined };
 }
-async function loadEdition(library: Library, route: Route, offlineShell: boolean, chooseArticle?: ChooseArticle) {
+let retiredRelease: string | undefined;
+let releaseCheck: Promise<string | undefined> | undefined;
+function onlineRelease() {
+  // A distinct request URL bypasses the stable library cached by older workers.
+  return releaseCheck ??= fetch('/library.json?check=release', { cache: 'no-store' }).then(async response => {
+    if (!response.ok) return;
+    const { version } = await response.json();
+    if (typeof version === 'string' && /^[a-f0-9]{16}$/.test(version)) return version;
+  }).catch(() => undefined).finally(() => { releaseCheck = undefined; });
+}
+async function withEdition<T>(library: Library, route: Route, offlineShell: boolean, read: (version: string) => Promise<T>) {
   const installed = async () => (await installedPacks().catch(() => [])).find(pack => pack.id === packId(route));
-  if (!navigator.onLine || offlineShell) {
+  if (!navigator.onLine || offlineShell || retiredRelease === library.version) {
     const pack = await installed();
-    if (pack) return readEdition(pack.version, route, chooseArticle);
+    if (pack) return read(pack.version);
     if (!navigator.onLine) throw new ContentError('offlineEditionMissing');
+    if (retiredRelease === library.version) {
+      if (await onlineRelease() !== library.version) throw new ContentError('releaseChanged');
+      retiredRelease = undefined;
+    }
   }
   try {
-    return await readEdition(library.version, route, chooseArticle);
+    return await read(library.version);
   } catch (failure) {
     if (failure instanceof ContentError && failure.key === 'editionFetchFailed') {
       const pack = await installed();
-      if (pack && pack.version !== library.version) return readEdition(pack.version, route, chooseArticle);
+      if (pack && pack.version !== library.version) return read(pack.version);
+      if (failure.status === 404 || failure.status === 410) {
+        const version = await onlineRelease();
+        if (version && version !== library.version) {
+          retiredRelease = library.version;
+          throw new ContentError('releaseChanged');
+        }
+      }
     }
     throw failure;
   }
@@ -361,11 +382,12 @@ export default function App() {
       const homeLocale = url.pathname === '/' ? requestedHomeLocale(url) : undefined;
       if (url.pathname !== '/') {
         if (!next || !profileFor(library(), next)) throw new ContentError('editionMissing');
-        const { route: loadedRoute, ...loaded } = await loadEdition(library(), next, !!page().offline,
-          fromHomeEdition ? resumeEdition : scroll === 'chapter' ? (catalog, target) => {
+        const targetRoute = next;
+        const { route: loadedRoute, ...loaded } = await withEdition(library(), targetRoute, !!page().offline, version =>
+          readEdition(version, targetRoute, fromHomeEdition ? resumeEdition : scroll === 'chapter' ? (catalog, target) => {
             const section = catalog.sections.find(section => section.id === target.section);
             return section ? chapterArticle(section, target) : target;
-          } : undefined);
+          } : undefined));
         next = loadedRoute;
         content = loaded;
         if (fromHomeEdition || scroll === 'chapter') url.pathname = href(next);
@@ -416,8 +438,11 @@ export default function App() {
       });
     } catch (failure) {
       if (request === ticket && mode !== 'launch') {
-        retryNavigation = () => void navigate(url, mode, scroll, browse, fromHomeEdition);
-        setError(uiError(failure, 'loadFailed'));
+        const problem = uiError(failure, 'loadFailed');
+        retryNavigation = problem.key === 'releaseChanged'
+          ? () => mode === 'push' ? location.assign(url.href) : location.replace(url.href)
+          : () => void navigate(url, mode, scroll, browse, fromHomeEdition);
+        setError(problem);
         if (mode !== 'push') {
           renderedEntry = undefined;
           const failedRoute = next && profileFor(library(), next) ? next : null;
@@ -585,12 +610,17 @@ export default function App() {
       void navigate(initialUrl, 'replace', history.state?.scroll ?? 0);
     } else if (route()) {
       const request = ticket, url = new URL(location.href);
-      void json<Catalog>(contentBase(library(), route()!) + '/catalog.json').then(catalog => {
+      const target = route()!;
+      void withEdition(library(), target, false, version =>
+        json<Catalog>(contentBase({ version }, target) + '/catalog.json')).then(catalog => {
         if (request === ticket) setPage({ ...page(), catalog });
       }).catch(failure => {
         if (request !== ticket) return;
-        retryNavigation = () => void navigate(url, 'replace', 'preserve');
-        setError(uiError(failure, 'loadFailed'));
+        const problem = uiError(failure, 'loadFailed');
+        retryNavigation = problem.key === 'releaseChanged'
+          ? () => location.reload()
+          : () => void navigate(url, 'replace', 'preserve');
+        setError(problem);
       });
     }
     if (import.meta.env.DEV && 'serviceWorker' in navigator) {
@@ -649,7 +679,9 @@ export default function App() {
       </For>
     </select>
   </>;
-  const NavigationError = () => <p role="alert" class="error">{errorText(error()!)} <button onClick={() => retryNavigation?.()}>{ui('retry')}</button></p>;
+  const NavigationError = () => <p role="alert" class="error">{errorText(error()!)} <button
+    disabled={error()?.key === 'releaseChanged' && !online()}
+    onClick={() => retryNavigation?.()}>{ui(error()?.key === 'releaseChanged' ? 'refreshPage' : 'retry')}</button></p>;
   const ArticleHeading = () => <div class={['article-heading', { 'sr-only': !route() && page().status === 200 }]}>
     <Show when={route()}><p class="eyebrow">{displayGame()} · {route()!.locale}</p></Show>
     <h1 id="article-title" tabindex="-1">{plain(title())}</h1>
