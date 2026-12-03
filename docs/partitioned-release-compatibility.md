@@ -15,7 +15,7 @@ The union includes only the peer's missing files under `/assets/`, `/content/` a
 
 ## States and recovery
 
-Let S be the starting release and T the destination. Read the table with S=A and T=B for upgrade. For a rollback from fully activated B, read it with S=B and T=A, retaining both immutable sets throughout. A new rollback starts with B+ already available. Observed version selection, serialization, retries and remote commands belong to Stage 5.
+Let S be the starting release and T the destination. Read the table with S=A and T=B for upgrade. For a rollback from fully activated B, read it with S=B and T=A, retaining both immutable sets throughout. A new rollback starts with B+ already available. Use the serialized version release commands in the [operator guide](cloudflare-builds.md#serialized-version-releases).
 
 | State | Stable Core | V | VI | VII | Next action or recovery |
 | --- | --- | --- | --- | --- | --- |

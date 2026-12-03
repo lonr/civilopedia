@@ -23,7 +23,7 @@ export function retentionUnion(current: Entry[], other: Entry[]) {
 export function readRelease(root: string, checksum: string) {
   const bytes = readFileSync(join(root, 'inventory.json'));
   assert.equal(sha256(bytes), checksum, 'Untrusted release inventory: ' + root);
-  const inventory: { releaseId: string; workers: { id: string; digest: string; entries: Entry[] }[] } = JSON.parse(bytes.toString());
+  const inventory: { revision: string; releaseId: string; workers: { id: string; digest: string; entries: Entry[] }[] } = JSON.parse(bytes.toString());
   assert.deepEqual(inventory.workers.map(worker => worker.id), partitions.map(partition => partition.id));
   assert.match(inventory.releaseId, /^[a-f0-9]{16}$/);
   for (const [index, worker] of inventory.workers.entries()) {

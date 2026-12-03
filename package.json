@@ -25,6 +25,7 @@
     "verify:targets": "node tools/verify/targets.ts",
     "data:import": "python3 -m tools.data.import_game",
     "capture:civ6": "node tools/data/civ6/capture.ts",
+    "release": "python3 tools/deploy/release.py",
     "workers": "node tools/deploy/assets.ts"
   },
   "dependencies": {

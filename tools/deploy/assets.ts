@@ -95,7 +95,8 @@ if (action === 'package') {
   run(process.execPath, ['tools/verify/build.ts']);
   verify(release, inventory(paths.client));
   if (action === 'dry-run') {
-    assert.ok(!process.env.WRANGLER_CI_OVERRIDE_NAME, 'Worker name override is unsupported');
+    assert.ok(process.env.WRANGLER_CI_OVERRIDE_NAME === undefined && process.env.WRANGLER_CI_MATCH_TAG === undefined,
+      'Four-Worker dry runs require a runner without a single-Worker CI identity');
     for (const worker of partitions) run('pnpm', ['exec', 'wrangler', 'deploy', '--dry-run', '--config', join(release, worker.id, 'wrangler.json')]);
   }
 }
