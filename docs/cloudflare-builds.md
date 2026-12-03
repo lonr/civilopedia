@@ -41,6 +41,8 @@ PROTOTYPE_ORIGIN=http://127.0.0.1:4461 BROWSER_ALTERNATE_ORIGIN=http://127.0.0.1
 
 For the transition check, serve a different compatible combined build on port 4462. Split preview dispatches by public pathname and uses the selected artifact's files, generated header rules, redirects and rendered 404. Ordinary `pnpm preview` serves the selected build directly. To replay a combined-preview capture for the same release, run `node tools/verify/preview-baseline.ts http://127.0.0.1:4461 <baseline.jsonl>`. Loopback tests exercise application behavior. Native Custom Domain and Route precedence, edge redirects, caching and propagation require staging.
 
+The two-release upgrade and rollback sequence, retention inputs, cleanup conditions and local mixed-version checks are documented in the [partitioned release compatibility protocol](partitioned-release-compatibility.md).
+
 ## Application verification
 
 `pnpm ci:build` installs the frozen lockfile, runs Node and Python tests, builds and verifies the selected target, then typechecks. Run `pnpm preview` and `pnpm test:browser` with the same target. For a two-version browser test, set `BROWSER_ALTERNATE_ORIGIN` to a separately served compatible build. `pnpm verify:targets` checks focused development outputs against the combined route and offline inventories.

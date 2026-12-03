@@ -28,9 +28,9 @@ async function loadPartition(directory: string, id: string) {
   return { root, rules, redirects };
 }
 
-export async function previewResponse(client: string, release?: string) {
+export async function previewResponse(client: string, release?: string | Record<string, string>) {
   const roots = new Map(await Promise.all((release ? partitions : []).map(async ({ id }) =>
-    [id, await loadPartition(release!, id)] as const)));
+    [id, await loadPartition(typeof release === 'string' ? release : release![id], id)] as const)));
   return async (url: URL) => {
     const partition = roots.get(owner(url.pathname).id);
     const root = partition?.root ?? resolve(client);

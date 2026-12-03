@@ -4,7 +4,7 @@ import { constants, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, re
 import { basename, dirname, join, resolve } from 'node:path';
 import { unstable_readConfig } from 'wrangler';
 import { paths } from '../build/target.ts';
-import { capacity, distribution, games, host, partitions, redirects, replicated, routesFor, scan, sha256, verifyTree } from './partitions.ts';
+import { capacity, configFor, distribution, games, host, partitions, redirects, replicated, routesFor, scan, sha256, verifyTree } from './partitions.ts';
 
 const usage = 'Usage: pnpm workers <package|verify|dry-run> <combined-build-source-commit>';
 assert.equal(paths.target, 'all', 'Worker packaging requires a combined build (BUILD_GAME=all)');
@@ -20,7 +20,6 @@ const releases = resolve(paths.reports, 'worker-releases');
 const release = join(releases, library.version);
 const limit = Number(process.env.ASSET_FILE_LIMIT ?? 100000);
 const copyMode = constants.COPYFILE_FICLONE;
-const template = JSON.parse(readFileSync('tools/deploy/wrangler-template.json', 'utf8'));
 function read(path: string) { return readFileSync(path, 'utf8'); }
 function run(command: string, args: string[]) {
   execFileSync(command, args, { stdio: 'inherit', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
@@ -48,9 +47,6 @@ function inventory(combined: string) {
   };
 }
 
-function configFor(worker: typeof partitions[number]) {
-  return { ...template, name: worker.name, routes: routesFor(worker), assets: { directory: './assets', not_found_handling: '404-page' } };
-}
 function verify(root: string, manifest: ReturnType<typeof inventory>) {
   assert.equal(read(join(root, 'inventory.json')), JSON.stringify(manifest) + '\n', 'Release inventory differs');
   for (const worker of manifest.workers) {

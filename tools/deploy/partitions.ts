@@ -17,11 +17,15 @@ export const replicated = ['_headers', '404.html'];
 export function routesFor(partition: typeof partitions[number]) {
   return partition.id === 'core' ? [{ pattern: host, custom_domain: true }] : [{ pattern: host + partition.prefix + '*', zone_name: host }];
 }
+export function configFor(worker: typeof partitions[number]) {
+  const template = JSON.parse(readFileSync(new URL('./wrangler-template.json', import.meta.url), 'utf8'));
+  return { ...template, name: worker.name, routes: routesFor(worker), assets: { directory: './assets', not_found_handling: '404-page' } };
+}
 export function sha256(bytes: string | Buffer) {
   return createHash('sha256').update(bytes).digest('hex');
 }
-type Entry = { path: string; bytes: number; sha256: string };
-function comparePaths(a: Entry, b: Entry) {
+export type Entry = { path: string; bytes: number; sha256: string };
+export function comparePaths(a: Entry, b: Entry) {
   return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
 }
 export function scan(root: string): Entry[] {
