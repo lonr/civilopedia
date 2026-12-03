@@ -24,6 +24,8 @@ For a Git-connected Worker, configure `pnpm ci:build` as the build command and `
 
 Run `pnpm preview` on port 4421, then `pnpm test:browser` in another terminal with the same `BUILD_GAME`. For a different port, set `PORT` on preview and point `PROTOTYPE_ORIGIN` at it for the browser run. The suite uses a dedicated persistent Chrome profile and restarts with networking disabled. It covers navigation, search, edition variants, native facts and portraits, offline deep links and independent removal. The combined target also covers cross-game behavior.
 
+For upgrade and rollback verification, build a second complete version of the same target in a separate checkout or build directory and serve it on another local port. Set `BROWSER_ALTERNATE_ORIGIN` to its preview URL when running the combined or Civilization VI browser suite. The test switches between the two artifacts behind one loopback origin and checks that their compiled JavaScript differs. Each run also uses a separate disposable Chrome profile to interrupt a download and check storage after restart.
+
 Use `pnpm deploy:assets --dry-run` with the same `BUILD_GAME` to rerun static verification and check the upload configuration. For Workers-specific response headers, use `pnpm exec wrangler dev --config wrangler.jsonc --env civ7 --port 8789`, replacing `civ7` for the selected game or omitting `--env` for `all`. Inspect representative HTML, content JSON, media, script and unknown-page responses. The static preview serves successful responses with `Cache-Control: no-cache`; use Wrangler to exercise `_headers`.
 
 ## Publish

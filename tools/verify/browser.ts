@@ -7,15 +7,17 @@ import { editionStartHref, href, parseRoute, plain, pwaStartHref, thirdPartyNoti
 import type { InstalledPack } from '../../src/offline/packs.ts';
 import { checkNavigationRecovery } from './navigation-recovery.ts';
 import { checkStaticNavigation } from './static-navigation.ts';
-import { checkOfflineRecovery, checkUnavailableOfflineStorage } from './offline-recovery.ts';
+import { checkInterruptedBrowser, checkOfflineRecovery, checkReleaseTransitions, checkUnavailableOfflineStorage } from './offline-recovery.ts';
 import { checkPortraitNavigation } from './portrait-navigation.ts';
 const origin = process.env.PROTOTYPE_ORIGIN ?? 'http://127.0.0.1:4421';
+const executablePath = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const reportPath = resolve(paths.reports, 'browser-report.json');
 rmSync(reportPath, { force: true });
 const directory = resolve(paths.reports, 'browser-profile'); rmSync(directory, { recursive: true, force: true }); mkdirSync(directory, { recursive: true });
-const launch = () => chromium.launchPersistentContext(directory, { executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, viewport: { width: 1440, height: 1000 } });
+const launch = () => chromium.launchPersistentContext(directory, { executablePath, headless: true, viewport: { width: 1440, height: 1000 } });
 let context = await launch();
 const errors: string[] = [], checks: string[] = [];
+let transitionReleases: Awaited<ReturnType<typeof checkReleaseTransitions>> | undefined;
 function observe(tab: import('playwright-core').Page) { tab.on('pageerror', error => { errors.push(error.message); console.error(error.message); }); tab.on('console', message => { if (/hydration|mismatch/i.test(message.text()) || message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text()); }); tab.setDefaultTimeout(15000); }
 async function checkEntryIcon(link: Locator, portrait?: Image) {
   await link.waitFor();
@@ -244,7 +246,10 @@ async function checkChapterScroll(tab: import('playwright-core').Page) {
 }
 
 async function checkChapterResume() {
-  const tab = await context.newPage();
+  // Playwright sees a page request even when the worker handles it before
+  // page.route can hold it. This scenario tests navigation scheduling directly.
+  const isolated = await context.browser()!.newContext({ serviceWorkers: 'block' });
+  const tab = await isolated.newPage();
   observe(tab);
   const route = parseRoute(warrior)!;
   const chapter = (section: string, picker = false) => {
@@ -253,7 +258,7 @@ async function checkChapterResume() {
     return tab.locator(`${navigation} a[href*="/${section}/"]`);
   };
   const scroller = tab.locator('.entry-picker .breadcrumb-picker-scroll');
-  const chapterButton = tab.locator('.breadcrumb-chapter');
+  const chapterButton = tab.locator('button.breadcrumb-chapter');
   const rail = tab.locator('#article-results');
   const railState = () => rail.evaluate(list => ({
     top: list.scrollTop,
@@ -306,15 +311,16 @@ async function checkChapterResume() {
     await chapter('units').click();
     assert.equal(tab.url(), origin + warrior);
     assert.equal(await tab.evaluate(() => [history.length, scrollY]).then(value => value.join('/')), `${historyLength}/24`);
-    let release!: () => void;
+    let release!: () => void, intercepted!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
+    const started = new Promise<void>(resolve => { intercepted = resolve; });
     await tab.route('**/technologies.json', async request => {
+      intercepted();
       await held;
       await request.continue();
     }, { times: 1 });
-    const started = tab.waitForRequest('**/technologies.json');
-    await chapter('technologies').click();
     try {
+      await chapter('technologies').click();
       await started;
       await chapter('units').click();
       await tab.locator('main > [aria-busy="false"]').waitFor();
@@ -373,7 +379,7 @@ async function checkChapterResume() {
     await tab.locator('[data-hydrated="true"]').waitFor();
     await switchTo('units', intro, true);
     checks.push('Chapter switching opens the catalog default, resumes exact articles and list state across controls and reload, respects explicit URLs and history, isolates profiles and languages, and falls back for removed entries');
-  } finally { await tab.close(); }
+  } finally { await isolated.close(); }
 }
 
 async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
@@ -764,8 +770,14 @@ try {
     checks.push('Failed navigation retries the intended URL, history restores both directions, superseded requests are ignored, and portraits and mobile search react to changes');
     await checkUnavailableOfflineStorage(context.browser()!, origin);
     checks.push('Missing service workers or Cache Storage explain why offline saving is unavailable in both English and German');
-    await checkOfflineRecovery(context.browser()!, origin, library.version);
-    checks.push('Offline setup reports preparation and can retry, manifest cancellation completes promptly, and saved content survives service-worker release activation');
+    await checkOfflineRecovery(context.browser()!, origin);
+    checks.push('Offline setup retries after a failed shell, a second tab preserves a live download, and cancellation removes the incomplete cache');
+    await checkInterruptedBrowser(origin, executablePath);
+    checks.push('A killed Chrome process leaves a partial edition that is removed after restart; an injected registry quota error preserves a saved edition and a subsequent attempt succeeds');
+    if (process.env.BROWSER_ALTERNATE_ORIGIN) {
+      transitionReleases = await checkReleaseTransitions(context.browser()!, origin, process.env.BROWSER_ALTERNATE_ORIGIN);
+      checks.push('Distinct production bundles exercise upgrade, rollback, targeted refresh, offline reading and retirement of unused shells on the same origin');
+    }
   }
   let tab = await context.newPage(); observe(tab);
   if (paths.target === 'all' || game === '6') {
@@ -2160,6 +2172,6 @@ try {
   checks.push('Compact 44px mobile chapter targets without side padding, mobile Settings language switching, short landscape dialog and desktop language control');
   checks.push('Keyboard skip link and responsive layout');
   assert.deepEqual(errors, []);
-  const report = { target: paths.target, version: library.version, browser: context.browser()!.version(), checks, offlineEditions: cachesSummary, errors };
+  const report = { target: paths.target, version: library.version, browser: context.browser()!.version(), checks, transitionReleases, offlineEditions: cachesSummary, errors };
   writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n'); console.log(JSON.stringify(report, null, 2));
 } finally { await context.close(); }
