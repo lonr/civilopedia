@@ -1734,6 +1734,11 @@ try {
   async function install(path: string) {
     await tab.goto(origin + path); await tab.locator('[data-hydrated="true"]').waitFor();
     await tab.waitForFunction(async () => !!(await navigator.serviceWorker.ready).active);
+    const registration = await tab.evaluate(async () => {
+      const { scope, active } = await navigator.serviceWorker.ready;
+      return { scope, script: active?.scriptURL };
+    });
+    assert.deepEqual(registration, { scope: origin + '/', script: origin + '/sw.js' });
     assert.equal(await tab.locator('.downloads').isVisible(), false);
     const manifestRequests: string[] = [];
     const recordManifest = (request: { url(): string }) => { if (request.url().endsWith('/pack.json')) manifestRequests.push(request.url()); };
@@ -2172,6 +2177,6 @@ try {
   checks.push('Compact 44px mobile chapter targets without side padding, mobile Settings language switching, short landscape dialog and desktop language control');
   checks.push('Keyboard skip link and responsive layout');
   assert.deepEqual(errors, []);
-  const report = { target: paths.target, version: library.version, browser: context.browser()!.version(), checks, transitionReleases, offlineEditions: cachesSummary, errors };
+  const report = { origin, target: paths.target, version: library.version, browser: context.browser()!.version(), checks, transitionReleases, offlineEditions: cachesSummary, errors };
   writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n'); console.log(JSON.stringify(report, null, 2));
 } finally { await context.close(); }

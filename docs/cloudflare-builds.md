@@ -28,6 +28,19 @@ Packaging clones the client tree into private staging (regular copies on filesys
 
 The dry-run command checks the recorded four artifacts and their effective configurations with the locked Wrangler and invokes four local dry runs. Run `node tools/verify/worker-responses.ts artifacts/solid/worker-releases/<release>` for independent loopback HTTP probes of all four configurations. Upload, activation, rollback and connected Builds are later rollout stages. The independent-origin publish commands have been retired.
 
+## Preview the four artifacts on one origin
+
+From the repository root, start the packaged release on loopback. Use the matching combined build for the browser suite's expected data.
+
+```sh
+release=$(node -p "require('./dist/client/library.json').version")
+BUILD_GAME=all PORT=4461 pnpm preview --partitions "artifacts/solid/worker-releases/$release"
+# In a second shell
+PROTOTYPE_ORIGIN=http://127.0.0.1:4461 BROWSER_ALTERNATE_ORIGIN=http://127.0.0.1:4462 pnpm test:browser
+```
+
+For the transition check, serve a different compatible combined build on port 4462. Split preview dispatches by public pathname and uses the selected artifact's files, generated header rules, redirects and rendered 404. Ordinary `pnpm preview` serves the selected build directly. To replay a combined-preview capture for the same release, run `node tools/verify/preview-baseline.ts http://127.0.0.1:4461 <baseline.jsonl>`. Loopback tests exercise application behavior. Native Custom Domain and Route precedence, edge redirects, caching and propagation require staging.
+
 ## Application verification
 
 `pnpm ci:build` installs the frozen lockfile, runs Node and Python tests, builds and verifies the selected target, then typechecks. Run `pnpm preview` and `pnpm test:browser` with the same target. For a two-version browser test, set `BROWSER_ALTERNATE_ORIGIN` to a separately served compatible build. `pnpm verify:targets` checks focused development outputs against the combined route and offline inventories.
