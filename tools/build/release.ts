@@ -30,8 +30,9 @@ export function releaseVersion(
   return digest.digest('hex').slice(0, 16);
 }
 
-export function renderServiceWorker(version: string, shell: string[]) {
+export function renderServiceWorker(version: string, integrity: Record<string, string>) {
   return readFileSync('src/offline/service-worker.js', 'utf8')
     .replace('__RELEASE__', version)
-    .replace('/*__SHELL_ASSETS__*/ []', JSON.stringify(shell));
+    .replace('/*__SHELL_ASSETS__*/ []', JSON.stringify(Object.keys(integrity)))
+    .replace('/*__SHELL_INTEGRITY__*/ {}', JSON.stringify(integrity));
 }

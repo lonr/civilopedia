@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
@@ -27,7 +28,10 @@ const compilerFiles: string[] = JSON.parse(readFileSync(`${paths.generated}/comp
 const assets = compilerFiles.filter(file => file.startsWith('assets/') && /\.(?:js|css|webp)$/.test(file)).map(file => '/' + file);
 const shellFiles = ['/404.html', '/sw.js', '/robots.txt'];
 const shell = ['/offline/', '/library.json', siteMessagesPath(library.version), '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', thirdPartyNotices, ...assets];
-writeFileSync(`${paths.client}/sw.js`, renderServiceWorker(library.version, shell));
+writeFileSync(`${paths.client}/sw.js`, renderServiceWorker(library.version, Object.fromEntries(shell.map(url => {
+  const path = paths.client + url + (url.endsWith('/') ? 'index.html' : '');
+  return [url, 'sha256-' + createHash('sha256').update(readFileSync(path)).digest('base64')];
+}))));
 if (library.site && !library.noindex) {
   const sitemapPaths = routes.filter(path => {
     const route = parseRoute(path);

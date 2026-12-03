@@ -23,11 +23,12 @@ test('an icon-only edit changes the release and installed shell cache identity',
   const opened: string[] = [];
   for (const release of [original, changed]) {
     let install: Promise<void> | undefined;
-    runInNewContext(renderServiceWorker(release, [icon.url]), {
+    runInNewContext(renderServiceWorker(release, { [icon.url]: 'expected-integrity' }), {
       Request: class {
         constructor(url: string, options: RequestInit) {
           assert.equal(url, icon.url);
           assert.equal(options.cache, 'reload');
+          assert.equal(options.integrity, 'expected-integrity');
         }
       },
       caches: {

@@ -1,6 +1,7 @@
 /* Build inserts the exact release and shell asset inventory. */
 const RELEASE = '__RELEASE__';
 const SHELL_ASSETS = /*__SHELL_ASSETS__*/ [];
+const SHELL_INTEGRITY = /*__SHELL_INTEGRITY__*/ {};
 const SHELL = `civilopedia-shell-${RELEASE}`;
 const shellName = /^civilopedia-shell-[a-f0-9]{16}$/;
 const clientCache = 'civilopedia-shell-clients-v1';
@@ -16,7 +17,7 @@ self.addEventListener('install', event => event.waitUntil((async () => {
       await cache.addAll(SHELL_ASSETS.map(asset => {
         // Bundles and versioned content can reuse fresh HTTP cache entries.
         const versioned = asset.startsWith('/assets/') || asset.startsWith('/content/');
-        return new Request(asset, { cache: versioned ? 'default' : 'reload' });
+        return new Request(asset, { cache: versioned ? 'default' : 'reload', integrity: SHELL_INTEGRITY[asset] });
       }));
     } catch (error) {
       if (!existed) await caches.delete(SHELL).catch(() => {});
