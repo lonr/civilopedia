@@ -1,71 +1,36 @@
-# Solid static release on Cloudflare Workers
+# Civilopedia Workers artifacts
 
-The combined artifact is `dist/client/`. Per-game artifacts are `dist/civ5/client/`, `dist/civ6/client/` and `dist/civ7/client/`. Start Mode writes `server/server.js` next to the selected `client/` directory for local prerendering. Upload the client directory only.
+Build all three games once for `https://civilopedia.app`. The four assets-only Workers share one logical release and one root-scoped PWA. Complete normalized datasets and WebP images are tracked in Git. Use the Node and pnpm versions pinned in the root manifests.
 
-## Build
-
-Pin Node/pnpm from the root manifests. Supply a complete normalized dataset for every selected game; the default combined build requires all three datasets. Cloud CI must receive those normalized inputs through the release process and must not require the game installation.
-
-`pnpm ci:build` installs dependencies with the frozen lockfile, runs Node and both Python suites, builds and verifies the static artifact, then runs type checking. The default build is noindex. Set `SITE_URL` to the canonical HTTPS origin and `SITE_NOINDEX=0` to enable indexing. Indexable builds include verified Civ V routes in their sitemaps.
-
-The verifier checks every HTML route against the source inventory, locale and embedded article identity, every catalog/variant destination, static assets, pack manifests, checksums and file budgets. The default limit is 100,000 files for Paid. Set `ASSET_FILE_LIMIT=20000` for Free. The verifier warns above 90% of the selected limit and enforces a 25 MiB per-file maximum. [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
-
-## Getting datasets into Workers Builds
-
-Workers Builds starts with the connected Git checkout. It cannot read the developer's private captures or ignored `artifacts/` directory. Provide prepared normalized data, optimized WebP images and their manifests together before invoking tests/build.
-
-Dataset delivery uses Git: complete `data/civ5/`, `data/civ6/` and `data/civ7/` directories, including their optimized images and matching manifests, are tracked in the repository. The checkout therefore supplies build inputs directly; no private archive restore step or download credentials are required. The full test suite currently requires all three datasets even for a scoped release. Do not commit extraction captures or the whole `artifacts/` tree.
-
-Run extraction/import/optimization locally before publishing the build-input release. All three importers share lossy WebP quality 85 and regenerate content hashes after encoding. Workers Builds does not need the original PNGs or `cwebp`, because site builds consume already-prepared datasets. `artifacts/` also contains reports, browser profiles and build evidence; it is not a directory to upload wholesale.
-
-For a Git-connected Worker, configure `pnpm ci:build` as the build command and `pnpm deploy:assets` as the deployment command. Set `BUILD_GAME` for the intended Worker and set `SITE_URL` and `SITE_NOINDEX` for the intended build. Cloudflare's default deployment command runs Wrangler directly, so it needs an explicit environment to target a scoped Worker. [Workers Builds configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
-
-## Local release checks
-
-Run `pnpm preview` on port 4421, then `pnpm test:browser` in another terminal with the same `BUILD_GAME`. For a different port, set `PORT` on preview and point `PROTOTYPE_ORIGIN` at it for the browser run. The suite uses a dedicated persistent Chrome profile and restarts with networking disabled. It covers navigation, search, edition variants, native facts and portraits, offline deep links and independent removal. The combined target also covers cross-game behavior.
-
-For upgrade and rollback verification, build a second complete version of the same target in a separate checkout or build directory and serve it on another local port. Set `BROWSER_ALTERNATE_ORIGIN` to its preview URL when running the combined or Civilization VI browser suite. The test switches between the two artifacts behind one loopback origin and checks that their compiled JavaScript differs. Each run also uses a separate disposable Chrome profile to interrupt a download and check storage after restart.
-
-Use `pnpm deploy:assets --dry-run` with the same `BUILD_GAME` to rerun static verification and check the upload configuration. For Workers-specific response headers, use `pnpm exec wrangler dev --config wrangler.jsonc --env civ7 --port 8789`, replacing `civ7` for the selected game or omitting `--env` for `all`. Inspect representative HTML, content JSON, media, script and unknown-page responses. The static preview serves successful responses with `Cache-Control: no-cache`; use Wrangler to exercise `_headers`.
-
-## Publish
-
-Record the selected account, current deployed version and the candidate's source and output checksums. Deploy the verified output with `pnpm deploy:assets` using the same `BUILD_GAME`. Check public direct URLs, unknown-page 404s, canonical metadata, hydration/navigation and service-worker installation. For a scoped rollback, pass the matching environment, for example `pnpm exec wrangler rollback "$previous_version" --config wrangler.jsonc --env civ7`. Omit `--env` for `all`. [Cloudflare rollback documentation](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
-
-No historical application compatibility is required. This does not remove the need for reproducible artifacts, release checks or a recorded rollback target. Public publishing remains a separate authorized release action.
-
-## Deployment boundaries
-
-The repository contains one application. Use one Worker only while its complete artifact fits the measured budget. Per-game build/deployment now reuses the same adapters and source. Multiple Workers do not require multiple source applications or a workspace. If scopes or asset origins change, test offline deep links and service-worker control on the resulting topology.
-
-## Chosen deployment targets
-
-Prefer three independent-origin Paid Workers. Set `BUILD_GAME=5`, `6` or `7` for each CI build and every subsequent command. `BUILD_GAME=all` (the default) retains the combined build. A target includes all installed profiles/Ages, locales, article HTML, catalogs, chapter JSON and referenced artwork for that game. It never selects just one profile or reduces translations. Unselected adapters are not run; a selected game with no normalized inputs fails clearly.
-
-| Target | Generated inputs | Upload directory | Reports | Wrangler environment / Worker |
-| --- | --- | --- | --- | --- |
-| all | `generated/` | `dist/client/` | `artifacts/solid/` | default / `civilopedia` |
-| 5 | `generated/civ5/` | `dist/civ5/client/` | `artifacts/solid/civ5/` | `civ5` / `civilopedia-civ5` |
-| 6 | `generated/civ6/` | `dist/civ6/client/` | `artifacts/solid/civ6/` | `civ6` / `civilopedia-civ6` |
-| 7 | `generated/civ7/` | `dist/civ7/client/` | `artifacts/solid/civ7/` | `civ7` / `civilopedia-civ7` |
+## Prepare and verify a candidate locally
 
 ```sh
-BUILD_GAME=7 SITE_URL=https://civ7.civilopedia.app SITE_NOINDEX=0 pnpm ci:build
-BUILD_GAME=7 pnpm preview
-# Another terminal:
-BUILD_GAME=7 pnpm test:browser
-BUILD_GAME=7 pnpm deploy:assets --dry-run
-# Authorized public release only:
-BUILD_GAME=7 pnpm deploy:assets
+export BUILD_GAME=all
+export BUILD_SOURCE_COMMIT=$(git rev-parse HEAD)
+SITE_URL=https://civilopedia.app SITE_NOINDEX=0 pnpm build
+pnpm workers package "$BUILD_SOURCE_COMMIT"
+pnpm workers verify "$BUILD_SOURCE_COMMIT"
+pnpm workers dry-run "$BUILD_SOURCE_COMMIT"
 ```
 
-Configure the selected account and production domain before release. `deploy:assets` copies the selected build to a private temporary directory, runs the full static verifier on that copy and passes the same directory to the matching Wrangler environment. The copy requires temporary disk space on filesystems without copy-on-write support. Retain the corresponding generated inventories alongside the client candidate for later verification.
+Use the recorded source revision of the **build** when packaging an existing candidate. Keep `dist/client/` and the matching generated verification inputs. The complete logical verifier checks routes, HTML, SEO, cross-game asset references, catalogs, offline pack checksums and unexpected files against the combined namespace. Per-game development builds still support build, preview, browser tests and logical verification.
 
-The build emits `/third-party-notices.txt` from the bundled client inventory and the locked package licenses. The footer links to the notice, and the offline shell caches it. The static verifier checks that the artifact contains the generated notice and that the worker precaches it.
+Packaging clones the client tree into private staging (regular copies on filesystems without copy-on-write), verifies that snapshot, then moves the three subtrees into their respective artifact roots. No file is hard-linked to the mutable build output. A successful run publishes the directory by rename. A repeat verifies its freshly prepared inventory and all four trees against the existing release. A mismatching release at the same path fails verification.
 
-Each origin serves `/`, `/offline/`, `/sw.js`, `/library.json`, `/content/`, `/media/`, `/assets/`, `/manifest.webmanifest` and `/robots.txt`. Builds with indexing enabled also emit sitemaps. Canonical and language alternate URLs use the target's `SITE_URL`. The home page lists the included games. Service-worker scope, Cache Storage and the installed-edition registry are isolated by origin. Test previews on distinct ports or origins, or clear site data before switching the same port between scopes.
+| Worker | Public ownership |
+| --- | --- |
+| civilopedia | Custom Domain civilopedia.app, including content, media, icons, manifest, service worker, robots and sitemaps |
+| civilopedia-civ5 | civilopedia.app/civilization/5/* |
+| civilopedia-civ6 | civilopedia.app/civilization/6/* |
+| civilopedia-civ7 | civilopedia.app/civilization/7/* |
 
-We evaluated keeping one combined Worker, independent game origins, and path-based routing to multiple Workers behind one hostname. The combined Worker has no useful growth margin. Independent origins provide large per-game margins with the existing root-scoped service worker and same-origin JSON packs. A same-host split needs ownership of root shell/assets/registry plus dispatch routing, version consistency and additional offline tests; it adds infrastructure without improving the per-game file budgets. Moving article HTML to runtime SSR or dropping variants would change the static/offline architecture and is unnecessary here. A workspace or separate repositories would duplicate deployment configuration without creating another application boundary.
+`artifacts/solid/worker-releases/<release>/inventory.json` records the source revision, SHA-256 of each relative path's bytes, per-tree digests, counts, bytes and headroom. Each sibling `core|civ5|civ6|civ7` directory contains its own Wrangler config and `assets/` upload root. All paths within those roots retain their original spelling. Each Worker needs an identical root `_headers` and rendered `404.html`. Core adds `_redirects` for the three bare prefixes. Controls count toward the conservative budget. Each artifact allows 100,000 files by default, 20,000 with `ASSET_FILE_LIMIT=20000`, and 25 MiB per file. Verification warns above 90% of the selected count.
+
+The dry-run command checks the recorded four artifacts and their effective configurations with the locked Wrangler and invokes four local dry runs. Run `node tools/verify/worker-responses.ts artifacts/solid/worker-releases/<release>` for independent loopback HTTP probes of all four configurations. Upload, activation, rollback and connected Builds are later rollout stages. The independent-origin publish commands have been retired.
+
+## Application verification
+
+`pnpm ci:build` installs the frozen lockfile, runs Node and Python tests, builds and verifies the selected target, then typechecks. Run `pnpm preview` and `pnpm test:browser` with the same target. For a two-version browser test, set `BROWSER_ALTERNATE_ORIGIN` to a separately served compatible build. `pnpm verify:targets` checks focused development outputs against the combined route and offline inventories.
 
 ## Measured headroom — 2026-11-13
 

@@ -7,7 +7,7 @@ by responsibility; old paths have no forwarding wrappers.
 | --- | --- |
 | `build/` | Target selection, runtime preparation, compilation, prerendering and CI. |
 | `dev/` | Background development-server lifecycle and static preview. |
-| `deploy/` | Verify and upload an existing selected client artifact. |
+| `deploy/` | Package, verify and dry-run a combined release across four Worker directories. |
 | `verify/` | Static output, browser/offline, per-game content and target-parity checks. |
 | `data/` | Normalized dataset import, adapter orchestration and shared media registration. |
 | `data/capture/` | Capture and verify native snapshots without changing installed games. |
@@ -19,8 +19,7 @@ by responsibility; old paths have no forwarding wrappers.
 
 Use `pnpm dev`, `pnpm dev:status`, `pnpm dev:logs`, `pnpm dev:stop`, `pnpm build`,
 `pnpm preview`, `pnpm test:browser`, `pnpm verify:build`, `pnpm verify:targets`,
-and `pnpm deploy:assets`. Apply the same `BUILD_GAME` to every stage. Build,
-preview and deployment paths remain controlled by `build/target.ts`.
+and `pnpm workers package|verify|dry-run <build-source-commit>`. Build and preview use the selected `BUILD_GAME`. Worker packaging requires the combined target. See [Cloudflare builds](../docs/cloudflare-builds.md).
 
 Data preparation in `data/load.ts` validates selected datasets with
 `src/lib/game-data.ts`, invokes their individual `adapter.ts` modules, then checks

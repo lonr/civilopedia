@@ -155,15 +155,12 @@ for (const file of files) {
     javascriptGzipBytes += gzipSync(readFileSync(file)).length;
   }
 }
-const limit = Number(process.env.ASSET_FILE_LIMIT ?? 100000); assert.ok([20000, 100000].includes(limit));
 const inventories = Object.fromEntries(library.games.flatMap(game => game.profiles.map(profile => [`${game.id}/${profile.id}`, profile.articles])));
 const report = {
   target: paths.target, version: library.version, inventories, htmlPages: html.length, files: files.length,
   contentJSON: files.filter(file => file.includes('/content/') && file.endsWith('.json')).length,
   mediaFiles: files.filter(file => file.includes('/media/')).length,
   offlinePacks: packs.length, htmlBytes, totalBytes, largestHTMLBytes, largestFileBytes,
-  javascriptBytes, javascriptGzipBytes, limit, remainingFiles: limit - files.length,
+  javascriptBytes, javascriptGzipBytes,
 };
-assert.ok(report.files <= limit, `Static asset limit exceeded: ${report.files}/${limit}`); assert.ok(report.largestFileBytes <= 25 * 1024 * 1024);
-if (report.files > limit * 0.9) console.warn('Static asset inventory exceeds the 90% file-budget warning threshold.');
 mkdirSync(paths.reports, { recursive: true }); writeFileSync(`${paths.reports}/build-report.json`, JSON.stringify(report, null, 2) + '\n'); console.log(JSON.stringify(report, null, 2));

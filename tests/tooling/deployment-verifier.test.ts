@@ -5,6 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { capacity, distribution, scan } from '../../tools/deploy/partitions.ts';
 import { fileURLToPath } from 'node:url';
 
 test('release gate rejects invalid manifests, unlisted files and invalid HTML asset references', t => {
@@ -51,7 +52,7 @@ test('release gate rejects invalid manifests, unlisted files and invalid HTML as
   const manifest = client + base + '/pack.json';
   function verify(failure?: RegExp, artifact?: string) {
     const script = fileURLToPath(new URL('../../tools/verify/build.ts', import.meta.url));
-    const result = spawnSync(process.execPath, [script, ...(artifact ? [artifact] : [])], { cwd: root, encoding: 'utf8', env: { ...process.env, BUILD_GAME: 'all', CIVILOPEDIA_DEV: '0' } });
+    const result = spawnSync(process.execPath, [script, ...(artifact ? [artifact] : [])], { cwd: root, encoding: 'utf8', env: { ...process.env, BUILD_GAME: 'all', CIVILOPEDIA_DEV: '0', ASSET_FILE_LIMIT: '20000' } });
     if (failure) {
       assert.equal(result.status, 1, result.stderr);
       assert.match(result.stderr, failure);
@@ -97,4 +98,25 @@ test('release gate rejects invalid manifests, unlisted files and invalid HTML as
   json('generated/public/library.json', duplicateLibrary);
   json(client + '/library.json', duplicateLibrary);
   verify(/Duplicate asset URL in offline pack: 6\/standard\/en-US/);
+
+  // The logical verifier must accept a complete combined tree over one Worker’s limit.
+  json(manifest, pack);
+  json('generated/packs.json', [pack]);
+  json('generated/public/library.json', library);
+  json(client + '/library.json', library);
+  const compilerFiles = ['/assets/site.css', notice];
+  for (const game of ['5', '6']) {
+    const prefix = '/civilization/' + game + '/';
+    mkdirSync(join(root, client, prefix), { recursive: true });
+    for (let i = 0; i < 10000; i++) {
+      const name = prefix + i + '.txt';
+      compilerFiles.push(name);
+      writeFileSync(join(root, client, name), '');
+    }
+  }
+  json('generated/compiler-files.json', compilerFiles);
+  verify();
+  const entries = scan(join(root, client));
+  assert.ok(entries.length > 20000);
+  for (const files of Object.values(distribution(entries))) assert.ok(capacity(files, 20000).remainingFiles > 0);
 });

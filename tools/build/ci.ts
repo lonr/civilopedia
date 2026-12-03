@@ -12,4 +12,4 @@ for (const [command, args] of steps) {
  if (result.error) throw result.error;
  if (result.status !== 0) process.exit(result.status ?? 1);
 }
-console.log('Validated Solid release. Deploy the selected artifact with the same BUILD_GAME, without rebuilding.');
+console.log('Validated Solid build. Combined indexable candidates can be packaged with pnpm workers package <build-source-commit>.');

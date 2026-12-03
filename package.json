@@ -20,13 +20,12 @@
     "typecheck": "tsc --noEmit",
     "ci:build": "node tools/build/ci.ts",
     "verify:build": "node tools/verify/build.ts",
-    "deploy:assets": "node tools/deploy/assets.ts",
-    "deploy": "pnpm build && pnpm deploy:assets",
     "audit:civ5": "python3 -m tools.data.civ5.audit",
     "verify:civ5": "node tools/verify/civ5-pages.ts",
     "verify:targets": "node tools/verify/targets.ts",
     "data:import": "python3 -m tools.data.import_game",
-    "capture:civ6": "node tools/data/civ6/capture.ts"
+    "capture:civ6": "node tools/data/civ6/capture.ts",
+    "workers": "node tools/deploy/assets.ts"
   },
   "dependencies": {
     "@oddbird/popover-polyfill": "^0.7.3",

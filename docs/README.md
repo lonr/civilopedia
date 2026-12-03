@@ -9,7 +9,7 @@ The application is Solid 2 + Start Mode with one normalized dataset contract for
 | [Game artwork](game-assets.md) | Normalized image ownership, encoding, provenance and publication. |
 | [VI BLP extraction](blp-extraction.md) | Supported decoder formats, commands and validation. |
 | [V integration audit](civ5-integration.md) | Source coverage, language scope and outstanding acceptance checks. |
-| [Cloudflare builds](cloudflare-builds.md) | Selected-target build, preview, verification and deployment. |
+| [Cloudflare builds](cloudflare-builds.md) | Combined Worker packaging, capacity checks and local dry runs. |
 | [VI native facts audit](native-layout-audit.md) | Standard regression-fixture comparison; not a current all-profile visual audit. |
 | [Test guide](../tests/README.md) | Suite responsibilities, fixtures, dependencies and commands. |
 
