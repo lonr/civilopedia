@@ -141,6 +141,8 @@
     "civilization": "Civilization"
   },
   "names": {
+    "app": "Civilopedia",
+    "openGame": "Open {game}",
     "game": "Civilization {number}",
     "baseEdition": "Base",
     "expansionEdition": "{name}"

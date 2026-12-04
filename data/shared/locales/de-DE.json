@@ -90,6 +90,8 @@
     "followingPromotions": "Nachfolgende Beförderungen"
   },
   "names": {
+    "app": "Zivilopädie",
+    "openGame": "{game} öffnen",
     "game": "Civilization {number}",
     "baseEdition": "Grundspiel",
     "expansionEdition": "Erweiterung: {name}"

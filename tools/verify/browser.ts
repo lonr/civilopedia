@@ -1115,9 +1115,21 @@ try {
 
   const webManifest = await (await tab.request.get(origin + '/manifest.webmanifest')).json();
   assert.equal(webManifest.id, '/');
+  assert.equal(webManifest.scope, '/');
   assert.equal(webManifest.start_url, pwaStartHref);
+  assert.equal(webManifest.lang, 'en-US');
+  assert.equal(webManifest.name, 'Civilopedia');
+  assert.equal(webManifest.name_localized['fr-FR'], 'Civilopédia');
+  assert.equal(webManifest.short_name_localized['zh-Hans-CN'], '文明百科');
+  assert.match(webManifest.description_localized['fr-FR'], /en ligne ou hors ligne/);
   assert.deepEqual(webManifest.shortcuts.map(({ url }: { url: string }) => url),
     library.games.map(game => firstEditionPath(game.id, game.profiles[0].id)));
+  for (const [index, game] of library.games.entries()) {
+    const shortcut = webManifest.shortcuts[index];
+    assert.equal(shortcut.name, 'Open ' + game.name);
+    assert.equal(shortcut.name_localized['fr-FR'], 'Ouvrir ' + game.name);
+    assert.equal(shortcut.name_localized['zh-Hans-CN'], '打开' + game.names?.['zh-Hans-CN']);
+  }
   await tab.evaluate(() => localStorage.removeItem('civilopedia:last-article'));
   await tab.goto(origin + webManifest.start_url);
   await tab.waitForURL(origin + '/');

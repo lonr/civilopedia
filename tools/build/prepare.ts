@@ -21,13 +21,15 @@ if (!noindex && !site) throw new Error('An indexable build requires SITE_URL');
 const version = releaseVersion([...datasets.flatMap(dataset => dataset.sources), ...siteLocaleSources], media.values(), icons, {
   target: paths.target, site: site?.origin ?? null, noindex,
 });
+const manifestLanguage = 'en-US';
+const manifestDefault = siteLocales.get(manifestLanguage)!;
 const library: Library = { downloads: {}, version, site: site?.origin ?? null, noindex, games: ['7', '6', '5'].flatMap(id => {
   const games = datasets.filter(dataset => dataset.game === id);
   // Expansions are newest first; VII Ages retain their progression order.
   if (id !== '7') games.reverse();
   if (!games.length) return [];
   const number = { '5': 'V', '6': 'VI', '7': 'VII' }[games[0].game];
-  const name = siteLocales.get('en-US')!.names.game.replace('{number}', number);
+  const name = manifestDefault.names.game.replace('{number}', number);
   const names = Object.fromEntries([...siteLocales].flatMap(([locale, source]) => {
     const label = source.names.game.replace('{number}', number);
     return label === name ? [] : [[locale, label]];
@@ -86,14 +88,28 @@ if (new Set(routes).size !== routes.length) throw new Error('Duplicate generated
 for (const file of media.values()) { const output = resolve(root, '.' + file.url); mkdirSync(dirname(output), { recursive: true }); copyFileSync(file.source, output); }
 mkdirSync(resolve(root, 'icons'), { recursive: true });
 for (const icon of icons) writeFileSync(resolve(root, '.' + icon.url), icon.bytes);
+function manifestTranslations(translate: (source: typeof manifestDefault, locale: string) => string) {
+  return Object.fromEntries([...siteLocales].map(([locale, source]) => [locale, translate(source, locale)]));
+}
+const appNames = manifestTranslations(source => source.names.app);
 const shortcuts = library.games.map(game => {
   const profile = game.profiles[0];
-  const url = editionStartHref({ game: game.id, profile: profile.id, locale: 'en-US', section: '', id: '' }, profile);
+  const url = editionStartHref({ game: game.id, profile: profile.id, locale: manifestLanguage, section: '', id: '' }, profile);
   if (!routes.includes(url)) throw new Error('Missing game shortcut target: ' + url);
-  return { name: 'Open ' + game.name, short_name: game.name, url };
+  return {
+    name: manifestDefault.names.openGame.replace('{game}', game.name),
+    name_localized: manifestTranslations((source, locale) => source.names.openGame.replace('{game}', gameName(game, locale))),
+    short_name: game.name,
+    short_name_localized: manifestTranslations((_, locale) => gameName(game, locale)),
+    url,
+  };
 });
 json('/manifest.webmanifest', {
-  id: '/', name: 'Civilopedia', short_name: 'Civilopedia', start_url: pwaStartHref, scope: '/', display: 'standalone',
+  id: '/', lang: manifestLanguage, start_url: pwaStartHref, scope: '/', display: 'standalone',
+  name: manifestDefault.names.app, name_localized: appNames,
+  short_name: manifestDefault.names.app, short_name_localized: appNames,
+  description: manifestDefault.messages.metaDescription,
+  description_localized: manifestTranslations(source => source.messages.metaDescription),
   background_color: '#061A2D', theme_color: '#061A2D',
   icons: [
     { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },

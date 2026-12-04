@@ -90,6 +90,8 @@
     "followingPromotions": "次のレベルアップ"
   },
   "names": {
+    "app": "シヴィロペディア",
+    "openGame": "{game}を開く",
     "game": "シヴィライゼーション {number}",
     "baseEdition": "Base",
     "expansionEdition": "{name}"

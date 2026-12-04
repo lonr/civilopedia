@@ -132,6 +132,8 @@
     "civilization": "文明"
   },
   "names": {
+    "app": "文明百科",
+    "openGame": "開啟{game}",
     "game": "文明帝國{number}",
     "baseEdition": "Base",
     "expansionEdition": "{name}"

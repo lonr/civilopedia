@@ -90,6 +90,8 @@
     "followingPromotions": "Kolejne awanse"
   },
   "names": {
+    "app": "Civilopedia",
+    "openGame": "Otwórz {game}",
     "game": "Civilization {number}",
     "baseEdition": "Base",
     "expansionEdition": "{name}"

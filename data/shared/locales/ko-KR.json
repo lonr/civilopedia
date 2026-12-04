@@ -90,6 +90,8 @@
     "followingPromotions": "다음 진급"
   },
   "names": {
+    "app": "문명 백과사전",
+    "openGame": "{game} 열기",
     "game": "문명 {number}",
     "baseEdition": "Base",
     "expansionEdition": "{name}"

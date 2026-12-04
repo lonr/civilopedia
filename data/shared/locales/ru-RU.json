@@ -90,6 +90,8 @@
     "followingPromotions": "Следующие повышения"
   },
   "names": {
+    "app": "Цивилопедия",
+    "openGame": "Открыть {game}",
     "game": "Civilization {number}",
     "baseEdition": "Base",
     "expansionEdition": "{name}"
