@@ -3,7 +3,7 @@ import { writeFileSync, mkdirSync, rmSync, copyFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { loadDatasets, media } from '../data/load.ts';
 import { downloadRoutes } from '../../src/offline/packs.ts';
-import { editionStartHref, homeHref, href, libraryLocales, packId, pwaStartHref, siteMessagesPath, type Library, type Route, type Asset, type Pack } from '../../src/app/model.ts';
+import { homeHref, href, libraryLocales, packId, pwaShortcutHref, pwaStartHref, siteMessagesPath, type Library, type Route, type Asset, type Pack } from '../../src/app/model.ts';
 import { gameName, profileName } from '../../src/app/localization.ts';
 import { siteLocales, siteLocaleSources } from '../data/site-locales.ts';
 import { paths } from './target.ts';
@@ -95,9 +95,8 @@ function manifestTranslations(translate: (source: typeof manifestDefault, locale
 }
 const appNames = manifestTranslations(source => source.names.app);
 const shortcuts = library.games.map(game => {
-  const profile = game.profiles[0];
-  const url = editionStartHref({ game: game.id, profile: profile.id, locale: manifestLanguage, section: '', id: '' }, profile);
-  if (!routes.includes(url)) throw new Error('Missing game shortcut target: ' + url);
+  // Static shortcut URLs cannot know the user's language; the app resolves it at launch.
+  const url = pwaShortcutHref(game.id);
   return {
     name: manifestDefault.names.openGame.replace('{game}', game.name),
     name_localized: manifestTranslations((source, locale) => source.names.openGame.replace('{game}', gameName(game, locale))),

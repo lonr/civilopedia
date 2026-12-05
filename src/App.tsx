@@ -1,6 +1,6 @@
 import { createSignal, createMemo, createUniqueId, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
-import { href, articleHref, editionStartHref, homeHref, pwaStartHref, thirdPartyNotices, libraryLocales, pageLocale, parseHomeLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
+import { href, articleHref, editionStartHref, homeHref, parsePwaLaunch, thirdPartyNotices, libraryLocales, pageLocale, parseHomeLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
 import { formatCount, gameName, pageHeading, pageMessages, profileName } from './app/localization';
 import { updatePageMetadata } from './app/page-metadata';
 import RichText, { GameImage, RichTextBlocks } from './app/RichText';
@@ -107,7 +107,9 @@ function json<T>(url: string, init?: RequestInit): Promise<T> {
   return requests.get(url) as Promise<T>;
 }
 type ChooseArticle = (catalog: Catalog, route: Route) => Route;
-const lastArticleKey = 'civilopedia:last-article';
+// The PWA launch URL reopens the last Home language or article.
+const lastPageKey = 'civilopedia:last-page';
+const legacyLastArticleKey = 'civilopedia:last-article';
 async function readEdition(version: string, route: Route, chooseArticle?: ChooseArticle) {
   const base = contentBase({ version }, route);
   const catalog = await json<Catalog>(base + '/catalog.json');
@@ -218,9 +220,12 @@ export default function App() {
   const locale = () => pageLocale(page());
   const homeLocales = libraryLocales(initial.library);
   const homeOptions = [...homeLocales.values()];
-  const homeLink = () => homeHref(locale());
-  const editionLocale = (edition: Profile) =>
-    edition.locales.some(option => option.id === locale()) ? locale() : 'en-US';
+  // Editions without the chosen language fall back to English; remember the choice so it returns later.
+  const [chosenLocale, setChosenLocale] = createSignal(pageLocale(initial));
+  const homeLink = () => homeHref(homeLocales.has(chosenLocale()) ? chosenLocale() : locale());
+  const localeFor = (edition: Profile) =>
+    edition.locales.some(option => option.id === chosenLocale()) ? chosenLocale() : 'en-US';
+  const editionLocale = localeFor;
   const articleChapters = createMemo(() => {
     const body: Article['chapters'] = [], history: Article['chapters'] = [];
     for (const chapter of page().article?.chapters ?? []) {
@@ -288,12 +293,13 @@ export default function App() {
   function defaultRoute(game: Game): Route {
     const target = library().games.find(row => row.id === game)!;
     const preferred = target.profiles[0];
-    return { game, profile: preferred.id, locale: preferred.locales.some(locale => locale.id === route()?.locale) ? route()!.locale : 'en-US', section: '', id: '' };
+    return { game, profile: preferred.id, locale: localeFor(preferred), section: '', id: '' };
   }
   function variantLink(profileId: string): string {
-    const next = { ...route()!, profile: profileId, section: '', id: '' };
+    const target = currentGame()?.profiles.find(edition => edition.id === profileId);
+    const next = { ...route()!, profile: profileId, locale: target ? localeFor(target) : route()!.locale, section: '', id: '' };
     const item = current();
-    const match = item && catalogVariantPath(item, profileId);
+    const match = item && next.locale === route()!.locale && catalogVariantPath(item, profileId);
     return match ? articleHref(next, match) : editionStartHref(next, profileFor(library(), next));
   }
   const editionVariants = createMemo(() => {
@@ -327,20 +333,38 @@ export default function App() {
   }
   function rememberVisit(visited: Page) {
     const target = visited.route;
-    if (visited.status !== 200 || !target?.section) return;
+    if (visited.status !== 200 || visited.offline) return;
+    if (!target) {
+      try { localStorage.setItem(lastPageKey, homeHref(pageLocale(visited))); } catch { /* Launch opens English Home. */ }
+      return;
+    }
+    if (!target.section) return;
     if (visited.article) chapterState.save(chapterKey(target), { article: visited.article.path });
     const key = editionVisitKey(target), path = href(target);
     visitedEditions.set(key, path);
     try {
       localStorage.setItem(key, path);
-      if (visited.article) localStorage.setItem(lastArticleKey, path);
+      if (visited.article) localStorage.setItem(lastPageKey, path);
     } catch { /* Keep the in-memory copy. */ }
   }
-  function lastArticleRoute() {
-    try {
-      const last = parseRoute(localStorage.getItem(lastArticleKey) ?? '');
-      if (last?.id && profileFor(library(), last)) return last;
-    } catch { /* Home is available when storage is blocked. */ }
+  function lastPage(): { article?: Route; homeLocale?: string } {
+    let path = '';
+    try { path = localStorage.getItem(lastPageKey) ?? localStorage.getItem(legacyLastArticleKey) ?? ''; } catch { /* Home is available when storage is blocked. */ }
+    const homeLocale = parseHomeLocale(path, homeLocales);
+    if (homeLocale) return { homeLocale };
+    const article = parseRoute(path);
+    return article?.id && profileFor(library(), article) ? { article } : {};
+  }
+  function preferredLocale(last: ReturnType<typeof lastPage>) {
+    return last.article?.locale ?? last.homeLocale ?? 'en-US';
+  }
+  function shortcutRoute(game: Game, last: ReturnType<typeof lastPage>): Route | undefined {
+    const option = library().games.find(row => row.id === game);
+    if (!option) return;
+    const remembered = last.article?.game === game ? option.profiles.find(edition => edition.id === last.article!.profile) : undefined;
+    const edition = remembered ?? option.profiles[0];
+    const locale = preferredLocale(last);
+    return { game, profile: edition.id, locale: edition.locales.some(row => row.id === locale) ? locale : 'en-US', section: '', id: '' };
   }
   function lastEditionRoute(target: Route) {
     const key = editionVisitKey(target);
@@ -425,6 +449,11 @@ export default function App() {
       const nextPage: Page = { route: next, homeLocale, library: library(), ...content, status: 200, messages: fallbackMessages };
       chapterState.saveBrowseList();
       rememberVisit(nextPage);
+      // History and launches adopt the page's language, except English fallbacks in editions lacking the chosen one.
+      const edition = next && profileFor(library(), next);
+      if (isHome || mode !== 'push' && !(edition && !edition.locales.some(option => option.id === chosenLocale()) && next!.locale === 'en-US')) {
+        setChosenLocale(pageLocale(nextPage));
+      }
       choosePortrait(nextPage.article, same && nextPage.article?.path === page().article?.path ? portraitIndex() : -1);
       setPage(nextPage);
       updatePageMetadata(nextPage);
@@ -447,6 +476,7 @@ export default function App() {
         }
         window.scrollTo({ top: scroll === 'edition' ? previousScroll : scroll, left: 0, behavior: 'instant' });
       });
+      return true;
     } catch (failure) {
       if (request === ticket && mode !== 'launch') {
         const problem = uiError(failure, 'loadFailed');
@@ -543,7 +573,11 @@ export default function App() {
     updateLayout();
     narrow.addEventListener('change', updateLayout);
     setHydrated(true); setOnline(navigator.onLine);
-    rememberVisit(page());
+    const initialUrl = new URL(location.href);
+    const pwaLaunch = parsePwaLaunch(initialUrl);
+    // Read the previous page before this launch's Home render replaces it.
+    const previous = pwaLaunch ? lastPage() : undefined;
+    if (!pwaLaunch) rememberVisit(page());
     const enablePickers = () => {
       const chapterFocused = document.activeElement?.matches('a#breadcrumb-chapter');
       setPickersReady(true);
@@ -608,16 +642,28 @@ export default function App() {
     const originalRestoration = history.scrollRestoration;
     entry = renderedEntry = currentHistoryEntry(history.state);
     document.addEventListener('click', click); addEventListener('popstate', pop); history.scrollRestoration = 'manual';
-    const initialUrl = new URL(location.href);
-    const launching = initialUrl.pathname + initialUrl.search === pwaStartHref;
-    const last = launching ? lastArticleRoute() : undefined;
-    if (launching) {
+    if (pwaLaunch) {
       initialUrl.search = '';
       history.replaceState(history.state, '', initialUrl);
     }
+    const shortcut = pwaLaunch?.game && shortcutRoute(pwaLaunch.game, previous!);
+    const launchLocale = previous && preferredLocale(previous);
     const initialHomeQuery = initialUrl.pathname === '/' && initialUrl.searchParams.has('lang');
-    if (last) {
-      void navigate(new URL(href(last), location.origin), 'launch');
+    const launchHome = () => void navigate(new URL(homeHref(launchLocale!), location.origin), 'launch');
+    const launchArticle = (target: Route, resume = false) => {
+      const launched = navigate(new URL(href(target), location.origin), 'launch', 0, undefined, resume), request = ticket;
+      // Unavailable entries open Home in the remembered language unless the user has moved on.
+      void launched.then(ok => { if (!ok && request === ticket) launchHome(); });
+    };
+    if (shortcut) {
+      // Resume the edition's last article, as Home edition links do.
+      launchArticle(shortcut, true);
+    } else if (previous?.article) {
+      launchArticle(previous.article);
+    } else if (pwaLaunch && (page().offline || launchLocale !== 'en-US')) {
+      launchHome();
+    } else if (pwaLaunch) {
+      rememberVisit(page());
     } else if (page().offline || !navigator.onLine && route() || initialHomeQuery) {
       const targetUrl = initialHomeQuery ? new URL(homeHref(requestedHomeLocale(initialUrl)), location.origin) : initialUrl;
       void navigate(targetUrl, 'replace', history.state?.scroll ?? 0);
@@ -701,6 +747,7 @@ export default function App() {
         const selected = event.currentTarget.value;
         const current = route();
         const homeLanguage = props.id === 'home-language';
+        setChosenLocale(selected);
         const path = homeLanguage ? homeHref(selected) : href({ ...current!, locale: selected });
         const scroll = !homeLanguage && current?.id && mobile() ? 'article' : 0;
         navigateFromSelect(event.currentTarget, locale(), path, scroll);

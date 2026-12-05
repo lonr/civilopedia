@@ -63,6 +63,15 @@ export function parseHomeLocale(pathname: string, locales: ReadonlyMap<string, u
 }
 export const thirdPartyNotices = '/third-party-notices.txt';
 export const pwaStartHref = '/?source=pwa';
+// Manifest shortcuts are static, so they launch through Home and resolve the language and edition on the client.
+export const pwaShortcutHref = (game: Game) => `${pwaStartHref}&game=${game}`;
+export function parsePwaLaunch(url: URL): { game?: Game } | undefined {
+  const params = url.searchParams;
+  if (url.pathname !== '/' || params.get('source') !== 'pwa') return;
+  const game = params.get('game');
+  if (!game) return params.size === 1 ? {} : undefined;
+  return params.size === 2 && ['5', '6', '7'].includes(game) ? { game: game as Game } : undefined;
+}
 export const pageLocale = (page: Page) => page.route?.locale ?? page.homeLocale ?? 'en-US';
 export const contentBase = (library: Pick<Library, 'version'>, route: Route) => `/content/${library.version}/${route.game}/${route.profile}/${route.locale}`;
 export const siteMessagesPath = (version: string) => `/content/${version}/site-messages.json`;

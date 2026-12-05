@@ -3,7 +3,7 @@ import { chromium, type Locator } from 'playwright-core';
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { paths } from '../build/target.ts';
-import { editionStartHref, href, parseRoute, plain, pwaStartHref, thirdPartyNotices, type Catalog, type Image, type Library, type Page } from '../../src/app/model.ts';
+import { editionStartHref, href, parseRoute, plain, pwaShortcutHref, pwaStartHref, thirdPartyNotices, type Catalog, type Image, type Library, type Page } from '../../src/app/model.ts';
 import type { InstalledPack } from '../../src/offline/packs.ts';
 import { checkNavigationRecovery } from './navigation-recovery.ts';
 import { checkStaticNavigation } from './static-navigation.ts';
@@ -1127,14 +1127,18 @@ try {
   assert.equal(webManifest.short_name_localized['zh-Hans-CN'], '文明百科');
   assert.match(webManifest.description_localized['fr-FR'], /en ligne ou hors ligne/);
   assert.deepEqual(webManifest.shortcuts.map(({ url }: { url: string }) => url),
-    library.games.map(game => firstEditionPath(game.id, game.profiles[0].id)));
+    library.games.map(game => pwaShortcutHref(game.id)));
   for (const [index, game] of library.games.entries()) {
     const shortcut = webManifest.shortcuts[index];
     assert.equal(shortcut.name, 'Open ' + game.name);
     assert.equal(shortcut.name_localized['fr-FR'], 'Ouvrir ' + game.name);
     assert.equal(shortcut.name_localized['zh-Hans-CN'], '打开' + game.names?.['zh-Hans-CN']);
   }
-  await tab.evaluate(() => localStorage.removeItem('civilopedia:last-article'));
+  const settled = async () => {
+    await tab.locator('[data-hydrated="true"] [aria-busy="false"] .game-card').first().waitFor();
+    await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+  await tab.evaluate(() => ['civilopedia:last-page', 'civilopedia:last-article'].forEach(key => localStorage.removeItem(key)));
   await tab.goto(origin + webManifest.start_url);
   await tab.waitForURL(origin + '/');
   assert.equal(await tab.locator('.game-card').count(), library.games.length);
@@ -1145,19 +1149,33 @@ try {
   await tab.locator('.article-body').waitFor();
   await tab.locator('.brand-seal').click();
   await tab.waitForURL(origin + '/fr-FR/');
-  await tab.reload();
-  await tab.locator('.game-card').first().waitFor();
-  await tab.evaluate(path => localStorage.setItem('civilopedia:last-article', path), frenchBase + 'removed-chapter/removed-entry/');
   await tab.goto(origin + webManifest.start_url);
+  await tab.waitForURL(origin + '/fr-FR/');
+  await tab.locator('[aria-busy="false"] .game-card').first().waitFor();
+  assert.equal(await tab.locator('#home-language').inputValue(), 'fr-FR');
+  await tab.locator('#home-language').selectOption('en-US');
   await tab.waitForURL(origin + '/');
+  await tab.goto(origin + webManifest.start_url);
+  await settled();
+  assert.equal(tab.url(), origin + '/');
+  assert.equal(await tab.locator('html').getAttribute('lang'), 'en-US');
+  await tab.locator('#home-language').selectOption('fr-FR');
+  await tab.waitForURL(origin + '/fr-FR/');
+  await tab.evaluate(path => localStorage.setItem('civilopedia:last-page', path), frenchBase + 'removed-chapter/removed-entry/');
+  await tab.goto(origin + webManifest.start_url);
+  await tab.waitForURL(origin + '/fr-FR/');
   await tab.locator('[aria-busy="false"] .game-card').first().waitFor();
   assert.equal(await tab.locator('main [role="alert"]').count(), 0);
-  for (const { url } of webManifest.shortcuts) {
+  for (const [index, { url }] of webManifest.shortcuts.entries()) {
+    const game = library.games[index], edition = game.profiles[0];
+    const language = edition.locales.some(locale => locale.id === 'fr-FR') ? 'fr-FR' : 'en-US';
+    await tab.evaluate(() => localStorage.setItem('civilopedia:last-page', '/fr-FR/'));
     assert.ok((await tab.goto(origin + url))?.ok());
+    await tab.waitForURL(target => target.pathname.startsWith(`/civilization/${game.id}/${edition.id}/${language}/`));
     await tab.locator('.article-body').waitFor();
-    assert.equal(tab.url(), origin + url);
+    if (game.id === frenchGame.id && edition.id === frenchEdition.id) assert.equal(tab.url(), lastURL);
   }
-  checks.push('The app launch URL opens Home on first launch, resumes the last article, and falls back to Home for removed entries. Game shortcuts open their own destinations.');
+  checks.push('The app launch URL opens Home on first launch, resumes the last article or Home language, and falls back to localized Home for removed entries. Game shortcuts open the remembered language and resume the edition.');
 
   await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
   assert.equal(await tab.locator('h1').innerText(), 'Warrior');
@@ -1950,12 +1968,12 @@ try {
   await tab.goto(origin + pwaStartHref);
   await tab.waitForURL(origin + second);
   await tab.locator('.article-body').waitFor();
-  await tab.evaluate(path => localStorage.setItem('civilopedia:last-article', path), new URL(lastURL).pathname);
+  await tab.evaluate(path => localStorage.setItem('civilopedia:last-page', path), new URL(lastURL).pathname);
   await tab.goto(origin + pwaStartHref);
-  await tab.waitForURL(origin + '/');
+  await tab.waitForURL(origin + '/fr-FR/');
   await tab.locator('[aria-busy="false"] .game-card').first().waitFor();
   assert.equal(await tab.locator('main [role="alert"]').count(), 0);
-  checks.push('An offline app launch restores saved content and opens Home when the last edition is unavailable offline');
+  checks.push('An offline app launch restores saved content and opens Home in the remembered language when the last edition is unavailable offline');
   const notices = tab.getByRole('link', { name: 'Third-party notices' });
   const noticeResponse = tab.waitForResponse(response => response.url() === origin + thirdPartyNotices);
   await notices.click();
