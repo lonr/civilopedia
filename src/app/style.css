@@ -276,7 +276,7 @@ h1 { font-weight: bold; color: #ffe6aa; }
   --facts-panel-padding: 14px;
   font-size: 1.25rem;
 }
-.article-sidebar { grid-area: sidebar; margin-block-start: 9px; }
+.article-sidebar { grid-area: sidebar; margin-block-start: 24px; }
 .article-sidebar, .article-reference {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -284,6 +284,7 @@ h1 { font-weight: bold; color: #ffe6aa; }
 }
 .article-quote { margin: 0; overflow-wrap: anywhere; }
 @media (width > 850px) {
+  .article-reference { gap: 24px; }
   .article-quote { order: -1; }
 }
 .article-portrait {
@@ -317,6 +318,9 @@ h1 { font-weight: bold; color: #ffe6aa; }
     margin-block-start: 0;
     padding-block-start: var(--portrait-gap);
     row-gap: var(--portrait-gap);
+  }
+  .article-sidebar:has(.article-portrait):has(.article-quote) {
+    row-gap: 12px;
   }
   .article-portrait {
     /* Paint artwork that extends past the slot above the reference. */

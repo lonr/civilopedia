@@ -1494,6 +1494,10 @@ try {
     }
     await tab.goto(origin + '/civilization/6/gathering-storm/en-US/unitpromotions/promotion-close-air-support/');
     await tab.locator('[data-hydrated="true"]').waitFor();
+    const promotionBreadcrumb = (await tab.locator('.breadcrumb').boundingBox())!;
+    const promotionSidebar = (await tab.locator('.article-sidebar').boundingBox())!;
+    assert.ok(promotionSidebar.y - (promotionBreadcrumb.y + promotionBreadcrumb.height) >= 23,
+      'A sidebar without a portrait keeps comfortable top spacing below the breadcrumb');
     const prerequisite = tab.locator('.facts').getByRole('link', { name: 'Box Formation', exact: true });
     assert.match((await prerequisite.getAttribute('href'))!, /\/unitpromotions\/promotion-box-formation\/$/);
     assert.equal(await prerequisite.locator('svg').count(), 0);
@@ -1522,8 +1526,10 @@ try {
       if (desktop) {
         const stage = (await tab.locator('.article-portrait').boundingBox())!;
         const gap = await tab.locator('.article-sidebar').evaluate(element => parseFloat(getComputedStyle(element).rowGap));
+        const referenceGap = await tab.locator('.article-reference').evaluate(element => parseFloat(getComputedStyle(element).rowGap));
         assert.ok(Math.abs(quote.y - stage.y - stage.height - gap) < 1, 'The quote follows the portrait slot by the sidebar gap');
-        assert.ok(quote.y + quote.height <= facts.y, 'Desktop shows the quote before the facts');
+        assert.ok(Math.abs(facts.y - quote.y - quote.height - referenceGap) < 1, 'The facts panel follows the quote by the reference gap');
+        assert.ok(gap < referenceGap, 'Portrait-to-quote gap is smaller than quote-to-facts gap');
       } else {
         assert.ok(facts.y + facts.height <= quote.y, 'Mobile shows the facts before the quote');
       }
