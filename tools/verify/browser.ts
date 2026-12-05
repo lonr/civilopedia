@@ -1594,22 +1594,139 @@ try {
     checks.push('VI Japanese Printing uses native headings and rulesets, localized search and settings, and updates the title and selected ruleset on language change');
     const clsContext = await context.browser()!.newContext({ serviceWorkers: 'block' });
     try {
+      await clsContext.addInitScript(() => {
+        let cls = 0;
+        const shifts: { value: number; sources: string[] }[] = [];
+        (window as unknown as { __cls: () => { cls: number; shifts: typeof shifts } }).__cls = () => ({ cls, shifts });
+        new PerformanceObserver(list => {
+          for (const entry of list.getEntries() as (PerformanceEntry & {
+            value: number; hadRecentInput: boolean; sources?: { node?: Element | null }[];
+          })[]) {
+            if (!entry.hadRecentInput) {
+              cls += entry.value;
+              shifts.push({
+                value: entry.value,
+                sources: (entry.sources ?? []).map(s => s.node ? `${s.node.tagName.toLowerCase()}.${[...s.node.classList].join('.')}` : 'unknown'),
+              });
+            }
+          }
+        }).observe({ type: 'layout-shift', buffered: true });
+      });
       const clsTab = await clsContext.newPage();
-      for (const [width, path] of [[390, '/'], [1032, '/civilization/6/gathering-storm/en-US/units/unit-warrior/']] as const) {
-        await clsTab.setViewportSize({ width, height: 844 });
+      const clsCases = [
+        [390, 844, '/'],
+        [1440, 900, '/'],
+        [390, 844, '/civilization/6/gathering-storm/en-US/units/unit-warrior/'],
+        [320, 844, '/civilization/6/gathering-storm/de-DE/units/unit-warrior/'],
+        [1032, 844, '/civilization/6/gathering-storm/en-US/units/unit-warrior/'],
+        [1440, 900, '/civilization/6/gathering-storm/en-US/units/unit-warrior/'],
+        [390, 844, '/civilization/6/gathering-storm/en-US/units/'],
+      ] as const;
+      for (const [width, height, path] of clsCases) {
+        await clsTab.setViewportSize({ width, height });
         let releaseJs!: () => void;
         const holdJs = new Promise<void>(resolve => { releaseJs = resolve; });
         await clsTab.route('**/assets/virtual_solid-ssr-entry-client-*.js', async route => {
           await holdJs;
           await route.continue();
         }, { times: 1 });
-        await clsTab.goto(origin + path, { waitUntil: 'commit' });
+        const hasCatalog = path.startsWith('/civilization/');
+        let releaseCatalog!: () => void;
+        const holdCatalog = new Promise<void>(resolve => { releaseCatalog = resolve; });
+        let catalogDone: Promise<unknown> | undefined;
+        if (hasCatalog) {
+          catalogDone = clsTab.waitForResponse(response => response.url().endsWith('/catalog.json') && response.status() === 200);
+          await clsTab.route('**/catalog.json', async route => {
+            await holdCatalog;
+            await route.continue();
+          }, { times: 1 });
+        }
+        await clsTab.goto(origin + path, { waitUntil: 'domcontentloaded' });
         await clsTab.locator('[data-hydrated="false"]').waitFor();
-        const before = (await clsTab.locator('.masthead').boundingBox())!.height;
+        await clsTab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const measure = () => clsTab.evaluate(() => {
+          const rect = (el: Element | null) => {
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return r.width || r.height ? { x: r.x, y: r.y, w: r.width, h: r.height } : null;
+          };
+          const textRect = (el: Element | null) => {
+            if (!el) return null;
+            const target = el.querySelector(':scope > span, :scope > button') ?? el;
+            const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);
+            let node: Node | null;
+            while ((node = walker.nextNode())) {
+              if (!node.textContent?.trim()) continue;
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              const r = range.getBoundingClientRect();
+              if (r.width || r.height) return { x: r.x, y: r.y, w: r.width, h: r.height };
+            }
+            return null;
+          };
+          const headerSelects = [...document.querySelectorAll('.header-selectors .header-select')];
+          const langSelect = document.querySelector('.header-language .language-select');
+          return {
+            masthead: rect(document.querySelector('.masthead')),
+            game: rect(headerSelects[0] ?? null),
+            edition: rect(headerSelects[1] ?? null),
+            language: rect(langSelect),
+            languageLabel: rect(document.querySelector('.home-language :is(label, .language-label)')),
+            chapterNav: rect(document.querySelector('.chapter-nav')),
+            breadcrumbChapter: rect(document.querySelector('#breadcrumb-chapter')),
+            breadcrumbChapterText: textRect(document.querySelector('#breadcrumb-chapter')),
+            breadcrumbEntry: rect(document.querySelector('.breadcrumb-entry')),
+            breadcrumbEntryText: textRect(document.querySelector('.breadcrumb-entry')),
+            railList: rect(document.querySelector('.rail .article-list')),
+            heading: rect(document.getElementById('article-title')),
+            gameGrid: rect(document.querySelector('.game-grid')),
+            chapterGrid: rect(document.querySelector('.chapter-grid')),
+          };
+        });
+        const before = await measure();
         releaseJs();
         await clsTab.locator('[data-hydrated="true"]').waitFor();
-        const after = (await clsTab.locator('.masthead').boundingBox())!.height;
-        assert.ok(Math.abs(after - before) <= 1, `Masthead height shifted across hydration at ${width}px on ${path}: ${before} -> ${after}`);
+        if (hasCatalog) {
+          await clsTab.evaluate(() => {
+            const win = window as unknown as { __chapterLink: Element | null; __chapterSection: Element | null };
+            win.__chapterLink = document.querySelector('.chapter-nav a');
+            win.__chapterSection = document.querySelector('.chapter-grid section');
+          });
+        }
+        await clsTab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const afterHydrate = await measure();
+        if (hasCatalog) {
+          releaseCatalog();
+          await catalogDone;
+          await clsTab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        }
+        const afterCatalog = await measure();
+        const closeRects = (label: string, a: typeof before['masthead'], b: typeof before['masthead']) => {
+          if (!a && !b) return;
+          assert.ok(a && b, `${label} visibility changed at ${width}px on ${path}: ${JSON.stringify(a)} -> ${JSON.stringify(b)}`);
+          for (const key of ['x', 'y', 'w', 'h'] as const) {
+            if (key === 'h' && label.endsWith(':chapterGrid')) continue;
+            assert.ok(Math.abs(a[key] - b[key]) <= 1, `${label}.${key} shifted at ${width}px on ${path}: ${a[key]} -> ${b[key]}`);
+          }
+        };
+        for (const phase of [['hydrate', afterHydrate], ['catalog', afterCatalog]] as const) {
+          for (const key of Object.keys(before) as (keyof typeof before)[]) {
+            closeRects(`${phase[0]}:${key}`, before[key], phase[1][key]);
+          }
+        }
+        if (hasCatalog) {
+          const preserved = await clsTab.evaluate(() => {
+            const win = window as unknown as { __chapterLink: Element | null; __chapterSection: Element | null };
+            return {
+              chapterLink: !win.__chapterLink || win.__chapterLink === document.querySelector('.chapter-nav a'),
+              chapterSection: !win.__chapterSection || win.__chapterSection === document.querySelector('.chapter-grid section'),
+            };
+          });
+          assert.equal(preserved.chapterLink, true, `Chapter nav link remounted on catalog load at ${width}px on ${path}`);
+          assert.equal(preserved.chapterSection, true, `Chapter grid section remounted on catalog load at ${width}px on ${path}`);
+        }
+        const clsReport = await clsTab.evaluate(() => (window as unknown as { __cls: () => { cls: number; shifts: unknown[] } }).__cls());
+        assert.ok(clsReport.cls <= 0.001, `Unexpected layout shift (${clsReport.cls}) at ${width}px on ${path}: ${JSON.stringify(clsReport.shifts)}`);
         assert.equal(await clsTab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       }
       if (library.site) {

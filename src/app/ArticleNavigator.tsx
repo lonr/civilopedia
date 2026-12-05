@@ -137,7 +137,7 @@ export default function ArticleNavigator(props: {
     </>;
   }
   return <>
-    <Show when={mobile && props.browseOnly} fallback={<Show when={props.interactive}><Controls /></Show>}>
+    <Show when={mobile && props.browseOnly} fallback={<Show when={props.interactive} fallback={<div class="rail-search rail-search-slot" aria-hidden="true"><div class="search-field-slot" /></div>}><Controls /></Show>}>
       <div class="browse-section-bar">
         <h2 class="browse-section-label">{activeGroup() || chapterName()}</h2>
         <button ref={searchButton} class="browse-search" type="button" aria-label={props.labels.search} onClick={props.onSearch}>

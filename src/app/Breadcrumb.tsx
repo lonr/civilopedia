@@ -190,13 +190,13 @@ export default function Breadcrumb(props: {
   const ChapterLinks = () => <ul>
     <For each={props.catalog?.sections ?? []}>{chapter => <li><a href={props.chapterLink(chapter)} data-chapter-switch="" aria-current={chapter.id === props.route.section ? 'location' : undefined}><Show when={chapter.icon}><GameImage image={chapter.icon!} class="breadcrumb-icon chapter-native-icon" /></Show><span>{plain(chapter.name)}</span></a></li>}</For></ul>;
   const EntryLinks = () => <EntryGroups groups={groups()} items={group => groupedEntries().get(group) ?? []} currentPath={articlePath(props.route)} itemLink={itemLink} reveal={() => true} />;
-  const Chevron = () => <span class="breadcrumb-chevron" aria-hidden="true">{'\u2060'}</span>; // Keep the icon with the preceding text.
+  const Chevron = (chevronProps: { static?: boolean }) => <span class={chevronProps.static ? 'breadcrumb-chevron breadcrumb-chevron-static' : 'breadcrumb-chevron'} aria-hidden="true">{'\u2060'}</span>; // Keep the icon with the preceding text.
   return <><nav class="breadcrumb" aria-label={props.labels.breadcrumb}>
     <ol>
       <li>
         <Show when={props.ready && section()} fallback={
           <Show when={section()} fallback={<span class="breadcrumb-choice">{chapterName()}</span>}>
-            <a id="breadcrumb-chapter" class="breadcrumb-choice breadcrumb-chapter" href={href({ ...props.route, id: '' })}><span>{chapterName()}</span></a>
+            <a id="breadcrumb-chapter" class="breadcrumb-choice breadcrumb-chapter" href={href({ ...props.route, id: '' })}><span>{chapterName()}</span><Chevron static /></a>
           </Show>
         }>
           <button ref={chapterButton} id="breadcrumb-chapter" class="breadcrumb-choice breadcrumb-chapter" type="button" popovertarget={props.mobile ? undefined : chaptersId} aria-controls={props.mobile ? 'mobile-navigation' : chaptersId} aria-haspopup={props.mobile ? 'dialog' : undefined} aria-expanded={props.mobile ? undefined : chaptersOpen() ? 'true' : 'false'} onClick={event => openPicker(event, 'chapter')} aria-label={`${props.labels.chapter}: ${chapterName()}`}><span>{chapterName()}</span><Chevron /></button>
@@ -213,7 +213,7 @@ export default function Breadcrumb(props: {
       <Show when={props.route.id && !chapterOnly()}>
         <li>
           <Show when={props.ready && section()} fallback={
-            <span class="breadcrumb-choice breadcrumb-entry" aria-current="page"><span>{plain(props.title)}</span></span>
+            <span class="breadcrumb-choice breadcrumb-entry" aria-current="page"><span>{plain(props.title)}</span><Chevron static /></span>
           }>
             <button ref={entryButton} class="breadcrumb-choice breadcrumb-entry" type="button" popovertarget={props.mobile ? undefined : entriesId} aria-controls={props.mobile ? 'mobile-navigation' : entriesId} aria-haspopup={props.mobile ? 'dialog' : undefined} aria-expanded={props.mobile ? undefined : entriesOpen() ? 'true' : 'false'} onClick={event => openPicker(event, 'entry')} aria-label={`${props.labels.entry}: ${plain(props.title)}`} aria-current="page"><span>{plain(props.title)}</span><Chevron /></button>
           </Show>
@@ -228,8 +228,10 @@ export default function Breadcrumb(props: {
         <EntryLinks />
       </PickerScroll></Show>
     </div>
-    <Show when={props.ready && props.catalog && !chapterOnly()}>
-      <button ref={searchButton} class="breadcrumb-search" type="button" aria-label={props.labels.search} aria-haspopup="dialog" aria-controls="mobile-navigation" onClick={() => openMobile('search', searchButton)}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg></button>
+    <Show when={props.catalog && !chapterOnly()}>
+      <Show when={props.ready} fallback={<span class="breadcrumb-search-slot" aria-hidden="true" />}>
+        <button ref={searchButton} class="breadcrumb-search" type="button" aria-label={props.labels.search} aria-haspopup="dialog" aria-controls="mobile-navigation" onClick={() => openMobile('search', searchButton)}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg></button>
+      </Show>
     </Show>
   </nav>
   <dialog ref={mobileDialog} id="mobile-navigation" class="mobile-navigation" aria-label={props.labels.browse}

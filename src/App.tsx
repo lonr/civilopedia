@@ -251,6 +251,10 @@ export default function App() {
   const currentEditionName = () => profile() ? editionName(profile()!) : '';
   const currentGame = () => library().games.find(game => game.id === route()?.game);
   const displayGame = () => currentGame() ? gameName(currentGame()!, route()?.locale) : '';
+  const currentLocaleName = () => {
+    const id = locale();
+    return (route() ? profile()?.locales.find(option => option.id === id)?.name : homeLocales.get(id)?.name) ?? id;
+  };
   const catalog = createMemo(() => page().catalog);
   const navigation = createArticleNavigation({ route, catalog }, chapterState);
   const current = navigation.current;
@@ -540,15 +544,16 @@ export default function App() {
     narrow.addEventListener('change', updateLayout);
     setHydrated(true); setOnline(navigator.onLine);
     rememberVisit(page());
-    void (async () => {
-      if (!('popover' in HTMLElement.prototype)) await import('@oddbird/popover-polyfill');
+    const enablePickers = () => {
       const chapterFocused = document.activeElement?.matches('a#breadcrumb-chapter');
       setPickersReady(true);
       if (chapterFocused) requestAnimationFrame(() => {
         if (document.activeElement === document.body) document.getElementById('breadcrumb-chapter')?.focus({ preventScroll: true });
       });
-      if (!('interestForElement' in HTMLButtonElement.prototype)) await import('interestfor');
-    })();
+    };
+    if ('popover' in HTMLElement.prototype) enablePickers();
+    else void import('@oddbird/popover-polyfill').then(enablePickers);
+    if (!('interestForElement' in HTMLButtonElement.prototype)) void import('interestfor');
     const dismissTooltips = () => dismissChapterTooltips();
     addEventListener('scroll', dismissTooltips, true); addEventListener('resize', dismissTooltips);
     const connection = () => {
@@ -726,7 +731,7 @@ export default function App() {
   return <div class="app" data-game={route()?.game} data-release={library().version} data-hydrated={hydrated() ? 'true' : 'false'}>
     <a class="skip" href="#article-title">{ui('skipArticle')}</a>
     <Show when={page().catalog?.sections.some(section => section.id === route()?.section)}><a class="skip skip-chapter" href="#breadcrumb-chapter" onClick={skipToChapter}>{ui('skipChapter')}</a></Show>
-    <header class="masthead"><div class="brand-group"><a class="brand-seal" href={homeLink()} aria-label={ui('home')}><img class="seal" src="/icons/icon-192.png" width="144" height="144" alt="" /></a><div class="brand-copy"><a class="brand" href={homeLink()}>{ui('brand')}</a><Show when={route()} fallback={<small class="brand-subtitle">{ui('homeSubtitle')}</small>}><Show when={hydrated()} fallback={<div class="header-context">{[displayGame(), currentEditionName()].filter(Boolean).join(' · ')}</div>}><div class="header-selectors">
+    <header class="masthead"><div class="brand-group"><a class="brand-seal" href={homeLink()} aria-label={ui('home')}><img class="seal" src="/icons/icon-192.png" width="144" height="144" alt="" /></a><div class="brand-copy"><a class="brand" href={homeLink()}>{ui('brand')}</a><Show when={route()} fallback={<small class="brand-subtitle">{ui('homeSubtitle')}</small>}><Show when={hydrated()} fallback={<div class="header-selectors header-context"><span class="header-select header-select-static">{displayGame()}</span><Show when={profile()}><span class="header-select header-select-static">{selectorEditionName(profile()!)}</span></Show></div>}><div class="header-selectors">
       <label class="sr-only" for="game">{ui('game')}</label><select class="header-select" id="game" name="game" value={route()!.game} onChange={event => {
         const target = defaultRoute(event.currentTarget.value as Game);
         navigateFromSelect(event.currentTarget, route()!.game, editionStartHref(target, profileFor(library(), target)));
@@ -737,10 +742,10 @@ export default function App() {
         <button type="button">{profile() ? selectorEditionName(profile()!) : ''}</button>
         <For each={currentGame()?.profiles}>{edition => <option value={edition.id}>{selectorEditionName(edition)}</option>}</For>
       </select>
-    </div></Show></Show></div></div><Show when={hydrated()}><div class="header-actions"><Show when={route()} fallback={<div class="header-language home-language"><LanguageSelect id="home-language" /></div>}>
-      <Show when={profile()}><div class="header-language"><LanguageSelect id="language" /></div></Show>
-    </Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); if (offlineSetup() === 'unavailable') void prepareOffline(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></Show></header>
-    <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label={ui('chapters')}><For each={primarySections()}>{section => <ChapterLink url={chapterSwitchLink(section)} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
+    </div></Show></Show></div></div><div class="header-actions"><Show when={route()} fallback={<div class="header-language home-language"><Show when={hydrated()} fallback={<><span class="language-label sr-only">{ui('language')}</span><span class="header-select language-select header-select-static" lang={locale()}>{currentLocaleName()}</span></>}><LanguageSelect id="home-language" /></Show></div>}>
+      <Show when={profile()}><div class="header-language"><Show when={hydrated()} fallback={<span class="header-select language-select header-select-static" lang={locale()}>{currentLocaleName()}</span>}><LanguageSelect id="language" /></Show></div></Show>
+    </Show><Show when={hydrated()} fallback={<span class="settings-slot" aria-hidden="true" />}><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); if (offlineSetup() === 'unavailable') void prepareOffline(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></Show></div></header>
+    <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label={ui('chapters')}><For each={primarySections()} keyed={section => section.id}>{section => <ChapterLink url={chapterSwitchLink(section())} icon={section().icon} label={route()!.locale === 'en-US' && section().id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section().id === 'civilizations' ? 'Civilizations' : plain(section().name)} current={route()!.section === section().id} />}</For></nav></Show>
     <div class={route() && page().catalog ? 'workspace' : 'landing'}>
       <Show when={!mobile() && route() && (hydrated() || !!route()!.id) && page().catalog}><Rail><ArticleNavigator interactive={hydrated()} route={route()!} catalog={page().catalog!} navigation={navigation} labels={searchLabels()} /></Rail></Show>
       <main>
@@ -768,7 +773,7 @@ export default function App() {
               }}</For></ul>
             </article>}</For></div>
           </Show>
-          <Show when={route()?.section && page().catalog && !page().article && page().status === 200}><div class="chapter-grid"><For each={page().catalog!.sections.filter(section => section.id === route()!.section)}>{section => <section><Show when={plain(section.name) !== plain(title())}><h2><a href={chapterLink(section)}>{plain(section.name)}</a></h2></Show><p>{countLabel('articleCount', section.count)}</p><ul><For each={section.items}>{item => <li><a href={itemLink(item.path)}>{item.name}</a></li>}</For></ul><a href={chapterLink(section)}>{ui('browseChapter')} ↗</a></section>}</For></div></Show>
+          <Show when={route()?.section && page().catalog && !page().article && page().status === 200}><div class="chapter-grid"><For each={page().catalog!.sections.filter(section => section.id === route()!.section)} keyed={section => section.id}>{section => <section><Show when={plain(section().name) !== plain(title())}><h2><a href={chapterLink(section())}>{plain(section().name)}</a></h2></Show><p>{countLabel('articleCount', section().count)}</p><ul><For each={section().items} keyed={item => item.path}>{item => <li><a href={itemLink(item().path)}>{item().name}</a></li>}</For></ul><a href={chapterLink(section())}>{ui('browseChapter')} ↗</a></section>}</For></div></Show>
           <Show when={page().article}>{article => <article class={['article-layout', { 'article-intro': civ5Home() }]}>
             <ArticleBreadcrumb />
             <ArticleHeading />
