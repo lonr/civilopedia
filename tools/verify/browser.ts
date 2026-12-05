@@ -889,7 +889,7 @@ try {
         assert.ok(Math.abs(stage.x + stage.width / 2 - sidebar.x - sidebar.width / 2) < 1, 'The portrait is centered in the sidebar');
         assert.ok(Math.abs(facts.y - stage.y - stage.height - gap) < 1, 'The reference follows the portrait slot');
         if (width > 850) {
-          assert.equal(gap, 0, 'The desktop reference starts immediately below the portrait slot');
+          assert.ok(Math.abs(gap - stage.height * 0.1) < 1, 'The desktop sidebar uses portrait gap spacing');
           const layers = await tab.locator('.article-sidebar').evaluate(element => {
             const portrait = element.querySelector('.article-portrait')!;
             const reference = element.querySelector('.article-reference')!;
@@ -903,8 +903,8 @@ try {
           assert.equal(layers.pointerEvents, 'none', 'Overhanging artwork lets pointer events reach the reference');
           const breadcrumb = (await tab.locator('.breadcrumb').boundingBox())!;
           const chapters = (await tab.locator('.chapter-nav').boundingBox())!;
-          assert.ok(Math.abs(stage.y - breadcrumb.y) < 1 && breadcrumb.x + breadcrumb.width <= sidebar.x,
-            'The breadcrumb and portrait start in the same row in separate columns');
+          assert.ok(Math.abs(sidebar.y - breadcrumb.y) < 1 && Math.abs(stage.y - breadcrumb.y - gap) < 1 && breadcrumb.x + breadcrumb.width <= sidebar.x,
+            'The breadcrumb and portrait sidebar start in the same row in separate columns');
           assert.ok(sizes.artTop >= chapters.y + chapters.height, 'The portrait stays below the chapter controls');
         }
         assert.ok(body.x < facts.x && history.x === body.x && history.y >= body.y + body.height,
@@ -928,8 +928,11 @@ try {
     assert.ok(Math.abs(v.artWidth / vi.artWidth - 1.4) < .01 && Math.abs(vi.artWidth - vii.artWidth) < 1);
     assert.ok(rows.every(row => row.glow === v.glow) && parseFloat(v.glow) > 0, 'All games share the same glow size at a given width');
     if (width > 850) {
-      assert.ok(rows.every(row => Math.abs(row.frameWidth - v.frameWidth) < 1 && Math.abs(row.frameHeight - v.frameHeight) < 1),
-        'Desktop portraits share a frame size across games');
+      assert.ok(rows.every(row => Math.abs(row.frameWidth - v.frameWidth) < 1 &&
+        Math.abs(row.frameHeight - v.frameHeight) < 1 &&
+        Math.abs(row.frameWidth - row.frameHeight) < 1 &&
+        Math.abs(row.frameWidth - parseFloat(row.glow)) < 1),
+        'Desktop portraits share a square base-sized frame across games');
     }
   }
   if (paths.target === 'all') {
@@ -1518,7 +1521,8 @@ try {
       assert.ok(portrait.y + portrait.height <= quote.y, 'The quote sits below the portrait');
       if (desktop) {
         const stage = (await tab.locator('.article-portrait').boundingBox())!;
-        assert.ok(Math.abs(quote.y - stage.y - stage.height) < 1, 'The quote starts immediately below the portrait slot');
+        const gap = await tab.locator('.article-sidebar').evaluate(element => parseFloat(getComputedStyle(element).rowGap));
+        assert.ok(Math.abs(quote.y - stage.y - stage.height - gap) < 1, 'The quote follows the portrait slot by the sidebar gap');
         assert.ok(quote.y + quote.height <= facts.y, 'Desktop shows the quote before the facts');
       } else {
         assert.ok(facts.y + facts.height <= quote.y, 'Mobile shows the facts before the quote');

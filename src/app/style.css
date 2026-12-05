@@ -312,20 +312,20 @@ h1 { font-weight: bold; color: #ffe6aa; }
       "history    sidebar";
   }
   .article-sidebar:has(.article-portrait) {
-    --portrait-slot-width: calc(var(--portrait-base-size) * 1.4);
-    --portrait-slot-height: calc((var(--portrait-base-size) + var(--portrait-slot-width)) / 2);
+    --portrait-gap: calc(var(--portrait-base-size) * 0.1);
     isolation: isolate;
     margin-block-start: 0;
-    row-gap: 0;
+    padding-block-start: var(--portrait-gap);
+    row-gap: var(--portrait-gap);
   }
   .article-portrait {
     /* Paint artwork that extends past the slot above the reference. */
     z-index: 1;
     display: grid;
-    grid-template-rows: minmax(0, 1fr);
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
-    inline-size: var(--portrait-slot-width);
-    block-size: var(--portrait-slot-height);
+    inline-size: var(--portrait-base-size);
+    block-size: var(--portrait-base-size);
   }
   .article-portrait .portrait {
     inline-size: var(--portrait-art-size);
