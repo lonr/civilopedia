@@ -84,7 +84,7 @@ self.addEventListener('fetch', event => {
   const request = event.request, url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (request.mode === 'navigate' && url.pathname !== '/third-party-notices.txt') {
-    event.respondWith(fetch(new Request(request, { cache: 'no-store' })).catch(async () => {
+    event.respondWith(fetch(new Request(request, { cache: 'no-cache' })).catch(async () => {
       const shell = await caches.match('/offline/', { cacheName: SHELL }).catch(() => undefined);
       return shell ?? new Response('The offline application is unavailable.', { status: 503 });
     }));

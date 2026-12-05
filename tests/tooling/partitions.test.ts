@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { capacity, distribution, owner, redirects, scan, verifyTree } from '../../tools/deploy/partitions.ts';
+import { capacity, distribution, owner, redirects, redirectsFor, scan, verifyTree } from '../../tools/deploy/partitions.ts';
+import type { Library } from '../../src/app/model.ts';
 
 test('only the three slash-bounded native routes override Core', () => {
   for (const game of ['5','6','7']) {
@@ -12,6 +13,26 @@ test('only the three slash-bounded native routes override Core', () => {
     assert.equal(owner('/civilization/' + game + '/').id, 'civ' + game);
     assert.ok(redirects.includes('/civilization/' + game + ' /civilization/' + game + '/ 308\n'));
   }
+});
+
+test('per-partition redirects resolve upper prefix hierarchies and wrangler template locks down duplicate hosts', () => {
+  const library = {
+    version: 'test', site: 'https://civilopedia.app', noindex: false, downloads: {},
+    games: [
+      { id: '6', name: 'Civilization VI', profiles: [{ id: 'gathering-storm', name: 'Gathering Storm', articles: 1, firstArticle: 'concepts/intro', locales: [{ id: 'en-US', name: 'English' }, { id: 'fr-FR', name: 'Français' }], status: 'verified' }] },
+    ],
+  } as Library;
+  const coreRules = redirectsFor('core', library);
+  assert.ok(coreRules.includes('/en-US / 308\n'));
+  assert.ok(coreRules.includes('/civilization/ / 308\n'));
+  assert.ok(coreRules.includes('/civilization/6 /civilization/6/gathering-storm/en-US/concepts/intro/ 308\n'));
+  const civ6Rules = redirectsFor('civ6', library);
+  assert.ok(civ6Rules.includes('/civilization/6/ /civilization/6/gathering-storm/en-US/concepts/intro/ 308\n'));
+  assert.ok(civ6Rules.includes('/civilization/6/gathering-storm/fr-FR /civilization/6/gathering-storm/fr-FR/concepts/intro/ 308\n'));
+  const template = JSON.parse(readFileSync('tools/deploy/wrangler-template.json', 'utf8'));
+  assert.equal(template.workers_dev, false);
+  assert.equal(template.preview_urls, false);
+  assert.equal(template.observability?.traces?.enabled, true);
 });
 
 test('combined inventories can exceed Paid capacity while every artifact fits', () => {

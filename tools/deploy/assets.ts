@@ -4,7 +4,8 @@ import { constants, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, re
 import { basename, dirname, join, resolve } from 'node:path';
 import { unstable_readConfig } from 'wrangler';
 import { paths } from '../build/target.ts';
-import { capacity, configFor, distribution, games, host, partitions, redirects, replicated, routesFor, scan, sha256, verifyTree } from './partitions.ts';
+import { renderHeaders } from '../build/release.ts';
+import { capacity, configFor, distribution, games, host, partitions, redirectsFor, replicated, routesFor, scan, sha256, verifyTree } from './partitions.ts';
 
 const usage = 'Usage: pnpm workers <package|verify|dry-run> <combined-build-source-commit>';
 assert.equal(paths.target, 'all', 'Worker packaging requires a combined build (BUILD_GAME=all)');
@@ -28,10 +29,8 @@ function run(command: string, args: string[]) {
 function inventory(combined: string) {
   assert.deepEqual(JSON.parse(read(join(combined, 'library.json'))), library, 'Combined candidate changed during packaging');
   const entries = scan(combined);
-  const groups = distribution(entries);
-  const immutable = '  Cache-Control: public, max-age=31536000, immutable\n';
-  assert.equal(read(join(combined, '_headers')), '/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n' +
-    ['/assets/*', '/media/*', '/content/*'].map(path => path + '\n' + immutable).join('') + '/sw.js\n  Cache-Control: no-cache\n');
+  const groups = distribution(entries, library);
+  assert.equal(read(join(combined, '_headers')), renderHeaders(false));
   const fallback = read(join(combined, '404.html')).match(/<script[^>]*id="page-data"[^>]*>([\s\S]*?)<\/script>/)?.[1];
   assert.ok(fallback && JSON.parse(fallback).status === 404, 'Invalid rendered 404');
   return {
@@ -39,7 +38,7 @@ function inventory(combined: string) {
     releaseId: library.version,
     combinedDigest: sha256(JSON.stringify(entries)),
     combinedFiles: entries.length,
-    controls: { replicated, coreOnly: ['_redirects'] },
+    controls: { replicated, generated: ['_redirects'] },
     workers: partitions.map(partition => {
       const files = groups[partition.id];
       return { ...partition, routes: routesFor(partition), ...capacity(files, limit), digest: sha256(JSON.stringify(files)), entries: files };
@@ -82,8 +81,11 @@ if (action === 'package') {
       renameSync(join(combined, subtree), join(root, subtree));
       for (const control of manifest.controls.replicated) copyFileSync(join(combined, control), join(root, control), copyMode);
     }
-    writeFileSync(join(combined, '_redirects'), redirects);
-    for (const worker of partitions) writeFileSync(join(staging, worker.id, 'wrangler.json'), JSON.stringify(configFor(worker), null, 2) + '\n');
+    for (const worker of partitions) {
+      const rules = redirectsFor(worker.id, library);
+      if (rules) writeFileSync(join(staging, worker.id, 'assets', '_redirects'), rules);
+      writeFileSync(join(staging, worker.id, 'wrangler.json'), JSON.stringify(configFor(worker), null, 2) + '\n');
+    }
     writeFileSync(join(staging, 'inventory.json'), JSON.stringify(manifest) + '\n');
     verify(staging, manifest);
     if (existsSync(release)) verify(release, manifest);

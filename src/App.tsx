@@ -1,6 +1,6 @@
 import { createSignal, createMemo, createUniqueId, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
-import { href, articleHref, editionStartHref, homeHref, pwaStartHref, thirdPartyNotices, libraryLocales, pageLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
+import { href, articleHref, editionStartHref, homeHref, pwaStartHref, thirdPartyNotices, libraryLocales, pageLocale, parseHomeLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
 import { formatCount, gameName, pageHeading, pageMessages, profileName } from './app/localization';
 import { updatePageMetadata } from './app/page-metadata';
 import RichText, { GameImage, RichTextBlocks } from './app/RichText';
@@ -93,8 +93,8 @@ type ContentErrorKey = 'editionFetchFailed' | 'offlineEditionMissing' | 'edition
 class ContentError extends Error {
   constructor(readonly key: ContentErrorKey, readonly status?: number) { super(key); }
 }
-async function fetchJSON<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(url, { signal }).catch(() => {
+async function fetchJSON<T>(url: string, signal?: AbortSignal, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, { ...init, signal }).catch(() => {
     signal?.throwIfAborted();
     throw new ContentError('editionFetchFailed');
   });
@@ -102,8 +102,8 @@ async function fetchJSON<T>(url: string, signal?: AbortSignal): Promise<T> {
   return response.json();
 }
 const requests = new Map<string, Promise<unknown>>();
-function json<T>(url: string): Promise<T> {
-  if (!requests.has(url)) requests.set(url, fetchJSON(url).catch(error => { requests.delete(url); throw error; }));
+function json<T>(url: string, init?: RequestInit): Promise<T> {
+  if (!requests.has(url)) requests.set(url, fetchJSON(url, undefined, init).catch(error => { requests.delete(url); throw error; }));
   return requests.get(url) as Promise<T>;
 }
 type ChooseArticle = (catalog: Catalog, route: Route) => Route;
@@ -292,6 +292,11 @@ export default function App() {
     const match = item && catalogVariantPath(item, profileId);
     return match ? articleHref(next, match) : editionStartHref(next, profileFor(library(), next));
   }
+  const editionVariants = createMemo(() => {
+    const target = route(), item = current();
+    if (!target || !item) return [];
+    return (currentGame()?.profiles ?? []).filter(edition => edition.id !== target.profile && !!catalogVariantPath(item, edition.id));
+  });
   const itemLink = (path: string) => articleHref(route()!, path);
   function adjacentEntryName(entry: { path: string; name: string }) {
     const name = plain(entry.name);
@@ -370,7 +375,9 @@ export default function App() {
     let next = parseRoute(url.pathname);
     const request = ++ticket;
     if (browse) mobileNavigationRequest = request;
-    const changingHomeLanguage = mode === 'push' && url.pathname === '/' && document.activeElement?.id === 'home-language';
+    const matchedHome = parseHomeLocale(url.pathname, homeLocales);
+    const isHome = matchedHome !== undefined;
+    const changingHomeLanguage = mode === 'push' && isHome && document.activeElement?.id === 'home-language';
     const focusArticle = scroll !== 'edition' && !settingsDialog?.open && !changingHomeLanguage;
     retryNavigation = undefined;
     setBusy(true); setError(undefined); setShowLoading(false);
@@ -379,8 +386,8 @@ export default function App() {
     }, 500);
     try {
       let content: Pick<Page, 'catalog' | 'article' | 'adjacent'> = { catalog: null, article: null };
-      const homeLocale = url.pathname === '/' ? requestedHomeLocale(url) : undefined;
-      if (url.pathname !== '/') {
+      const homeLocale = isHome ? (url.pathname === '/' && url.searchParams.has('lang') ? requestedHomeLocale(url) : matchedHome) : undefined;
+      if (!isHome) {
         if (!next || !profileFor(library(), next)) throw new ContentError('editionMissing');
         const targetRoute = next;
         const { route: loadedRoute, ...loaded } = await withEdition(library(), targetRoute, !!page().offline, version =>
@@ -407,8 +414,8 @@ export default function App() {
         if (entry === renderedEntry) history.replaceState({ ...history.state, scroll: previousScroll }, '');
         entry = newHistoryEntry();
         history.pushState({ civilopediaEntry: entry, scroll: 0 }, '', url.pathname + url.search);
-      } else if (mode === 'launch') {
-        history.replaceState(history.state, '', url.pathname);
+      } else if (mode === 'launch' || mode === 'replace' && url.pathname + url.search !== location.pathname + location.search) {
+        history.replaceState(history.state, '', url.pathname + (mode === 'launch' ? '' : url.search));
       }
       renderedEntry = undefined;
       const nextPage: Page = { route: next, homeLocale, library: library(), ...content, status: 200, messages: fallbackMessages };
@@ -532,7 +539,6 @@ export default function App() {
     updateLayout();
     narrow.addEventListener('change', updateLayout);
     setHydrated(true); setOnline(navigator.onLine);
-    choosePortrait(page().article);
     rememberVisit(page());
     void (async () => {
       if (!('popover' in HTMLElement.prototype)) await import('@oddbird/popover-polyfill');
@@ -557,7 +563,7 @@ export default function App() {
       const url = new URL(anchor.href);
       if (url.origin !== location.origin || url.hash) return;
       const target = parseRoute(url.pathname);
-      if (!target && url.pathname !== '/') return;
+      if (!target && parseHomeLocale(url.pathname, homeLocales) === undefined) return;
       event.preventDefault();
       const browse = anchor.closest<HTMLDialogElement>('.mobile-navigation') ?? undefined;
       const currentChapter = anchor.hasAttribute('data-chapter-switch') && anchor.hasAttribute('aria-current');
@@ -604,15 +610,17 @@ export default function App() {
       initialUrl.search = '';
       history.replaceState(history.state, '', initialUrl);
     }
+    const initialHomeQuery = initialUrl.pathname === '/' && initialUrl.searchParams.has('lang');
     if (last) {
       void navigate(new URL(href(last), location.origin), 'launch');
-    } else if (page().offline || !navigator.onLine && route() || initialUrl.pathname === '/' && requestedHomeLocale(initialUrl) !== locale()) {
-      void navigate(initialUrl, 'replace', history.state?.scroll ?? 0);
+    } else if (page().offline || !navigator.onLine && route() || initialHomeQuery) {
+      const targetUrl = initialHomeQuery ? new URL(homeHref(requestedHomeLocale(initialUrl)), location.origin) : initialUrl;
+      void navigate(targetUrl, 'replace', history.state?.scroll ?? 0);
     } else if (route()) {
       const request = ticket, url = new URL(location.href);
       const target = route()!;
       void withEdition(library(), target, false, version =>
-        json<Catalog>(contentBase({ version }, target) + '/catalog.json')).then(catalog => {
+        json<Catalog>(contentBase({ version }, target) + '/catalog.json', { priority: 'low' } as RequestInit)).then(catalog => {
         if (request === ticket) setPage({ ...page(), catalog });
       }).catch(failure => {
         if (request !== ticket) return;
@@ -633,17 +641,29 @@ export default function App() {
         if (navigator.serviceWorker.controller) location.reload();
       }).catch(failure => setSetupError(uiError(failure, 'setupFailed')));
     }
+    let offlineIdle: number | undefined, offlineTimer: ReturnType<typeof setTimeout> | undefined, offlineLoad: (() => void) | undefined;
     const workers = offlineStorageAvailable() ? navigator.serviceWorker : undefined;
     const reportRelease = () => workers?.controller?.postMessage({ release: initial.library.version });
     if (workers) {
       workers.addEventListener('controllerchange', reportRelease);
       reportRelease();
-      void prepareOffline();
+      const startOffline = () => {
+        if ('requestIdleCallback' in window) offlineIdle = requestIdleCallback(() => { offlineIdle = undefined; void prepareOffline(); }, { timeout: 1000 });
+        else offlineTimer = setTimeout(() => { offlineTimer = undefined; void prepareOffline(); }, 150);
+      };
+      if (document.readyState === 'complete') startOffline();
+      else {
+        offlineLoad = () => { offlineLoad = undefined; startOffline(); };
+        addEventListener('load', offlineLoad, { once: true });
+      }
       void installedPacks().then(setSaved).catch(failure => setDownloadError(uiError(failure, 'storageFailed')));
       void reconcilePacks().catch(() => {});
     }
     return () => {
       ++ticket;
+      if (offlineIdle !== undefined && 'cancelIdleCallback' in window) cancelIdleCallback(offlineIdle);
+      if (offlineTimer !== undefined) clearTimeout(offlineTimer);
+      if (offlineLoad) removeEventListener('load', offlineLoad);
       document.removeEventListener('click', click);
       removeEventListener('popstate', pop);
       removeEventListener('online', connection); removeEventListener('offline', connection);
@@ -719,10 +739,10 @@ export default function App() {
       </select>
     </div></Show></Show></div></div><Show when={hydrated()}><div class="header-actions"><Show when={route()} fallback={<div class="header-language home-language"><LanguageSelect id="home-language" /></div>}>
       <Show when={profile()}><div class="header-language"><LanguageSelect id="language" /></div></Show>
-    </Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></Show></header>
+    </Show><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); if (offlineSetup() === 'unavailable') void prepareOffline(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></div></Show></header>
     <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label={ui('chapters')}><For each={primarySections()}>{section => <ChapterLink url={chapterSwitchLink(section)} icon={section.icon} label={route()!.locale === 'en-US' && section.id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section.id === 'civilizations' ? 'Civilizations' : plain(section.name)} current={route()!.section === section.id} />}</For></nav></Show>
     <div class={route() && page().catalog ? 'workspace' : 'landing'}>
-      <Show when={!mobile() && route() && page().catalog}><Rail><ArticleNavigator interactive={hydrated()} route={route()!} catalog={page().catalog!} navigation={navigation} labels={searchLabels()} /></Rail></Show>
+      <Show when={!mobile() && route() && (hydrated() || !!route()!.id) && page().catalog}><Rail><ArticleNavigator interactive={hydrated()} route={route()!} catalog={page().catalog!} navigation={navigation} labels={searchLabels()} /></Rail></Show>
       <main>
         <p class="navigation-status" role="status">{settingsOpen() ? '' : loadingText()}</p>
         <Show when={error() && !settingsOpen()}><NavigationError /></Show>
@@ -761,7 +781,7 @@ export default function App() {
             </Show>
             <Show when={portrait() || factGroups().length || article().quotes.length}>
               <div class="article-sidebar">
-                <Show keyed when={portrait()}>{image => <figure class="article-portrait"><GameImage image={image} label={civ5Home() ? undefined : plain(title())} class="portrait" /></figure>}</Show>
+                <Show keyed when={portrait()}>{image => <figure class="article-portrait"><GameImage image={image} label={civ5Home() ? undefined : plain(title())} class="portrait" priority /></figure>}</Show>
                 <Show when={factGroups().length || article().quotes.length}>
                   <div class="article-reference">
                     <Show when={factGroups().length}>
@@ -785,11 +805,13 @@ export default function App() {
                                     </div>
                                   )}</For>
                                   <For each={row.images}>{image => <GameImage image={image} />}</For>
-                                  <Show when={row.target} fallback={<span><RichText text={row.text} icons={article().icons} /></span>}>
+                                  <Show when={row.target && row.value === undefined} fallback={<span><RichText text={row.text} icons={article().icons} /></span>}>
                                     <a href={itemLink(row.target!)}><RichText text={row.text} icons={article().icons} /></a>
                                   </Show>
                                   <Show when={row.value !== undefined}>
-                                    <span class="fact-value"><RichText text={row.value!} icons={article().icons} /></span>
+                                    <Show when={row.target} fallback={<span class="fact-value"><RichText text={row.value!} icons={article().icons} /></span>}>
+                                      <a class="fact-value" href={itemLink(row.target!)}><RichText text={row.value!} icons={article().icons} /></a>
+                                    </Show>
                                   </Show>
                                 </div>
                             }</For>
@@ -826,12 +848,18 @@ export default function App() {
           )}</Show>
         </div>
         <footer class="page-footer">
+          <Show when={!route() && page().status === 200 && homeOptions.length > 1}>
+            <nav class="footer-links" aria-label={ui('language')}><For each={homeOptions}>{option => <a href={homeHref(option.id)} lang={option.id} aria-current={option.id === locale() ? 'page' : undefined}>{option.name}</a>}</For></nav>
+          </Show>
+          <Show when={route()?.id && page().status === 200}>
+            <nav class="footer-links" aria-label={ui('browse')}><a href={href({ ...route()!, id: '' })}>{plain(page().article?.section ?? currentEditionName())}</a><For each={editionVariants()}>{edition => <a href={variantLink(edition.id)}>{selectorEditionName(edition)}</a>}</For></nav>
+          </Show>
           <p>{ui('footer')}</p>
           <p><For each={websiteSourceLicense()}>{part => {
             if (part === '{source}') return <a href="https://github.com/lonr/civilopedia">{ui('websiteSource')}</a>;
             if (part === 'CC BY-NC-SA 4.0') return <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">{part}</a>;
             return part;
-          }}</For>{import.meta.env.PROD && <> · <a href={thirdPartyNotices} lang="en">Third-party notices</a></>}</p>
+          }}</For>{import.meta.env.PROD && <> · <a href={thirdPartyNotices} rel="nofollow" lang="en">Third-party notices</a></>}</p>
         </footer>
       </main>
     </div>

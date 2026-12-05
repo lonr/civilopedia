@@ -1,5 +1,5 @@
 import { loadGameData } from '../../src/lib/game-data.ts';
-import { variantPath, type Game } from '../../src/app/model.ts';
+import { variantPath, plain, type Article, type Game } from '../../src/app/model.ts';
 import { withNativeMessages } from '../../src/app/localization.ts';
 import { assertInlineIcons } from './inline-icons.ts';
 import { loadCiv5Datasets } from './civ5/adapter.ts';
@@ -44,6 +44,35 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
       if (index < 0) continue;
       const match = variantPath(target.articles[index], item);
       if (match) item.variants[target.profile.id] = match === item.path ? true : match;
+    }
+  }
+  const primaryProfiles: Record<Game, string> = { '5': 'brave-new-world', '6': 'gathering-storm', '7': 'antiquity' };
+  const fingerprint = (article: Article) => JSON.stringify([plain(article.title), article.chapters, article.facts, article.quotes]);
+  for (const dataset of datasets) {
+    if (dataset.profile.id === primaryProfiles[dataset.game]) continue;
+    const primary = datasets.find(other => other.game === dataset.game && other.profile.id === primaryProfiles[dataset.game]);
+    if (!primary) continue;
+    for (const [index, catalog] of dataset.catalogs.entries()) {
+      const primaryIndex = primary.profile.locales.findIndex(locale => locale.id === catalog.locale);
+      if (primaryIndex < 0) continue;
+      const primaryCatalog = primary.catalogs[primaryIndex];
+      const primaryArticles = primary.articles[primaryIndex];
+      for (const article of dataset.articles[index].values()) {
+        const match = variantPath(primaryArticles, article);
+        const primaryArticle = match ? primaryArticles.get(match) : undefined;
+        if (primaryArticle && fingerprint(article) === fingerprint(primaryArticle)) {
+          article.canonical = match === article.path ? true : match;
+        }
+      }
+      for (const section of catalog.sections) {
+        const primarySection = primaryCatalog.sections.find(other => other.id === section.id);
+        if (!primarySection) continue;
+        if (plain(section.name) === plain(primarySection.name) &&
+          JSON.stringify(section.items.map(item => [item.path, plain(item.name), plain(item.group)])) ===
+          JSON.stringify(primarySection.items.map(item => [item.path, plain(item.name), plain(item.group)]))) {
+          section.canonical = true;
+        }
+      }
     }
   }
   return datasets;

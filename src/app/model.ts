@@ -5,7 +5,7 @@ export type Route = { game: Game; profile: string; locale: string; section: stri
 export type Image = { src: string; cell?: number; x?: number; y?: number; width?: number; height?: number };
 export type Fact = { kind: 'text' | 'header' | 'separator' | 'icons'; text: string; value?: string; target?: string; images?: Image[]; links?: { text: string; detail?: string; target?: string; image?: Image }[] };
 export type Article = {
-  path: string; identity: string; title: string; section: string;
+  path: string; identity: string; title: string; section: string; canonical?: true | string;
   chapters: { title: string; subtitle?: string; paragraphs: string[]; history?: true }[];
   facts: { title: string; rows: Fact[] }[]; quotes: { text: string; author?: string }[];
   portrait?: Image; portraitChoices?: Image[]; icons: Record<string, Image>; notices: string[];
@@ -17,7 +17,7 @@ export type UiStrings = typeof english.messages;
 export type Catalog = {
   game: Game; profile: string; locale: string; full: boolean;
   messages?: UiStrings;
-  sections: { id: string; name: string; icon?: Image; count: number; items: Item[] }[];
+  sections: { id: string; name: string; canonical?: true; icon?: Image; count: number; items: Item[] }[];
 };
 export type NativeUi = { brand?: string; ruleset?: string };
 export type Profile = { id: string; name: string; articles: number; firstArticle?: string; locales: { id: string; name: string; profileName?: string; shortProfileName?: string; firstArticle?: string; ui?: NativeUi }[]; status: 'verified' | 'pilot' };
@@ -54,7 +54,13 @@ export function libraryLocales(library: Library) {
   }
   return locales;
 }
-export const homeHref = (locale: string) => locale === 'en-US' ? '/' : '/?lang=' + encodeURIComponent(locale);
+export const homeHref = (locale: string) => locale === 'en-US' ? '/' : '/' + encodeURIComponent(locale) + '/';
+export function parseHomeLocale(pathname: string, locales: ReadonlyMap<string, unknown> | ReadonlySet<string>): string | undefined {
+  if (pathname === '/') return 'en-US';
+  const match = /^\/([a-zA-Z0-9-]+)\/$/.exec(pathname);
+  if (!match || match[1] === 'en-US' || !locales.has(match[1])) return undefined;
+  return match[1];
+}
 export const thirdPartyNotices = '/third-party-notices.txt';
 export const pwaStartHref = '/?source=pwa';
 export const pageLocale = (page: Page) => page.route?.locale ?? page.homeLocale ?? 'en-US';

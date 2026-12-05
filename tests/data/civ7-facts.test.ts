@@ -23,9 +23,13 @@ test('VII Facts keep the native order of combat stats, upgrade links and mainten
     }
     const t = civ7Localizer(profile, 'en-US');
     for (const page of profile.pages) {
+      const view = civ7ArticleView(profile, page, t, 'en-US');
+      if (page.unitFacts?.upgrades.length) {
+        assert.ok(view.sidebar.some(box => box.rows.some(row => !!row.target)), `${page.key} upgrades have target links`);
+      }
       const stats = page.unitFacts?.stats;
       if (!stats || stats.Range <= 0 || stats.RangedCombat <= 0) continue;
-      const traits = civ7ArticleView(profile, page, t, 'en-US').sidebar.find(box => box.title === t('LOC_PEDIA_SIDEBAR_TRAITS'))!;
+      const traits = view.sidebar.find(box => box.title === t('LOC_PEDIA_SIDEBAR_TRAITS'))!;
       const labels = traits.rows.map(row => plain(row.label));
       const range = labels.indexOf(plain(t('LOC_UNIT_INFO_RANGE')));
       assert.ok(range >= 0 && range < labels.indexOf(plain(t('LOC_COMBAT_PREVIEW_RANGED_STRENGTH'))), page.key);

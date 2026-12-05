@@ -19,6 +19,17 @@ export function civ7ArticleView(profile: Civ7Profile, entry: Civ7Page, localize:
   const format = (value: SidebarRow['value']) =>
     typeof value === 'object' ? t(value.key, value.args) : typeof value === 'number' ? numbers.format(value) : t(value);
   const pageFor = (id: string, section?: string) => profile.pages.find(page => page.id === id && (!section || section === page.section));
+  const targetByKey = new Map<string, Civ7Page | null>();
+  const indexKey = (key: string, page: Civ7Page) => {
+    const existing = targetByKey.get(key);
+    targetByKey.set(key, existing === undefined ? page : existing === page ? page : null);
+  };
+  for (const page of profile.pages) {
+    indexKey(page.title, page);
+    if (page.section === 'CIVILIZATIONS' && page.id.startsWith('CIVILIZATION_')) {
+      indexKey(`LOC_${page.id}_FULLNAME`, page);
+    }
+  }
   const sidebar: SidebarBox[] = [...entry.sidebar];
   const unit = entry.unitFacts;
   if (unit) {
@@ -30,7 +41,7 @@ export function civ7ArticleView(profile: Civ7Profile, entry: Civ7Page, localize:
       if (target) {
         const tier = target.unitFacts?.tier;
         const value = tier ? t('LOC_CIVILOPEDIA_UNIT_NAME_WITH_TIER', [target.title, tier]) : t(target.title);
-        rows.push({ label: forward ? 'LOC_PEDIA_SIDEBAR_UPGRADES_TO' : 'LOC_PEDIA_SIDEBAR_UPGRADE_FROM', value });
+        rows.push({ label: forward ? 'LOC_PEDIA_SIDEBAR_UPGRADES_TO' : 'LOC_PEDIA_SIDEBAR_UPGRADE_FROM', value, target: target.id !== entry.id ? civ7Path(target) : undefined });
       }
     }
     if (unit.stats) {
@@ -46,7 +57,10 @@ export function civ7ArticleView(profile: Civ7Profile, entry: Civ7Page, localize:
       ...unit.costs.map(cost => ({ label: 'LOC_TERM_BASE_COST', value: cost.Cost, icon: cost.YieldType })),
       ...(unit.maintenance === null ? [] : [{ label: 'LOC_UI_PRODUCTION_MAINTENANCE', value: unit.maintenance, icon: 'YIELD_GOLD' }]),
     ] });
-    if (unit.requirements.length) sidebar.push({ title: 'LOC_PEDIA_SIDEBAR_REQUIRES', rows: unit.requirements.map(row => ({ value: row.name })) });
+    if (unit.requirements.length) sidebar.push({ title: 'LOC_PEDIA_SIDEBAR_REQUIRES', rows: unit.requirements.map(row => {
+      const reqPage = pageFor(row.id);
+      return { value: row.name, target: reqPage && reqPage.id !== entry.id ? civ7Path(reqPage) : undefined };
+    }) });
   }
   return {
     title: civ7Title(localize, entry),
@@ -59,11 +73,22 @@ export function civ7ArticleView(profile: Civ7Profile, entry: Civ7Page, localize:
     quote: entry.quote ? { text: t(entry.quote.text), author: t(entry.quote.author) } : null,
     sidebar: sidebar.map(box => ({
       title: t(box.title ?? null),
-      rows: box.rows.map(row => ({
-        label: row.label === undefined ? '' : format(row.label),
-        value: format(row.value),
-        icon: row.icon,
-      })),
+      rows: box.rows.map(row => {
+        let target = row.target;
+        if (!target && !row.icon) {
+          const rawKey = typeof row.value === 'object' && row.value.args.length === 0
+            ? row.value.key
+            : typeof row.value === 'string' ? row.value : undefined;
+          const matchedPage = rawKey ? targetByKey.get(rawKey) : undefined;
+          if (matchedPage && matchedPage.id !== entry.id) target = civ7Path(matchedPage);
+        }
+        return {
+          label: row.label === undefined ? '' : format(row.label),
+          value: format(row.value),
+          icon: row.icon,
+          ...(target ? { target } : {}),
+        };
+      }),
     })),
   };
 }

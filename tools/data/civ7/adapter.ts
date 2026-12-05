@@ -30,7 +30,9 @@ export function loadCiv7Datasets(bundle: GameData): Dataset[] {
           chapters: view.chapters.map(chapter => ({ ...chapter, history: chapter.id === 'HISTORY' || undefined })),
           facts: view.sidebar.map(box => ({ title: box.title, rows: box.rows.map(row => row.icon
             ? { kind: 'text', text: `${row.label} [icon:${row.icon}] ${row.value}` }
-            : { kind: 'text', text: row.label, value: row.value }) })),
+            : !row.label && row.target
+              ? { kind: 'text', text: row.value, target: row.target }
+              : { kind: 'text', text: row.label, value: row.value, ...(row.target ? { target: row.target } : {}) }) })),
           portrait: nativeImage(bundle, art.portraits[entry.key]),
           quotes: view.quote ? [view.quote] : [], icons: {}, notices: [],
         };

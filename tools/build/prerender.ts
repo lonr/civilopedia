@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,6 +12,7 @@ const inventory: string[] = JSON.parse(readFileSync(`${paths.generated}/routes.j
 const routes = process.env.PRERENDER_SAMPLE === '1' ? inventory.filter(path => path.split('/').filter(Boolean).length <= 5 || /unit-warrior|unit-settler|unit-alim|civilization-abbasid|unit-caravan|unit-archaeologist/.test(path)) : inventory;
 const library: Library = JSON.parse(readFileSync(`${paths.public}/library.json`, 'utf8'));
 const start = performance.now(); let cursor = 0;
+const selfCanonical = new Set<string>();
 await Promise.all(Array.from({ length: 4 }, async () => {
   while (cursor < routes.length) {
     const path = routes[cursor++];
@@ -18,6 +20,10 @@ await Promise.all(Array.from({ length: 4 }, async () => {
     assert.equal(response.status, 200, path);
     const html = await response.text();
     assert.ok(html.includes('id="page-data"') && html.includes('id="article-title"'), `Missing content: ${path}`);
+    if (library.site && !library.noindex && path !== '/offline/' && !html.includes('name="robots" content="noindex"') &&
+      html.includes(`rel="canonical" href="${library.site}${path}"`)) {
+      selfCanonical.add(path);
+    }
     const target = resolve(paths.client, '.' + path, 'index.html'); mkdirSync(dirname(target), { recursive: true }); writeFileSync(target, html);
     if (cursor % 10000 === 0) console.log(`Prerendered ${cursor}/${routes.length}`);
   }
@@ -32,19 +38,37 @@ writeFileSync(`${paths.client}/sw.js`, renderServiceWorker(library.version, Obje
   const path = paths.client + url + (url.endsWith('/') ? 'index.html' : '');
   return [url, 'sha256-' + createHash('sha256').update(readFileSync(path)).digest('base64')];
 }))));
+function gitLastmod(path: string) {
+  try {
+    const value = execFileSync('git', ['log', '-1', '--date=short-local', '--format=%cd', '--', path], {
+      env: { ...process.env, TZ: 'UTC' }, encoding: 'utf8',
+    }).trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
+  } catch { return ''; }
+}
 if (library.site && !library.noindex) {
+  const lastmodByScope: Record<string, string> = {
+    home: gitLastmod('data/shared/locales'),
+    '5': gitLastmod('data/civ5'),
+    '6': gitLastmod('data/civ6'),
+    '7': gitLastmod('data/civ7'),
+  };
   const sitemapPaths = routes.filter(path => {
     const route = parseRoute(path);
-    return path !== '/offline/' && (!route || profileFor(library, route)?.status !== 'pilot');
+    return selfCanonical.has(path) && (!route || profileFor(library, route)?.status !== 'pilot');
   });
   const maps: string[] = [];
   for (let offset = 0; offset < sitemapPaths.length; offset += 45000) {
     const name = `/sitemap-${maps.length + 1}.xml`; maps.push(name); shellFiles.push(name);
-    writeFileSync(paths.client + name, '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + sitemapPaths.slice(offset, offset + 45000).map(path => `<url><loc>${library.site}${path}</loc></url>`).join('') + '</urlset>');
+    writeFileSync(paths.client + name, '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + sitemapPaths.slice(offset, offset + 45000).map(path => {
+      const route = parseRoute(path);
+      const lastmod = lastmodByScope[route?.game ?? 'home'];
+      return `<url><loc>${library.site}${path}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`;
+    }).join('') + '</urlset>');
   }
   shellFiles.push('/sitemap.xml');
   writeFileSync(`${paths.client}/sitemap.xml`, '<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + maps.map(path => `<sitemap><loc>${library.site}${path}</loc></sitemap>`).join('') + '</sitemapindex>');
-  writeFileSync(`${paths.client}/robots.txt`, `User-agent: *\nAllow: /\nDisallow: /offline/\nSitemap: ${library.site}/sitemap.xml\n`);
+  writeFileSync(`${paths.client}/robots.txt`, `User-agent: *\nAllow: /\nSitemap: ${library.site}/sitemap.xml\n`);
 } else writeFileSync(`${paths.client}/robots.txt`, 'User-agent: *\nDisallow: /\n');
 writeFileSync(`${paths.generated}/shell-files.json`, JSON.stringify(shellFiles));
 mkdirSync(paths.reports, { recursive: true });

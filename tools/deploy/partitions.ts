@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
+import { editionStartHref, type Library } from '../../src/app/model.ts';
 
 export const host = 'civilopedia.app';
 export const partitions = [
@@ -13,6 +14,34 @@ export function owner(pathname: string) {
   return games.find(game => pathname.startsWith(game.prefix)) ?? partitions[0];
 }
 export const redirects = games.map(({ prefix }) => prefix.slice(0, -1) + ' ' + prefix + ' 308\n').join('');
+export function redirectsFor(partitionId: string, library?: Library): string {
+  if (!library) return partitionId === 'core' ? redirects : '';
+  if (partitionId === 'core') {
+    const lines = ['/en-US / 308\n', '/en-US/ / 308\n', '/civilization / 308\n', '/civilization/ / 308\n'];
+    for (const game of library.games) {
+      const primary = game.profiles[0];
+      const start = editionStartHref({ game: game.id, profile: primary.id, locale: 'en-US', section: '', id: '' }, primary);
+      lines.push(`/civilization/${game.id} ${start} 308\n`);
+    }
+    return lines.join('');
+  }
+  const game = library.games.find(row => 'civ' + row.id === partitionId);
+  if (!game) return '';
+  const primary = game.profiles[0];
+  const primaryStart = editionStartHref({ game: game.id, profile: primary.id, locale: 'en-US', section: '', id: '' }, primary);
+  const lines = [`/civilization/${game.id}/ ${primaryStart} 308\n`];
+  for (const profile of game.profiles) {
+    const enStart = editionStartHref({ game: game.id, profile: profile.id, locale: 'en-US', section: '', id: '' }, profile);
+    lines.push(`/civilization/${game.id}/${profile.id} ${enStart} 308\n`);
+    lines.push(`/civilization/${game.id}/${profile.id}/ ${enStart} 308\n`);
+    for (const locale of profile.locales) {
+      const locStart = editionStartHref({ game: game.id, profile: profile.id, locale: locale.id, section: '', id: '' }, profile);
+      lines.push(`/civilization/${game.id}/${profile.id}/${locale.id} ${locStart} 308\n`);
+      lines.push(`/civilization/${game.id}/${profile.id}/${locale.id}/ ${locStart} 308\n`);
+    }
+  }
+  return lines.join('');
+}
 export const replicated = ['_headers', '404.html'];
 export function routesFor(partition: typeof partitions[number]) {
   return partition.id === 'core' ? [{ pattern: host, custom_domain: true }] : [{ pattern: host + partition.prefix + '*', zone_name: host }];
@@ -45,7 +74,7 @@ export function scan(root: string): Entry[] {
   walk('');
   return entries.sort(comparePaths);
 }
-export function distribution(entries: Entry[]) {
+export function distribution(entries: Entry[], library?: Library) {
   assert.ok(!entries.some(entry => entry.path === '_redirects'), 'Conflicting redirect control');
   for (const path of replicated) assert.ok(entries.some(entry => entry.path === path), 'Missing ' + path);
   const groups = Object.fromEntries(partitions.map(({ id }) => [id, [] as Entry[]]));
@@ -54,8 +83,13 @@ export function distribution(entries: Entry[]) {
       for (const group of Object.values(groups)) group.push(entry);
     } else groups[owner('/' + entry.path).id].push(entry);
   }
-  groups.core.push({ path: '_redirects', bytes: Buffer.byteLength(redirects), sha256: sha256(redirects) });
-  groups.core.sort(comparePaths);
+  for (const { id } of partitions) {
+    const rules = redirectsFor(id, library);
+    if (rules) {
+      groups[id].push({ path: '_redirects', bytes: Buffer.byteLength(rules), sha256: sha256(rules) });
+      groups[id].sort(comparePaths);
+    }
+  }
   return groups;
 }
 export function capacity(entries: Entry[], limit: number) {

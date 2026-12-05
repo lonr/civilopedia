@@ -56,11 +56,13 @@ async function checkStaticEditionLinks() {
       const row = tab.locator('.edition-row').filter({ has: tab.locator(`a[href^="${edition}"]`) });
       const links = await row.locator(':scope > a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')));
       assert.deepEqual(links, [edition + first.path + '/']);
-      assert.equal((await tab.request.get(origin + edition)).status(), 404);
+      const redirect = await tab.request.get(origin + edition, { maxRedirects: 0 });
+      assert.equal(redirect.status(), 308);
+      assert.equal(redirect.headers().location, edition + first.path + '/');
     }
     assert.deepEqual(catalogs, []);
   } finally { await scriptless.close(); }
-  checks.push('Scriptless edition rows link directly to the first native article, and edition Overview URLs return 404');
+  checks.push('Scriptless edition rows link directly to the first native article, and edition Overview URLs redirect 308 to it');
 }
 async function checkClosedGroupArtwork() {
   const edition = '/civilization/6/gathering-storm/en-US/';
@@ -1048,7 +1050,7 @@ try {
     await checkHomeFits();
   }
   await homeLanguage.selectOption('fr-FR');
-  await tab.waitForURL(origin + '/?lang=fr-FR');
+  await tab.waitForURL(origin + '/fr-FR/');
   assert.equal(await tab.locator('html').getAttribute('lang'), 'fr-FR');
   assert.notEqual(await tab.locator('label[for="home-language"]').textContent(), englishLanguageLabel);
   assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -1090,7 +1092,7 @@ try {
   await nextFrenchEntry.click();
   await tab.waitForURL(lastURL);
   await tab.locator('.brand-seal').click();
-  await tab.waitForURL(origin + '/?lang=fr-FR');
+  await tab.waitForURL(origin + '/fr-FR/');
   assert.equal(await tab.locator('#home-language').inputValue(), 'fr-FR');
   assert.equal(await editionLink.getAttribute('href'), new URL(lastURL).pathname);
   await tab.reload();
@@ -1098,12 +1100,14 @@ try {
   await editionLink.click();
   await tab.waitForURL(lastURL);
   await tab.locator('.brand-seal').click();
-  await tab.waitForURL(origin + '/?lang=fr-FR');
+  await tab.waitForURL(origin + '/fr-FR/');
   await tab.evaluate(([key, path]) => localStorage.setItem(key, path), [visitKey, frenchBase + 'removed-chapter/removed-entry/']);
   await editionLink.click();
   await tab.waitForURL(articleURL);
   await tab.locator('.brand-seal').click();
-  await tab.waitForURL(origin + '/?lang=fr-FR');
+  await tab.waitForURL(origin + '/fr-FR/');
+  await tab.goto(origin + '/?lang=fr-FR');
+  await tab.waitForURL(origin + '/fr-FR/');
   await tab.locator('#home-language').selectOption('en-US');
   await tab.waitForURL(origin + '/');
   assert.equal(await tab.locator('label[for="home-language"]').textContent(), englishLanguageLabel);
@@ -1140,7 +1144,7 @@ try {
   await tab.waitForURL(lastURL);
   await tab.locator('.article-body').waitFor();
   await tab.locator('.brand-seal').click();
-  await tab.waitForURL(origin + '/?lang=fr-FR');
+  await tab.waitForURL(origin + '/fr-FR/');
   await tab.reload();
   await tab.locator('.game-card').first().waitFor();
   await tab.evaluate(path => localStorage.setItem('civilopedia:last-article', path), frenchBase + 'removed-chapter/removed-entry/');
@@ -1264,6 +1268,9 @@ try {
     await tab.goto(origin + '/civilization/7/antiquity/ko-KR/civilizations/civilization-great-britain/');
     await tab.locator('[data-hydrated="true"]').waitFor();
     assert.ok(await tab.locator('article li > ul > li').count() > 0, 'Localized VII nested lists retain their hierarchy');
+    await tab.goto(origin + '/civilization/7/antiquity/en-US/units/unit-spearman/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.ok(await tab.locator('.facts a[href$="/units/unit-warrior/"]').count() >= 1, 'VII unit facts link to upgrade units');
     await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
   }
   assert.equal(await tab.locator('#chapter').count(), 0);
@@ -1552,7 +1559,7 @@ try {
     checks.push('VI Currency unlocks use undecorated links and Film Studio shows power cost without a quantifier');
     await tab.goto(origin + '/civilization/6/gathering-storm/ja-JP/technologies/tech-printing/');
     await tab.locator('[data-hydrated="true"]').waitFor();
-    assert.equal(await tab.title(), '印刷 · シヴィロペディア');
+    assert.equal(await tab.title(), '印刷 · シヴィライゼーション VI (嵐の訪れ) · シヴィロペディア');
     await tab.getByRole('heading', { name: '説明', exact: true }).waitFor();
     await tab.getByPlaceholder('記事を検索…').waitFor();
     assert.deepEqual(await tab.getByLabel('ルールセット', { exact: true }).locator('option').allTextContents(), ['嵐の訪れ', '文明の興亡', '標準ルール']);
@@ -1570,7 +1577,7 @@ try {
     await tab.setViewportSize(viewport);
     await tab.locator('#language').selectOption('en-US');
     await tab.waitForURL('**/en-US/technologies/tech-printing/');
-    await tab.waitForFunction(() => document.title === 'Printing · Civilopedia' && document.documentElement.lang === 'en-US');
+    await tab.waitForFunction(() => document.title === 'Printing · Civilization VI (Gathering Storm) · Civilopedia' && document.documentElement.lang === 'en-US');
     assert.equal(await tab.locator('#edition > button').innerText(), 'Gathering Storm');
     await tab.getByPlaceholder('Search articles…').waitFor();
     await tab.goBack();
@@ -1585,6 +1592,40 @@ try {
     }
     checks.push('VI ruleset changes preserve the active language in both language selectors');
     checks.push('VI Japanese Printing uses native headings and rulesets, localized search and settings, and updates the title and selected ruleset on language change');
+    const clsContext = await context.browser()!.newContext({ serviceWorkers: 'block' });
+    try {
+      const clsTab = await clsContext.newPage();
+      for (const [width, path] of [[390, '/'], [1032, '/civilization/6/gathering-storm/en-US/units/unit-warrior/']] as const) {
+        await clsTab.setViewportSize({ width, height: 844 });
+        let releaseJs!: () => void;
+        const holdJs = new Promise<void>(resolve => { releaseJs = resolve; });
+        await clsTab.route('**/assets/virtual_solid-ssr-entry-client-*.js', async route => {
+          await holdJs;
+          await route.continue();
+        }, { times: 1 });
+        await clsTab.goto(origin + path, { waitUntil: 'commit' });
+        await clsTab.locator('[data-hydrated="false"]').waitFor();
+        const before = (await clsTab.locator('.masthead').boundingBox())!.height;
+        releaseJs();
+        await clsTab.locator('[data-hydrated="true"]').waitFor();
+        const after = (await clsTab.locator('.masthead').boundingBox())!.height;
+        assert.ok(Math.abs(after - before) <= 1, `Masthead height shifted across hydration at ${width}px on ${path}: ${before} -> ${after}`);
+        assert.equal(await clsTab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      }
+      if (library.site) {
+        await clsTab.goto(origin + '/civilization/6/standard/en-US/concepts/intro/');
+        await clsTab.locator('[data-hydrated="true"]').waitFor();
+        assert.equal(await clsTab.locator('link[rel="canonical"]').getAttribute('href'), `${library.site}/civilization/6/gathering-storm/en-US/concepts/intro/`);
+        assert.equal(await clsTab.locator('link[rel="alternate"][hreflang]').count(), 0);
+        await clsTab.goto(origin + '/civilization/6/gathering-storm/en-US/units/unit-warrior/');
+        await clsTab.locator('[data-hydrated="true"]').waitFor();
+        assert.equal(await clsTab.locator('link[rel="alternate"][hreflang="x-default"]').getAttribute('href'), `${library.site}/civilization/6/gathering-storm/en-US/units/unit-warrior/`);
+        assert.ok((await clsTab.locator('script#structured-data').textContent())?.includes('BreadcrumbList'));
+      }
+    } finally {
+      await clsContext.close();
+    }
+    checks.push('Masthead keeps stable height across hydration at mobile Home and tablet article widths; SEO canonical, x-default, and JSON-LD update cleanly');
   }
   if (paths.target === 'all' || game === '5') {
     const viewport = tab.viewportSize()!;

@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
-import { parseRoute, profileFor, href, catalogVariantPath, packId, siteMessagesPath, thirdPartyNotices, type Article, type Page, type Pack, type Library, type Catalog, type UiStrings } from '../../src/app/model.ts';
+import { parseRoute, profileFor, href, catalogVariantPath, packId, pageLocale, parseHomeLocale, siteMessagesPath, thirdPartyNotices, type Article, type Page, type Pack, type Library, type Catalog, type UiStrings } from '../../src/app/model.ts';
+import { pageMetadata } from '../../src/app/page-metadata.ts';
 import { downloadRoutes } from '../../src/offline/packs.ts';
 import { paths } from '../build/target.ts';
 import { assertInlineIcons } from '../data/inline-icons.ts';
@@ -15,7 +16,8 @@ const siteMessages: Record<string, UiStrings> = JSON.parse(readFileSync(resolve(
 const routes: string[] = JSON.parse(readFileSync(`${paths.generated}/routes.json`, 'utf8'));
 assert.ok(library.games.length > 0);
 const headers = readFileSync(resolve(root, '_headers'), 'utf8');
-assert.equal(/^  X-Robots-Tag: noindex$/m.test(headers), library.noindex);
+const globalHeaders = headers.split(/^\/(?!\*)/m)[0];
+assert.equal(/^  X-Robots-Tag: noindex$/m.test(globalHeaders), library.noindex);
 
 assert.ok(paths.target === 'all' || library.games.length === 1 && library.games[0].id === paths.target, 'Wrong build target');
 assert.deepEqual(JSON.parse(readFileSync(resolve(root, 'library.json'), 'utf8')), library);
@@ -66,6 +68,7 @@ if (paths.target !== 'all') {
   }
 }
 const html = files.filter(file => file.endsWith('.html')); assert.equal(html.length, routes.length + 1);
+const siteLocaleIds = new Set(Object.keys(siteMessages));
 let largestHTMLBytes = 0, htmlBytes = 0;
 for (const path of routes) {
   const text = readFileSync(resolve(root, '.' + path, 'index.html'), 'utf8');
@@ -76,9 +79,12 @@ for (const path of routes) {
   assert.doesNotMatch(text, /<span\b[^>]*\bdata-missing-icon=/, `Rendered missing icon: ${path}`);
   assert.equal(page.library.version, library.version, path); assert.equal(page.status, 200);
   assert.deepEqual(page.route, parseRoute(path));
+  if (!page.route && path !== '/' && path !== '/offline/') {
+    assert.equal(page.homeLocale, parseHomeLocale(path, siteLocaleIds), path);
+  }
   assert.equal((text.match(/<h1\b/g) ?? []).length, 1);
   assert.doesNotMatch(text.match(/<title[^>]*>([\s\S]*?)<\/title>/)?.[1] ?? '', /<!--/);
-  assert.equal(text.match(/<html\b[^>]*lang="([^"]+)"/)?.[1], page.route?.locale ?? 'en-US');
+  assert.equal(text.match(/<html\b[^>]*lang="([^"]+)"/)?.[1], pageLocale(page));
   if (page.route?.id) { assert.equal(page.article?.path, page.route.section + '/' + page.route.id); assert.ok(page.article?.title); }
   const noindex = library.noindex || page.offline === true || (page.route && profileFor(library, page.route)?.status === 'pilot') || false;
   assert.equal(/<meta\b[^>]*name="robots"[^>]*content="noindex"/.test(text), noindex, path);
@@ -87,7 +93,12 @@ for (const path of routes) {
       const [section, id] = target.split('/'); assert.ok(expected.has(href({ ...page.route, section, id })), `Broken native fact link: ${path} -> ${target}`);
     }
   }
-  if (library.site && !library.noindex && path !== '/offline/') assert.ok(text.includes(`href="${library.site}${path}"`), `Missing canonical: ${path}`);
+  const meta = pageMetadata(page);
+  if (library.site && !library.noindex && path !== '/offline/') {
+    assert.ok(meta.canonical && text.includes(`rel="canonical" href="${meta.canonical}"`), `Missing canonical: ${path}`);
+    assert.ok(expected.has(new URL(meta.canonical).pathname), `Broken canonical target: ${path} -> ${meta.canonical}`);
+    assert.ok(text.includes('type="application/ld+json"'), `Missing JSON-LD: ${path}`);
+  }
   for (const match of text.matchAll(/(?:src|href)="(\/(?:media|assets|icons)\/[^"?#]+)"/g)) {
     assert.ok(deployedFiles.has(resolve(root, '.' + match[1])), `Missing deployed HTML asset: ${path} -> ${match[1]}`);
   }

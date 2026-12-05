@@ -9,7 +9,7 @@ export const civ7Ages = ['antiquity', 'exploration', 'modern'] as const;
 export type Civ7Age = typeof civ7Ages[number];
 
 export type TextExpression = { key: string; args: (number | string)[] };
-export type SidebarRow = { label?: TextExpression | string; value: TextExpression | string | number; icon?: string };
+export type SidebarRow = { label?: TextExpression | string; value: TextExpression | string | number; icon?: string; target?: string };
 export type SidebarBox = { title?: string; rows: SidebarRow[] };
 type UnitFacts = {
   stats: { Combat: number; Range: number; RangedCombat: number; Bombard: number } | null;

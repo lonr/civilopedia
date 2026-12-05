@@ -11,7 +11,17 @@ export default function Document(props: { children: JSX.Element }) {
     {metadata.noindex && <meta name="robots" content="noindex" />}
     {metadata.canonical && <link rel="canonical" href={metadata.canonical} />}
     {metadata.alternates.map(({ locale, url }) => <link rel="alternate" hreflang={locale} href={url} />)}
-    <link rel="manifest" href="/manifest.webmanifest" /><link rel="icon" href="/icons/icon-192.png" />
+    {metadata.preloadImage && <link rel="preload" as="image" href={metadata.preloadImage} fetchpriority="high" />}
+    <meta property="og:site_name" content={metadata.siteName} /><meta property="og:type" content={metadata.ogType} />
+    <meta property="og:title" content={metadata.title} /><meta property="og:description" content={metadata.description} />
+    <meta property="og:locale" content={metadata.locale} />
+    {metadata.canonical && <meta property="og:url" content={metadata.canonical} />}
+    {metadata.image && <meta property="og:image" content={metadata.image} />}
+    <meta name="twitter:card" content={metadata.twitterCard} />
+    <meta name="twitter:title" content={metadata.title} /><meta name="twitter:description" content={metadata.description} />
+    {metadata.image && <meta name="twitter:image" content={metadata.image} />}
+    {metadata.jsonLd && <script id="structured-data" type="application/ld+json" innerHTML={metadata.jsonLd} />}
+    <link rel="manifest" href="/manifest.webmanifest" /><link rel="icon" href="/icons/icon-192.png" /><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <HydrationScript />
   </head><body><script id="page-data" type="application/json" innerHTML={data} />{props.children}</body></html>;
 }

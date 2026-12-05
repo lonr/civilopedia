@@ -3,11 +3,11 @@ import { writeFileSync, mkdirSync, rmSync, copyFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { loadDatasets, media } from '../data/load.ts';
 import { downloadRoutes } from '../../src/offline/packs.ts';
-import { editionStartHref, href, packId, pwaStartHref, siteMessagesPath, type Library, type Route, type Asset, type Pack } from '../../src/app/model.ts';
+import { editionStartHref, homeHref, href, libraryLocales, packId, pwaStartHref, siteMessagesPath, type Library, type Route, type Asset, type Pack } from '../../src/app/model.ts';
 import { gameName, profileName } from '../../src/app/localization.ts';
 import { siteLocales, siteLocaleSources } from '../data/site-locales.ts';
 import { paths } from './target.ts';
-import { readReleaseIcons, releaseVersion } from './release.ts';
+import { readReleaseIcons, releaseVersion, renderHeaders } from './release.ts';
 const start = performance.now();
 // Watch-mode preparation is published only after the complete dataset validates.
 const staging = process.argv.includes('--staging');
@@ -48,7 +48,8 @@ function json(path: string, value: unknown): Asset {
   return { url: path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
 }
 json(siteMessagesPath(version), Object.fromEntries([...siteLocales].map(([locale, source]) => [locale, source.messages])));
-const routes = ['/', '/offline/'];
+const homeRoutes = ['/', ...[...libraryLocales(library).keys()].filter(id => id !== 'en-US').map(homeHref)];
+const routes = [...homeRoutes, '/offline/'];
 const packs: Pack[] = [];
 for (const dataset of datasets) {
   for (const [index, catalog] of dataset.catalogs.entries()) {
@@ -88,6 +89,7 @@ if (new Set(routes).size !== routes.length) throw new Error('Duplicate generated
 for (const file of media.values()) { const output = resolve(root, '.' + file.url); mkdirSync(dirname(output), { recursive: true }); copyFileSync(file.source, output); }
 mkdirSync(resolve(root, 'icons'), { recursive: true });
 for (const icon of icons) writeFileSync(resolve(root, '.' + icon.url), icon.bytes);
+copyFileSync('public/social-preview.png', resolve(root, 'social-preview.png'));
 function manifestTranslations(translate: (source: typeof manifestDefault, locale: string) => string) {
   return Object.fromEntries([...siteLocales].map(([locale, source]) => [locale, translate(source, locale)]));
 }
@@ -119,11 +121,11 @@ json('/manifest.webmanifest', {
   ],
   shortcuts,
 });
-writeFileSync(resolve(root, '_headers'), `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n${noindex ? '  X-Robots-Tag: noindex\n' : ''}/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/media/*\n  Cache-Control: public, max-age=31536000, immutable\n/content/*\n  Cache-Control: public, max-age=31536000, immutable\n/sw.js\n  Cache-Control: no-cache\n`);
+writeFileSync(resolve(root, '_headers'), renderHeaders(noindex));
 if (!staging && process.env.CIVILOPEDIA_DEV !== '1') {
   writeFileSync(`${paths.generated}/routes.json`, JSON.stringify(routes));
   writeFileSync(`${paths.generated}/public-files.json`, JSON.stringify([
-    '/library.json', siteMessagesPath(version), '/manifest.webmanifest', '/_headers',
+    '/library.json', siteMessagesPath(version), '/manifest.webmanifest', '/_headers', '/social-preview.png',
     ...icons.map(icon => icon.url), ...media.keys(),
   ]));
   writeFileSync(`${paths.generated}/packs.json`, JSON.stringify(packs));

@@ -4,8 +4,20 @@ import { join } from 'node:path';
 import type { BuildTarget } from './target.ts';
 
 export function readReleaseIcons(directory = 'public/images/icons') {
-  const names = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'icon-maskable-1024.png'];
+  const names = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'icon-maskable-1024.png', 'apple-touch-icon.png'];
   return names.map(name => ({ url: '/icons/' + name, bytes: readFileSync(join(directory, name)) }));
+}
+
+export function renderHeaders(noindex: boolean) {
+  const robotRule = noindex ? '' : '  X-Robots-Tag: noindex\n';
+  return `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n${noindex ? '  X-Robots-Tag: noindex\n' : ''}` +
+    '/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n' +
+    '/media/*\n  Cache-Control: public, max-age=31536000, immutable\n' +
+    `/content/*\n  Cache-Control: public, max-age=31536000, immutable\n${robotRule}` +
+    '/icons/*\n  Cache-Control: public, max-age=86400\n' +
+    '/social-preview.png\n  Cache-Control: public, max-age=86400\n' +
+    (noindex ? '' : '/library.json\n  X-Robots-Tag: noindex\n/third-party-notices.txt\n  X-Robots-Tag: noindex\n') +
+    '/sw.js\n  Cache-Control: no-cache\n';
 }
 
 export function releaseVersion(
@@ -21,7 +33,7 @@ export function releaseVersion(
     '.node-version', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'vite.config.ts',
     ...readdirSync('tools/build/licenses').filter(file => file.endsWith('.txt')).map(file => 'tools/build/licenses/' + file),
     'tools/build/client-notices.ts', 'tools/build/prepare.ts', 'tools/build/prerender.ts', 'tools/build/release.ts', 'tools/build/target.ts',
-    'tools/data/load.ts', 'tools/data/site-locales.ts',
+    'tools/data/load.ts', 'tools/data/site-locales.ts', 'public/social-preview.png',
   ];
   for (const file of [...new Set(files)].sort()) digest.update(file).update(readFileSync(file));
   for (const asset of [...media].sort((a, b) => a.url.localeCompare(b.url))) digest.update(asset.url).update(asset.sha256);
