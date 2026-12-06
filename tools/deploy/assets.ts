@@ -7,10 +7,14 @@ import { paths } from '../build/target.ts';
 import { renderHeaders } from '../build/release.ts';
 import { capacity, configFor, distribution, games, host, partitions, redirectsFor, replicated, routesFor, scan, sha256, verifyTree } from './partitions.ts';
 
-const usage = 'Usage: pnpm workers <package|verify|dry-run> <combined-build-source-commit>';
+const usage = 'Usage: pnpm workers <package|verify|dry-run|deploy> <combined-build-source-commit>';
 assert.equal(paths.target, 'all', 'Worker packaging requires a combined build (BUILD_GAME=all)');
 const [action, source, ...extra] = process.argv.slice(2);
-assert.ok(['package', 'verify', 'dry-run'].includes(action) && /^[a-f0-9]{40}$/.test(source ?? '') && !extra.length, usage);
+assert.ok(['package', 'verify', 'dry-run', 'deploy'].includes(action) && /^[a-f0-9]{40}$/.test(source ?? '') && !extra.length, usage);
+if (action === 'deploy') {
+  assert.equal(process.env.WORKERS_CI, '1', 'Live deployment runs in Cloudflare Workers Builds');
+  assert.equal(process.env.WORKERS_CI_COMMIT_SHA, source, 'Deployment must use the current Workers Builds commit');
+}
 const revision = execFileSync('git', ['rev-parse', '--verify', source + '^{commit}'], { encoding: 'utf8' }).trim();
 const library = JSON.parse(readFileSync(join(paths.client, 'library.json'), 'utf8'));
 assert.deepEqual(library.games.map((g: { id: string }) => g.id).sort(), ['5', '6', '7']);
@@ -22,8 +26,8 @@ const release = join(releases, library.version);
 const limit = Number(process.env.ASSET_FILE_LIMIT ?? 100000);
 const copyMode = constants.COPYFILE_FICLONE;
 function read(path: string) { return readFileSync(path, 'utf8'); }
-function run(command: string, args: string[]) {
-  execFileSync(command, args, { stdio: 'inherit', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
+function run(command: string, args: string[], env = process.env) {
+  execFileSync(command, args, { stdio: 'inherit', env: { ...env, WRANGLER_SEND_METRICS: 'false' } });
 }
 
 function inventory(combined: string) {
@@ -94,12 +98,26 @@ if (action === 'package') {
     rmSync(staging, { recursive: true, force: true });
   }
 } else {
-  run(process.execPath, ['tools/verify/build.ts']);
+  // The Builds package step already ran the logical verifier in this container.
+  if (action !== 'deploy') run(process.execPath, ['tools/verify/build.ts']);
   verify(release, inventory(paths.client));
-  if (action === 'dry-run') {
-    assert.ok(process.env.WRANGLER_CI_OVERRIDE_NAME === undefined && process.env.WRANGLER_CI_MATCH_TAG === undefined,
-      'Four-Worker dry runs require a runner without a single-Worker CI identity');
-    for (const worker of partitions) run('pnpm', ['exec', 'wrangler', 'deploy', '--dry-run', '--config', join(release, worker.id, 'wrangler.json')]);
+  if (action === 'deploy' || action === 'dry-run') {
+    const override = process.env.WRANGLER_CI_OVERRIDE_NAME;
+    assert.ok(override === undefined || override === partitions[0].name, 'Connect Workers Builds to civilopedia');
+    for (const worker of partitions) {
+      const env = { ...process.env };
+      if (worker.id !== 'core') {
+        // Both identity checks and the deployment report belong to the connected Worker.
+        delete env.WRANGLER_CI_OVERRIDE_NAME;
+        delete env.WRANGLER_CI_MATCH_TAG;
+        delete env.WRANGLER_OUTPUT_FILE_DIRECTORY;
+        delete env.WRANGLER_OUTPUT_FILE_PATH;
+      }
+      const args = ['exec', 'wrangler', 'deploy', '--config', join(release, worker.id, 'wrangler.json')];
+      if (action === 'dry-run') args.push('--dry-run');
+      console.log(`${action}: ${worker.name}`);
+      run('pnpm', args, env);
+    }
   }
 }
 console.log(action, basename(release), release);

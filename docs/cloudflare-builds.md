@@ -2,15 +2,29 @@
 
 Build all three games once for `https://civilopedia.app`. The four assets-only Workers share one logical release and one root-scoped PWA. Complete normalized datasets and WebP images are tracked in Git. Use the Node and pnpm versions pinned in the root manifests.
 
+## Automatic production deployments with Workers Builds
+
+In the account that serves `civilopedia.app`, open the existing **civilopedia** Worker’s **Settings → Build** and connect `lonr/civilopedia`. All four Workers in the ownership table must be in that account with their production routing already established. Disconnect any Git connections on `civilopedia-civ5`, `civilopedia-civ6`, and `civilopedia-civ7`. Use Workers Paid for the game partitions that exceed the Free plan’s 20,000-file limit. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
+
+| Setting | Value |
+| --- | --- |
+| Root directory | Repository root |
+| Production branch | `main` |
+| Build command | `pnpm build:workers` |
+| Deploy command | `pnpm deploy:all` |
+| Enable Preview Builds | Off |
+| API token | Workers Builds-generated token, or a user token with account Workers Scripts Edit and Workers Routes Edit for `civilopedia.app` |
+
+Workers Builds installs dependencies using `.node-version`, `packageManager` and the pnpm lockfile. Its build command produces one combined, indexable candidate and packages the verified four partitions. The root Wrangler file gives Builds the connected Worker name. The deploy command uses the four generated configs, so each Worker receives only the assets in its partition. The three game commands inherit the build’s API credentials and account while their child processes clear Wrangler’s connected name, tag and deployment reporting settings. The main Worker retains those settings. [Cloudflare build configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
+
+The deploy command updates Core, V, VI and VII in order and stops at the first failure. During rollout, pages still on the previous release can reference assets Core has already replaced. A failed build can leave mixed versions live. Check the deployment IDs in the build log for all four Workers, then retry the failed commit if it is still the intended release. Use the [serialized release procedure](#serialized-version-releases) with automatic builds disconnected when a release needs the two-version asset bridge or coordinated rollback.
+
 ## Prepare and verify a candidate locally
 
 ```sh
-export BUILD_GAME=all
-export BUILD_SOURCE_COMMIT=$(git rev-parse HEAD)
-SITE_URL=https://civilopedia.app SITE_NOINDEX=0 pnpm build
-pnpm workers package "$BUILD_SOURCE_COMMIT"
-pnpm workers verify "$BUILD_SOURCE_COMMIT"
-pnpm workers dry-run "$BUILD_SOURCE_COMMIT"
+pnpm build:workers
+pnpm workers verify "$(git rev-parse HEAD)"
+pnpm workers dry-run "$(git rev-parse HEAD)"
 ```
 
 Use the recorded source revision of the **build** when packaging an existing candidate. Keep `dist/client/` and the matching generated verification inputs. The complete logical verifier checks routes, HTML, SEO, cross-game asset references, catalogs, offline pack checksums and unexpected files against the combined namespace. Per-game development builds still support build, preview, browser tests and logical verification.
@@ -139,21 +153,8 @@ Repeat one selection at a time with fresh evidence. From fully active B+, restor
 
 After an interrupted command run `pnpm release status plan.json`, then `pnpm release resume plan.json`. A matching Worker-scoped version annotation or deployment annotation plus the intended active version reconciles a lost response without a second write. Continue the original upload or the next gated selection. If the intent is still unobserved, check for an in-flight uploader/request and reobserve. Only after independently confirming the previous request failed and cannot still commit, use `pnpm release resume plan.json retry-evidence.json` with the fresh resume challenge and incident report. Ambiguous duplicate receipts, identity/route drift, split traffic or external deployments require investigation. Preserve the journal and last known working row.
 
-### Clean runner and connected Builds experiment
+### Standalone runner
 
-Provision Node from `.node-version` (24.18.0), pnpm 12.15.0, Python 3.9+ on POSIX, Git, and the normalized data in the checkout. Use Chrome for browser verification and Pillow and Lupa for complete extraction tests. Install with `pnpm install --frozen-lockfile`. The pinned lock installs Wrangler 4.152.0. Budget disk for the combined build, both canonical archives and the two Core unions. The build and package commands are:
+Provision the pinned Node and pnpm, Python 3.9+, Git and the normalized data on a persistent POSIX runner. Install with `pnpm install --frozen-lockfile`. Use `pnpm build:workers` once per candidate, retain the canonical package privately and prepare the pinned transition. Budget disk for the combined build, both canonical archives and the two Core unions. On the 8 GiB Stage 6 Codespaces runner, cold Wrangler uploads of the full candidate or Civ VI required additional swap or explicit Node heap headroom.
 
-```sh
-export BUILD_GAME=all SITE_URL=https://civilopedia.app SITE_NOINDEX=0
-export BUILD_SOURCE_COMMIT=$(git rev-parse HEAD)
-pnpm build
-pnpm workers package "$BUILD_SOURCE_COMMIT"
-```
-
-For a **single standalone runner** (proven in Stage 6 on `staging.civilopedia.app` and used for the Stage 7 `civilopedia.app` cutover), execute those commands once, retain the canonical package privately, prepare the pinned transition and use the release commands above on the same persistent runner. Local and CI submissions must go through that identity and journal. Keep automatic Git deployments disconnected on all four Workers (`civilopedia`, `civilopedia-civ5`, `civilopedia-civ6`, `civilopedia-civ7`). On memory-constrained runners (for example 8 GiB RAM Codespaces), cold uploads of the complete candidate or Civ VI (~52,190 files) require swap or explicit Node heap/GC headroom so Wrangler 4.152.0 does not exhaust memory while hashing and batching assets.
-
-For the **single connected Builds experiment**, connect only the staging Core. Set the build command to `pnpm install --frozen-lockfile && BUILD_GAME=all SITE_URL=https://civilopedia.app SITE_NOINDEX=0 pnpm build && pnpm workers package "$(git rev-parse HEAD)"`. For a proposed connected upload job, restore the reviewed plan and archives at their recorded paths, and provide the **same** serialized controller state and fencing as the operator path. Use `pnpm release begin "$RELEASE_PLAN" && pnpm release upload "$RELEASE_PLAN"` as the staging release branch deploy command and `node -e "console.log('Verification only')"` as the preview command. Recovery uses status/resume on the owning runner. Keep activation with the gated commands. Private archive transport and durable state provisioning are prerequisites to this experiment.
-
-Wrangler 4.152.0's version-upload code applies `WRANGLER_CI_OVERRIDE_NAME` when the connected name differs. Its deployment helper also compares the account and `default_environment.script.tag` against `WRANGLER_CI_MATCH_TAG` on paths that call the helper. A per-command config name cannot prove four independent identities. The controller rejects either CI variable before release work. Keep the platform-provided environment intact. In Stage 6, Cloudflare's Builds API rejected the runner's account-scoped token with HTTP 401 / code 12006 before connection (Builds administration requires a user-owned token); connected four-Worker Builds remains untested and unapproved. Use the single standalone runner for staging and production releases. [Build configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) and [Builds name override](https://developers.cloudflare.com/workers/ci-cd/builds/troubleshoot/).
-
-Stage 6 requires explicit authorization for the staging hostname, four named Workers, account/zone, route and Custom Domain changes, credentials and intended end state. Record effective identities, branch behavior, available disk/memory/time, cold and incremental bytes, preview URL visibility, each version and deployment ID, propagation probes across locations, partial failure and resume, rollback, and offline restart. Compare edge observations with the local compatibility evidence before considering production.
+Disconnect Workers Builds and wait for active builds to finish before handing deployment ownership to the serialized controller. The controller depends on an exclusive persistent runner and rejects `WRANGLER_CI_OVERRIDE_NAME` and `WRANGLER_CI_MATCH_TAG`.

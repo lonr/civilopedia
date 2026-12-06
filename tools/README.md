@@ -19,7 +19,7 @@ by responsibility; old paths have no forwarding wrappers.
 
 Use `pnpm dev`, `pnpm dev:status`, `pnpm dev:logs`, `pnpm dev:stop`, `pnpm build`,
 `pnpm preview`, `pnpm test:browser`, `pnpm verify:build`, `pnpm verify:targets`,
-and `pnpm workers package|verify|dry-run <build-source-commit>`. Build and preview use the selected `BUILD_GAME`. Worker packaging requires the combined target. See [Cloudflare builds](../docs/cloudflare-builds.md).
+and `pnpm workers package|verify|dry-run <build-source-commit>`. Build and preview use the selected `BUILD_GAME`. Workers Builds uses `pnpm build:workers` for combined packaging and `pnpm deploy:all` for production. See [Cloudflare builds](../docs/cloudflare-builds.md).
 
 Data preparation in `data/load.ts` validates selected datasets with
 `src/lib/game-data.ts`, invokes their individual `adapter.ts` modules, then checks

@@ -12,6 +12,8 @@
     "dev:logs": "node tools/dev/server.ts logs",
     "prepare:data": "node tools/build/prepare.ts",
     "build": "node tools/build/build.ts",
+    "build:workers": "BUILD_GAME=all SITE_URL=https://civilopedia.app SITE_NOINDEX=0 pnpm build && BUILD_GAME=all pnpm workers package \"$(git rev-parse HEAD)\"",
+    "deploy:all": "BUILD_GAME=all pnpm workers deploy \"$(git rev-parse HEAD)\"",
     "preview": "node tools/dev/preview.ts",
     "test": "node --test tests/app/*.test.ts tests/data/*.test.ts tests/tooling/*.test.ts",
     "test:browser": "node tools/verify/browser.ts",

@@ -4,7 +4,7 @@ A multilingual reference for Civilization V, VI and VII, built with **Solid 2 + 
 
 ## Development
 
-Use the pinned Node version in `.node-version` and pnpm 12.15.0:
+Use the Node version in `.node-version` and the pnpm version in `package.json`.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -62,7 +62,7 @@ pnpm workers package "$BUILD_SOURCE_COMMIT"
 pnpm workers dry-run "$BUILD_SOURCE_COMMIT"
 ```
 
-The default build is noindex. An indexable build requires an explicit `SITE_URL`. The build generates canonical/language alternate links and bounded sitemap files, verifies every route and cross-profile destination, validates offline pack checksums, and measures output files and bytes. Worker packaging enforces the file and size limits independently for each artifact. Set `BUILD_SOURCE_COMMIT` to the exact Git commit used to build the candidate. Local commands and artifact paths are in the [Cloudflare guide](docs/cloudflare-builds.md).
+The default build is noindex. An indexable build requires an explicit `SITE_URL`. The build generates canonical/language alternate links and bounded sitemap files, verifies every route and cross-profile destination, validates offline pack checksums, and measures output files and bytes. Workers Builds uses `pnpm build:workers` to build and verify one combined release, then `pnpm deploy:all` to deploy the four Worker partitions. Dashboard settings and local verification commands are in the [Cloudflare guide](docs/cloudflare-builds.md).
 
 See the [documentation index](docs/README.md) and [test guide](tests/README.md) for maintained workflows and suite responsibilities.
 
