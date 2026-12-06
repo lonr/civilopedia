@@ -6,28 +6,44 @@
     "node": ">=22.23.4"
   },
   "scripts": {
-    "dev": "astro dev",
-    "build": "pnpm prepare:data && astro build",
-    "preview": "pnpm build && astro preview",
-    "astro": "astro",
-    "generate-types": "wrangler types",
-    "deploy": "pnpm build && wrangler deploy",
-    "cf-typegen": "wrangler types",
-    "prepare:data": "node tools/prepare-runtime.ts",
-    "test": "node --test tests/*.test.ts",
-    "import": "node tools/import-cache.ts",
-    "typecheck": "astro check"
+    "dev": "node tools/dev/server.ts start",
+    "dev:stop": "node tools/dev/server.ts stop",
+    "dev:status": "node tools/dev/server.ts status",
+    "dev:logs": "node tools/dev/server.ts logs",
+    "prepare:data": "node tools/build/prepare.ts",
+    "build": "node tools/build/build.ts",
+    "build:workers": "BUILD_GAME=all SITE_URL=https://civilopedia.app SITE_NOINDEX=0 pnpm build && BUILD_GAME=all pnpm workers package \"$(git rev-parse HEAD)\"",
+    "deploy:all": "BUILD_GAME=all pnpm workers deploy \"$(git rev-parse HEAD)\"",
+    "preview": "node tools/dev/preview.ts",
+    "test": "node --test tests/app/*.test.ts tests/data/*.test.ts tests/tooling/*.test.ts",
+    "test:browser": "node tools/verify/browser.ts",
+    "test:snapshots": "python3 -m unittest discover -s tests/snapshots -v",
+    "snapshot": "python3 -m tools.data.capture.snapshots",
+    "typecheck": "tsc --noEmit",
+    "ci:build": "node tools/build/ci.ts",
+    "verify:build": "node tools/verify/build.ts",
+    "audit:civ5": "python3 -m tools.data.civ5.audit",
+    "verify:civ5": "node tools/verify/civ5-pages.ts",
+    "verify:targets": "node tools/verify/targets.ts",
+    "data:import": "python3 -m tools.data.import_game",
+    "capture:civ6": "node tools/data/civ6/capture.ts",
+    "release": "python3 tools/deploy/release.py",
+    "workers": "node tools/deploy/assets.ts"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^14.4.1",
-    "astro": "^7.4.2"
+    "@oddbird/popover-polyfill": "^0.7.3",
+    "@solidjs/web": "2.0.0-rc.21",
+    "interestfor": "^1.0.14",
+    "solid-js": "2.0.0-rc.21"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.12",
+    "@solidjs/vite-plugin": "3.0.0-next.57",
     "@types/node": "^26.6.5",
-    "happy-dom": "^21.0.4",
-    "typescript": "^6.0.3",
+    "playwright-core": "1.65.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.8",
     "wrangler": "^4.152.0"
   },
-  "packageManager": "pnpm@12.15.0"
+  "packageManager": "pnpm@12.26.0",
+  "private": true
 }

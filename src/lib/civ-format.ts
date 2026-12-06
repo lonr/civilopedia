@@ -9,6 +9,8 @@ export function makeLocalizer(rows: Record<string, TranslationRow>, fallback: Re
     if (!source) return "";
     if (depth > 12) return source;
     let raw = rows[source]?.Text ?? fallback[source]?.Text ?? source;
+    raw = raw.replace(/\{(LOC_\w+)\s*<<\s*\{(LOC_\w+)\}\s*\}/gu,
+      (_match, key: string, argument: string) => localize(key, [argument], depth + 1));
     raw = raw.replace(/\{(LOC_[\w]+)(?::([^}]+))?\}/gu, (_match, key: string, modifier: string | undefined) => {
       let text = localize(key, [], depth + 1);
       if (modifier?.trim() === "upper") text = text.toLocaleUpperCase();

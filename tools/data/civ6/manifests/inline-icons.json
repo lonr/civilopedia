@@ -1,0 +1,218 @@
+{
+  "schemaVersion": 1,
+  "kind": "ai-generated-inline-artwork",
+  "image": {
+    "path": "design/civ6-icons-sheet.png",
+    "bytes": 258004,
+    "sha256": "1ab6d12cf7d260ff6ff4573fe4389c64ad186b6d4acdbd7019989c32d8bc9cac"
+  },
+  "width": 640,
+  "height": 320,
+  "cell": 64,
+  "icons": {
+    "ICON_FONT_FOOD": {
+      "x": 0,
+      "y": 0
+    },
+    "ICON_FONT_PRODUCTION": {
+      "x": 64,
+      "y": 0
+    },
+    "ICON_FONT_SCIENCE": {
+      "x": 128,
+      "y": 0
+    },
+    "ICON_FONT_GOLD": {
+      "x": 192,
+      "y": 0
+    },
+    "ICON_FONT_CULTURE": {
+      "x": 256,
+      "y": 0
+    },
+    "ICON_FONT_FAITH": {
+      "x": 320,
+      "y": 0
+    },
+    "ICON_FONT_TURN": {
+      "x": 384,
+      "y": 0
+    },
+    "ICON_FONT_CIVICBOOSTED": {
+      "x": 448,
+      "y": 0
+    },
+    "ICON_FONT_TECHBOOSTED": {
+      "x": 512,
+      "y": 0
+    },
+    "ICON_FONT_CAPITAL": {
+      "x": 576,
+      "y": 0
+    },
+    "ICON_FONT_AMENITIES": {
+      "x": 0,
+      "y": 64
+    },
+    "ICON_FONT_ANTIAIR_LARGE": {
+      "x": 64,
+      "y": 64
+    },
+    "ICON_FONT_BOMBARD": {
+      "x": 128,
+      "y": 64
+    },
+    "ICON_FONT_CITIZEN": {
+      "x": 192,
+      "y": 64
+    },
+    "ICON_FONT_ENVOY": {
+      "x": 256,
+      "y": 64
+    },
+    "ICON_FONT_GREATPERSON": {
+      "x": 320,
+      "y": 64
+    },
+    "ICON_FONT_GREATWORK_ARTIFACT": {
+      "x": 384,
+      "y": 64
+    },
+    "ICON_FONT_GREATWORK_LANDSCAPE": {
+      "x": 448,
+      "y": 64
+    },
+    "ICON_FONT_GREATWORK_MUSIC": {
+      "x": 512,
+      "y": 64
+    },
+    "ICON_FONT_GREATWORK_RELIC": {
+      "x": 576,
+      "y": 64
+    },
+    "ICON_FONT_GREATWORK_RELIGIOUS": {
+      "x": 0,
+      "y": 128
+    },
+    "ICON_FONT_GREATWORK_SCULPTURE": {
+      "x": 64,
+      "y": 128
+    },
+    "ICON_FONT_GREATWORK_WRITING": {
+      "x": 128,
+      "y": 128
+    },
+    "ICON_FONT_HOUSING": {
+      "x": 192,
+      "y": 128
+    },
+    "ICON_FONT_MOVEMENT": {
+      "x": 256,
+      "y": 128
+    },
+    "ICON_FONT_RANGE": {
+      "x": 320,
+      "y": 128
+    },
+    "ICON_FONT_RANGED": {
+      "x": 384,
+      "y": 128
+    },
+    "ICON_FONT_RELIGION": {
+      "x": 448,
+      "y": 128
+    },
+    "ICON_FONT_STRENGTH": {
+      "x": 512,
+      "y": 128
+    },
+    "ICON_FONT_TRADEROUTE": {
+      "x": 576,
+      "y": 128
+    },
+    "ICON_FONT_TRADINGPOST": {
+      "x": 0,
+      "y": 192
+    },
+    "ICON_FONT_GREATADMIRAL": {
+      "x": 64,
+      "y": 192
+    },
+    "ICON_FONT_GREATARTIST": {
+      "x": 128,
+      "y": 192
+    },
+    "ICON_FONT_GREATENGINEER": {
+      "x": 192,
+      "y": 192
+    },
+    "ICON_FONT_GREATGENERAL": {
+      "x": 256,
+      "y": 192
+    },
+    "ICON_FONT_GREATMERCHANT": {
+      "x": 320,
+      "y": 192
+    },
+    "ICON_FONT_GREATMUSICIAN": {
+      "x": 384,
+      "y": 192
+    },
+    "ICON_FONT_GREATPROPHET": {
+      "x": 448,
+      "y": 192
+    },
+    "ICON_FONT_GREATSCIENTIST": {
+      "x": 512,
+      "y": 192
+    },
+    "ICON_FONT_GREATWRITER": {
+      "x": 576,
+      "y": 192
+    },
+    "ICON_FONT_TOURISM": {
+      "x": 0,
+      "y": 256
+    },
+    "ICON_FONT_VISLIMITED": {
+      "x": 64,
+      "y": 256
+    },
+    "ICON_FONT_BOLT": {
+      "x": 128,
+      "y": 256
+    },
+    "ICON_FONT_GOVERNOR": {
+      "x": 192,
+      "y": 256
+    },
+    "ICON_FONT_GLORY_GOLDEN_AGE": {
+      "x": 256,
+      "y": 256
+    },
+    "ICON_FONT_POWER": {
+      "x": 320,
+      "y": 256
+    },
+    "ICON_FONT_POWERINSUFFICIENT": {
+      "x": 384,
+      "y": 256
+    },
+    "ICON_FONT_POWERRIGHT": {
+      "x": 448,
+      "y": 256
+    },
+    "ICON_FONT_FAVOR": {
+      "x": 512,
+      "y": 256
+    },
+    "ICON_FONT_GRIEVANCE": {
+      "x": 576,
+      "y": 256
+    },
+    "ICON_FONT_STAT_GRIEVANCE": {
+      "x": 576,
+      "y": 256
+    }
+  }
+}

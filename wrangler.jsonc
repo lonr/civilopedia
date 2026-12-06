@@ -1,14 +1,5 @@
 {
-	"$schema": "./node_modules/wrangler/config-schema.json",
-	"compatibility_date": "2026-10-19",
-	"compatibility_flags": ["global_fetch_strictly_public"],
-	"name": "civilopedia",
-	"main": "@astrojs/cloudflare/entrypoints/server",
-	"assets": {
-		"directory": "./dist",
-		"binding": "ASSETS"
-	},
-	"observability": {
-		"enabled": true
-	}
+  // Workers Builds discovers the connected Worker here. The packaging step
+  // writes the four deployable configs alongside their verified asset roots.
+  "name": "civilopedia"
 }

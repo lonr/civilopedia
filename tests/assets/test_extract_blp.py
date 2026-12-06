@@ -1,12 +1,9 @@
-import importlib.util
 import struct
 import tempfile
 import unittest
 from pathlib import Path
 
-spec = importlib.util.spec_from_file_location('extract_blp', Path(__file__).parents[2] / 'tools/assets/extract_blp.py')
-blp = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(blp)
+from tools.data.shared import extract_blp as blp
 
 
 class ExtractionTests(unittest.TestCase):

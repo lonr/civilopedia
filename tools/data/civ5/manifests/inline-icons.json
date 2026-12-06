@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "kind": "ai-generated-inline-artwork",
+  "image": {
+    "path": "design/civ5-icons-sheet.png",
+    "bytes": 191432,
+    "sha256": "e0aa5b47da2b56fc648b4ca61860e7c00eb9a59c454e13eeff42ca565554f9a8"
+  },
+  "width": 384,
+  "height": 320,
+  "cell": 64,
+  "icons": {
+    "ICON_FOOD": {
+      "x": 0,
+      "y": 0
+    },
+    "ICON_PRODUCTION": {
+      "x": 64,
+      "y": 0
+    },
+    "ICON_RESEARCH": {
+      "x": 128,
+      "y": 0
+    },
+    "ICON_SCIENCE": {
+      "x": 128,
+      "y": 0
+    },
+    "ICON_GOLD": {
+      "x": 192,
+      "y": 0
+    },
+    "ICON_CULTURE": {
+      "x": 256,
+      "y": 0
+    },
+    "ICON_FAITH": {
+      "x": 320,
+      "y": 0
+    },
+    "ICON_PEACE": {
+      "x": 320,
+      "y": 0
+    },
+    "ICON_CAPITAL": {
+      "x": 0,
+      "y": 64
+    },
+    "ICON_CITIZEN": {
+      "x": 64,
+      "y": 64
+    },
+    "ICON_CONNECTED": {
+      "x": 128,
+      "y": 64
+    },
+    "ICON_GOLDEN_AGE": {
+      "x": 192,
+      "y": 64
+    },
+    "ICON_GREAT_PEOPLE": {
+      "x": 256,
+      "y": 64
+    },
+    "ICON_HAPPINESS": {
+      "x": 320,
+      "y": 64
+    },
+    "ICON_HAPPINESS_1": {
+      "x": 320,
+      "y": 64
+    },
+    "ICON_HAPPINESS_4": {
+      "x": 0,
+      "y": 128
+    },
+    "ICON_INFLUENCE": {
+      "x": 64,
+      "y": 128
+    },
+    "ICON_INTERNATIONAL_TRADE": {
+      "x": 128,
+      "y": 128
+    },
+    "ICON_OCCUPIED": {
+      "x": 192,
+      "y": 128
+    },
+    "ICON_RELIGION": {
+      "x": 256,
+      "y": 128
+    },
+    "ICON_TOURISM": {
+      "x": 320,
+      "y": 128
+    },
+    "ICON_DIPLOMAT": {
+      "x": 0,
+      "y": 192
+    },
+    "ICON_MOVES": {
+      "x": 64,
+      "y": 192
+    },
+    "ICON_RANGE_STRENGTH": {
+      "x": 128,
+      "y": 192
+    },
+    "ICON_SPY": {
+      "x": 192,
+      "y": 192
+    },
+    "ICON_STRENGTH": {
+      "x": 256,
+      "y": 192
+    },
+    "ICON_TROPHY_BRONZE": {
+      "x": 320,
+      "y": 192
+    },
+    "ICON_TROPHY_GOLD": {
+      "x": 0,
+      "y": 256
+    },
+    "ICON_TROPHY_SILVER": {
+      "x": 64,
+      "y": 256
+    }
+  }
+}

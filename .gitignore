@@ -1,7 +1,5 @@
 # build output
 dist/
-# generated types
-.astro/
 
 # dependencies
 node_modules/
@@ -35,3 +33,6 @@ pnpm-debug.log*
 artifacts/
 __pycache__/
 *.pyc
+
+# Generated runtime outputs; normalized data/civ*/ inputs are tracked.
+/generated/
