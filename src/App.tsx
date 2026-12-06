@@ -11,6 +11,8 @@ import { createArticleNavigation } from './app/article-navigation';
 import Breadcrumb from './app/Breadcrumb';
 import { EntryLabel } from './app/EntryGroup';
 import { chapterKey, createChapterState } from './app/chapter-state';
+import ChapterOverview from './app/ChapterOverview';
+import { chapterOverview } from './app/chapter-overview';
 import { installedPacks, installPacks, downloadRoutes, viiAges, removePack, reconcilePacks, type InstalledPack } from './offline/packs';
 import { setupOffline } from './offline/setup';
 import './app/style.css';
@@ -117,7 +119,8 @@ async function readEdition(version: string, route: Route, chooseArticle?: Choose
   if (!catalog.sections.some(section => section.id === route.section)) throw new ContentError('chapterMissing');
   const article = route.id ? (await json<Record<string, Article>>(base + '/' + route.section + '.json'))[articlePath(route)] : null;
   if (route.id && !article) throw new ContentError('articleMissing');
-  return { route, catalog, article, adjacent: article ? adjacentEntries(catalog, route) : undefined };
+  const overview = route.id ? undefined : chapterOverview(catalog.sections.find(section => section.id === route.section)!, await json<Record<string, Article>>(base + '/' + route.section + '.json'));
+  return { route, catalog, article, overview, adjacent: article ? adjacentEntries(catalog, route) : undefined };
 }
 let retiredRelease: string | undefined;
 let releaseCheck: Promise<string | undefined> | undefined;
@@ -261,6 +264,12 @@ export default function App() {
     return (route() ? profile()?.locales.find(option => option.id === id)?.name : homeLocales.get(id)?.name) ?? id;
   };
   const catalog = createMemo(() => page().catalog);
+  const chapterSection = createMemo(() => {
+    const target = route();
+    if (!target?.section || page().article || page().status !== 200) return;
+    return page().catalog?.sections.find(section => section.id === target.section);
+  });
+  const chapterOverviewData = createMemo(() => page().overview);
   const navigation = createArticleNavigation({ route, catalog }, chapterState);
   const current = navigation.current;
   // Catalog order comes from each game's extracted Civilopedia chapters.
@@ -413,7 +422,7 @@ export default function App() {
       if (request === ticket) setShowLoading(true);
     }, 500);
     try {
-      let content: Pick<Page, 'catalog' | 'article' | 'adjacent'> = { catalog: null, article: null };
+      let content: Pick<Page, 'catalog' | 'article' | 'adjacent' | 'overview'> = { catalog: null, article: null };
       const homeLocale = isHome ? (url.pathname === '/' && url.searchParams.has('lang') ? requestedHomeLocale(url) : matchedHome) : undefined;
       if (!isHome) {
         if (!next || !profileFor(library(), next)) throw new ContentError('editionMissing');
@@ -489,7 +498,7 @@ export default function App() {
           const failedRoute = next && profileFor(library(), next) ? next : null;
           const fallbackMessages = failedRoute ? await siteMessages(failedRoute.locale).catch(() => undefined) : undefined;
           if (request !== ticket) return;
-          const failedPage: Page = { ...page(), route: failedRoute, homeLocale: undefined, catalog: null, article: null, adjacent: undefined, status: 404, messages: fallbackMessages };
+          const failedPage: Page = { ...page(), route: failedRoute, homeLocale: undefined, catalog: null, article: null, adjacent: undefined, overview: undefined, status: 404, messages: fallbackMessages };
           chapterState.saveBrowseList();
           setPage(failedPage);
           updatePageMetadata(failedPage);
@@ -775,7 +784,7 @@ export default function App() {
       mobileArticles={(browseOnly, onSearch) => <ArticleNavigator interactive mobile browseOnly={browseOnly()} onSearch={onSearch}
         route={route()!} catalog={page().catalog} navigation={navigation} labels={searchLabels()} />} />
   );
-  return <div class="app" data-game={route()?.game} data-release={library().version} data-hydrated={hydrated() ? 'true' : 'false'}>
+  return <div class="app" data-game={route()?.game} data-section={route()?.section || undefined} data-release={library().version} data-hydrated={hydrated() ? 'true' : 'false'}>
     <a class="skip" href="#article-title">{ui('skipArticle')}</a>
     <Show when={page().catalog?.sections.some(section => section.id === route()?.section)}><a class="skip skip-chapter" href="#breadcrumb-chapter" onClick={skipToChapter}>{ui('skipChapter')}</a></Show>
     <header class="masthead"><div class="brand-group"><a class="brand-seal" href={homeLink()} aria-label={ui('home')}><img class="seal" src="/icons/icon-192.png" width="144" height="144" alt="" /></a><div class="brand-copy"><a class="brand" href={homeLink()}>{ui('brand')}</a><Show when={route()} fallback={<small class="brand-subtitle">{ui('homeSubtitle')}</small>}><Show when={hydrated()} fallback={<div class="header-selectors header-context"><span class="header-select header-select-static">{displayGame()}</span><Show when={profile()}><span class="header-select header-select-static">{selectorEditionName(profile()!)}</span></Show></div>}><div class="header-selectors">
@@ -800,7 +809,7 @@ export default function App() {
         <Show when={error() && !settingsOpen()}><NavigationError /></Show>
         <Show when={route() && !page().article}><ArticleBreadcrumb /></Show>
         <div aria-busy={busy() ? 'true' : 'false'}>
-          <Show when={!page().article}><ArticleHeading /></Show>
+          <Show when={!page().article && !chapterSection()}><ArticleHeading /></Show>
           <Show when={page().status === 404}><p>{ui('unavailableDetail')}</p><a href={homeLink()}>{ui('library')}</a></Show>
           <Show when={!route()}>
             <div class="game-grid"><For each={library().games}>{game => <article class="game-card">
@@ -820,7 +829,8 @@ export default function App() {
               }}</For></ul>
             </article>}</For></div>
           </Show>
-          <Show when={route()?.section && page().catalog && !page().article && page().status === 200}><div class="chapter-grid"><For each={page().catalog!.sections.filter(section => section.id === route()!.section)} keyed={section => section.id}>{section => <section><Show when={plain(section().name) !== plain(title())}><h2><a href={chapterLink(section())}>{plain(section().name)}</a></h2></Show><p>{countLabel('articleCount', section().count)}</p><ul><For each={section().items} keyed={item => item.path}>{item => <li><a href={itemLink(item().path)}>{item().name}</a></li>}</For></ul><a href={chapterLink(section())}>{ui('browseChapter')} ↗</a></section>}</For></div></Show>
+          <Show when={chapterSection()}>{section => <ChapterOverview section={section()} overview={chapterOverviewData()} game={route()!.game} title={plain(title())}
+            eyebrow={[displayGame(), currentEditionName()].filter(Boolean).join(' · ')} count={countLabel('articleCount', section().count)} itemLink={itemLink} />}</Show>
           <Show when={page().article}>{article => <article class={['article-layout', { 'article-intro': civ5Home() }]}>
             <ArticleBreadcrumb />
             <ArticleHeading />

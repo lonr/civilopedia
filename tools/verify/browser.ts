@@ -792,8 +792,39 @@ try {
     assert.equal(await tab.locator('.article-body .text-list li').count(), 7);
     await tab.goto(concepts);
     await tab.locator('[data-hydrated="true"]').waitFor();
-    assert.equal(await tab.locator('.chapter-grid h2').count(), 0);
-    assert.ok(await tab.locator('.chapter-grid li a').count() > 0);
+    assert.equal(await tab.getByRole('heading', { name: 'Concepts', exact: true, level: 1 }).count(), 1);
+    assert.equal(await tab.locator('.chapter-grid h2').filter({ hasText: /^Concepts$/ }).count(), 0);
+    assert.ok(await tab.locator('.chapter-grid li a.chapter-card').count() > 0);
+    assert.match(await tab.locator('.chapter-intro').innerText(), /Welcome to the Civilopedia/);
+    assert.ok(await tab.locator('.chapter-card-summary').count() > 0);
+    await tab.goto(origin + '/civilization/6/gathering-storm/en-US/districts/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.deepEqual(await tab.locator('.chapter-cards > li').first().evaluate(li => {
+      const card = li.querySelector('.chapter-card')!;
+      const portrait = card.querySelector('.chapter-card-portrait')!;
+      const image = card.querySelector('.chapter-card-image')!;
+      return {
+        contentVisibility: getComputedStyle(li).contentVisibility,
+        overflow: getComputedStyle(li).overflow,
+        portraitBg: getComputedStyle(portrait).backgroundImage,
+        imageFilter: getComputedStyle(image).filter,
+      };
+    }), { contentVisibility: 'visible', overflow: 'visible', portraitBg: 'none', imageFilter: 'none' });
+    await tab.goto(origin + '/civilization/6/gathering-storm/en-US/religions/belief-dance-of-the-aurora/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.match(await tab.locator('#article-results .entry-group a[aria-current="page"] .breadcrumb-icon').evaluate(el => getComputedStyle(el).filter), /drop-shadow/);
+    assert.match(await tab.locator('.adjacent-entries a[rel="prev"] .breadcrumb-icon').evaluate(el => getComputedStyle(el).filter), /drop-shadow/);
+    assert.match(await tab.locator('.adjacent-entries a[rel="next"] .breadcrumb-icon').evaluate(el => getComputedStyle(el).filter), /drop-shadow/);
+    await tab.goto(origin + '/civilization/6/gathering-storm/en-US/buildings/building-cathedral/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.match(await tab.locator('.fact-row:has(> a[href*="/religions/"]) > .inline-icon').evaluate(el => getComputedStyle(el).filter), /drop-shadow/);
+    assert.equal(await tab.locator('.fact-row:has(> a[href*="/districts/"]) > .inline-icon').evaluate(el => getComputedStyle(el).filter), 'none');
+    await tab.goto(origin + '/civilization/6/gathering-storm/en-US/religions/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.match(await tab.locator('.chapter-card[data-portrait] .chapter-card-image').first().evaluate(el => getComputedStyle(el).filter), /drop-shadow/);
+    await tab.goto(origin + '/civilization/6/gathering-storm/en-US/units/unit-warrior/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    assert.equal(await tab.locator('#article-results .entry-group a[aria-current="page"] .breadcrumb-icon').evaluate(el => getComputedStyle(el).filter), 'none');
     await tab.goto(origin + '/civilization/6/gathering-storm/en-US/greatpeople/great-person-individual-francis-drake/');
     const abilities = tab.locator('.article-body section').filter({ has: tab.getByRole('heading', { name: 'Unique Ability', exact: true, level: 2 }) });
     assert.equal(await abilities.count(), 1);

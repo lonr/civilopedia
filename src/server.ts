@@ -4,6 +4,7 @@ import type { StartServerRenderSetup } from '@solidjs/vite-plugin';
 import { httpStatus } from '@solidjs/web';
 import { paths } from '../tools/build/target.ts';
 import { adjacentEntries, libraryLocales, pageLocale, parseHomeLocale, parseRoute, profileFor, siteMessagesPath, type Library, type Catalog, type Article, type Page, type UiStrings } from './app/model';
+import { chapterOverview } from './app/chapter-overview';
 const library: Library = JSON.parse(readFileSync(resolve(paths.public, 'library.json'), 'utf8'));
 const homeLocales = libraryLocales(library);
 const cache = new Map<string, any>();
@@ -38,6 +39,7 @@ const setup: StartServerRenderSetup = event => {
       const full: Catalog = read(prefix + '/catalog.json');
       if (route.section && !full.sections.some(section => section.id === route.section)) page.status = 404;
       else if (route.id) { page.article = (read(prefix + '/' + route.section + '.json') as Record<string, Article>)[route.section + '/' + route.id] ?? null; if (!page.article) page.status = 404; }
+      else page.overview = chapterOverview(full.sections.find(section => section.id === route.section)!, read(prefix + '/' + route.section + '.json'));
       if (page.article) page.adjacent = adjacentEntries(full, route);
       page.catalog = { ...full, full: false, sections: full.sections.map(section => ({ ...section, items: section.id === route.section ? sliceSectionItems(section.items, route.id ? route.section + '/' + route.id : '') : section.items.slice(0, 1) })) };
     }

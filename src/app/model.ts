@@ -23,7 +23,12 @@ export type NativeUi = { brand?: string; ruleset?: string };
 export type Profile = { id: string; name: string; articles: number; firstArticle?: string; locales: { id: string; name: string; profileName?: string; shortProfileName?: string; firstArticle?: string; ui?: NativeUi }[]; status: 'verified' | 'pilot' };
 export type DownloadSummary = { files: number; bytes: number };
 export type Library = { downloads: Record<string, DownloadSummary>; version: string; site: string | null; noindex: boolean; games: { id: Game; name: string; names?: Record<string, string>; profiles: Profile[] }[] };
-export type Page = { route: Route | null; homeLocale?: string; library: Library; catalog: Catalog | null; article: Article | null; adjacent?: AdjacentEntries; status: number; offline?: boolean; messages?: UiStrings };
+/** Readable chapter landing data: the native introduction and a short lead for each entry. */
+export type ChapterOverview = {
+  intro?: { path: string; title: string; paragraphs: string[]; icons: Record<string, Image> };
+  summaries: Record<string, { text: string; icons?: Record<string, Image> }>;
+};
+export type Page = { route: Route | null; homeLocale?: string; library: Library; catalog: Catalog | null; article: Article | null; adjacent?: AdjacentEntries; overview?: ChapterOverview; status: number; offline?: boolean; messages?: UiStrings };
 export type Asset = { url: string; bytes: number; sha256: string };
 export type Pack = { id: string; title: string; version: string; assets: Asset[]; bytes: number };
 export const slug = (value: string) => value.toLowerCase().replaceAll('_', '-');
