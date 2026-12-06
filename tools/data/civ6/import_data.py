@@ -4,6 +4,7 @@ from hashlib import sha256
 from pathlib import Path, PurePosixPath
 from tools.data.bundle import ROOT, PROFILES, read, publish, record
 from tools.data.civ6.chapters import chapter_artwork
+from tools.data.civ6.inline_artwork import inline_artwork
 
 
 def candidate_image(data, reference):
@@ -33,8 +34,17 @@ def normalize(builder, identifier, content, locales, art, expressions, provenanc
             portraits[entry['key']] = builder.image(image_source(entry['portrait']))
         elif art['entries'].get(entry['key']) in icons:
             portraits[entry['key']] = icons[art['entries'][entry['key']]]['large']
+    for key in list(icons):
+        if 'RESOURCE_' in key:
+            portrait = portraits.get('RESOURCES/' + key.removeprefix('ICON_FONT_').removeprefix('ICON_'))
+            if portrait:
+                icons[key] = {'small': portrait, 'large': portrait}
+    inline_overrides, inline_provenance = inline_artwork(builder, icons.keys())
+    for key, sprite in inline_overrides.items():
+        icons[key] = {'small': sprite, 'large': sprite}
     builder.profile(identifier, content, locales, {'chapters': chapters, 'icons': icons, 'portraits': portraits},
-                    {**provenance, 'chapterArtwork': chapter_provenance}, len(content['entries']), {'expressions.json': expressions})
+                    {**provenance, 'chapterArtwork': chapter_provenance, 'inlineArtwork': inline_provenance},
+                    len(content['entries']), {'expressions.json': expressions})
 
 
 def main():

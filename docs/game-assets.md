@@ -3,7 +3,10 @@
 V, VI and VII share one normalized input and validation contract. The application
 uses custom interface styling, native portraits, sidebar artwork and inline
 glyphs. V and VII use native chapter icons. VI uses an AI-generated chapter
-sprite shared across its three rulesets. See the [dataset schema](../data/README.md).
+sprite shared across its three rulesets, and V and VI use AI-generated 64px
+inline icon sheets (`design/civ5-icons-sheet.png` and `design/civ6-icons-sheet.png`)
+mapped in `tools/data/civ5/manifests/inline-icons.json` and
+`tools/data/civ6/manifests/inline-icons.json`. See the [dataset schema](../data/README.md).
 
 ## Sources and normalized inputs
 

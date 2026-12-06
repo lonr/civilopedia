@@ -3,21 +3,32 @@ import argparse
 from functools import lru_cache
 from pathlib import Path
 from tools.data.bundle import ROOT, PROFILES, read, check, publish, record
+from tools.data.civ5.inline_artwork import inline_artwork
 from tools.data.civ5.portrait_audit import check_crop, matches_artwork, read_rgba
 
 
 def normalize(builder, identifier, content, locales, portraits, chapter, provenance, audit):
     chapter_file, chapter_report = chapter
     chapters = {key: builder.image(chapter_file, cell) for key, cell in chapter_report['sections'].items()}
-    mapped, icons = {}, {}
+    mapped = {key: builder.image(source, row.get('sprite'))
+              for key, (source, row) in portraits.items() if not key.startswith('icons/')}
+    inline_overrides, inline_provenance = inline_artwork(
+        builder, [key[6:] for key in portraits if key.startswith('icons/')])
+    icons = {}
     for key, (source, row) in portraits.items():
-        sprite = builder.image(source, row.get('sprite'))
-        if key.startswith('icons/'):
-            icons[key[6:]] = {'small': sprite, 'large': sprite}
+        if not key.startswith('icons/'):
+            continue
+        name = key[6:]
+        if name in inline_overrides:
+            sprite = inline_overrides[name]
+        elif name.startswith('ICON_RES_') or name == 'ICON_OIL':
+            suffix = 'HORSE' if name == 'ICON_RES_HORSES' else name.removeprefix('ICON_RES_').removeprefix('ICON_')
+            sprite = mapped.get('resources/RESOURCE_' + suffix) or builder.image(source, row.get('sprite'))
         else:
-            mapped[key] = sprite
+            sprite = builder.image(source, row.get('sprite'))
+        icons[name] = {'small': sprite, 'large': sprite}
     builder.profile(identifier, content, locales, {'chapters': chapters, 'icons': icons, 'portraits': mapped},
-                    provenance, len(content['pages']), {'audit.json': audit})
+                    {**provenance, 'inlineArtwork': inline_provenance}, len(content['pages']), {'audit.json': audit})
 
 
 def load_artwork(directory, audit, profile, source, content):

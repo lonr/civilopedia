@@ -41,6 +41,36 @@ test('VI navigation uses the verified HD sheet in every profile without replacin
   }
 });
 
+for (const [label, game, mappingPath] of [
+  ['V', '5', 'tools/data/civ5/manifests/inline-icons.json'],
+  ['VI', '6', 'tools/data/civ6/manifests/inline-icons.json'],
+] as const) {
+  test(`${label} inline icons use the verified HD sheet in every profile`, () => {
+    const mapping = readJSON(mappingPath);
+    const source = readFileSync(mapping.image.path);
+    assert.equal(createHash('sha256').update(source).digest('hex'), mapping.image.sha256);
+    assert.equal(source.readUInt32BE(16), mapping.width);
+    assert.equal(source.readUInt32BE(20), mapping.height);
+    const bundle = loadGameData(game);
+    const encoded = bundle.manifest.imageEncoding.sources[mapping.image.sha256];
+    assert.ok(encoded);
+    for (const profile of bundle.manifest.profiles) {
+      const prefix = join(bundle.directory, 'profiles', profile.id);
+      const art = readJSON<Artwork>(join(prefix, 'artwork.json'));
+      for (const [key, coords] of Object.entries(mapping.icons)) {
+        if (!(key in art.icons)) continue;
+        const expected = { src: encoded.path, cell: mapping.cell, width: mapping.width, height: mapping.height, ...(coords as object) };
+        assert.deepEqual(art.icons[key].small, expected);
+        assert.deepEqual(art.icons[key].large, expected);
+      }
+      const provenance = readJSON(join(prefix, 'provenance.json')).inlineArtwork;
+      assert.equal(provenance.kind, 'ai-generated-inline-artwork');
+      assert.deepEqual(provenance.image, mapping.image);
+      assert.equal(provenance.mapping.sha256, createHash('sha256').update(readFileSync(mappingPath)).digest('hex'));
+    }
+  });
+}
+
 test('each game publishes artwork exclusively from its canonical dataset', async () => {
   for (const game of ['5', '6', '7'] as const) {
     const datasets = await loadDatasets(game);
@@ -98,5 +128,5 @@ test('VI Facts use full-size entity icons and follow native localized sorting ru
     ['Bildungswesen', 'Steigbügel', 'Schießpulver']);
 
   const production = articles('en-US').get('districts/district-industrial-zone')!.icons.ICON_PRODUCTION;
-  assert.equal(production.cell, 22);
+  assert.equal(production.cell, 64);
 });

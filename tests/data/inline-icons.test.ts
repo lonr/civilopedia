@@ -25,9 +25,9 @@ test('V, VI and VII resolve every localized inline token to native artwork', asy
   }
   assert.ok(tokens > 200000);
   for (const [profile, path, token, cell, x, y] of [
-    ['rise-and-fall', 'buildings/building-gov-science', 'ICON_GOVERNOR', 22, 66, 0],
-    ['gathering-storm', 'buildings/building-gov-citystates', 'ICON_FAVOR', 16, 0, 0],
-    ['gathering-storm', 'governments/government-autocracy', 'ICON_TURN', 22, 220, 22],
+    ['rise-and-fall', 'buildings/building-gov-science', 'ICON_GOVERNOR', 64, 192, 256],
+    ['gathering-storm', 'buildings/building-gov-citystates', 'ICON_FAVOR', 64, 512, 256],
+    ['gathering-storm', 'governments/government-autocracy', 'ICON_TURN', 64, 384, 0],
   ] as const) {
     const dataset = datasets.find(dataset => dataset.game === '6' && dataset.profile.id === profile)!;
     const locale = dataset.catalogs.findIndex(catalog => catalog.locale === 'en-US');

@@ -89,7 +89,7 @@ python3 -m tools.data.civ6.inline_icons \
 
 The audit resolves captured native icon requests and records source hashes, atlas geometry and unresolved cases. Resolve gaps against the matching game session before importing. Native candidates keep artwork under their own `data/artwork/` directory. The common importer normalizes the complete result; builds reject unresolved inline tokens.
 
-VI chapter navigation uses the AI-generated `design/CivilopediaChapter128.png` sheet and the source checksum and section coordinates in `tools/data/civ6/manifests/chapter-icons.json`. The importer verifies the sheet and records `chapterArtwork` provenance. Native portraits and inline icons retain their separate mappings. See [artwork management](game-assets.md).
+VI chapter navigation uses the AI-generated `design/CivilopediaChapter128.png` sheet and the source checksum and section coordinates in `tools/data/civ6/manifests/chapter-icons.json`. The importer verifies the sheet and records `chapterArtwork` provenance. V and VI inline icons use the verified AI-generated `design/civ5-icons-sheet.png` (`384 × 320`, `64px` cells) and `design/civ6-icons-sheet.png` (`640 × 320`, `64px` cells) sheets via `tools/data/civ5/manifests/inline-icons.json` and `tools/data/civ6/manifests/inline-icons.json`, recording `inlineArtwork` provenance across every profile. Native portraits retain their separate mappings. See [artwork management](game-assets.md).
 
 Expansion text replay follows the completed gameplay component sequence and records sources and coverage under the candidate's `data/` directory. A cache may lack text applied later in the game session. Compare a candidate with a fresh matching capture rather than treating key coverage as proof of visual or grammatical parity:
 
