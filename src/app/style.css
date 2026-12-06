@@ -154,6 +154,7 @@ body::before {
     :is(.workspace:has(.article-layout, .chapter-grid), .landing:has(.game-grid))::before {
       inline-size: 100%;
       aspect-ratio: 5 / 4;
+      background-image: url('./article-landscape-mobile.webp');
     }
   }
 }
