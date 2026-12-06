@@ -137,7 +137,6 @@ async function withEdition<T>(library: Library, route: Route, offlineShell: bool
   if (!navigator.onLine || offlineShell || retiredRelease === library.version) {
     const pack = await installed();
     if (pack) return read(pack.version);
-    if (!navigator.onLine) throw new ContentError('offlineEditionMissing');
     if (retiredRelease === library.version) {
       if (await onlineRelease() !== library.version) throw new ContentError('releaseChanged');
       retiredRelease = undefined;
@@ -155,6 +154,9 @@ async function withEdition<T>(library: Library, route: Route, offlineShell: bool
           retiredRelease = library.version;
           throw new ContentError('releaseChanged');
         }
+      }
+      if (!navigator.onLine && (failure.status === undefined || failure.status === 503)) {
+        throw new ContentError('offlineEditionMissing');
       }
     }
     throw failure;
@@ -415,7 +417,8 @@ export default function App() {
     const matchedHome = parseHomeLocale(url.pathname, homeLocales);
     const isHome = matchedHome !== undefined;
     const changingHomeLanguage = mode === 'push' && isHome && document.activeElement?.id === 'home-language';
-    const focusArticle = scroll !== 'edition' && !settingsDialog?.open && !changingHomeLanguage;
+    const fromSettings = settingsDialog?.open;
+    const focusArticle = scroll !== 'edition' && !fromSettings && !changingHomeLanguage;
     retryNavigation = undefined;
     setBusy(true); setError(undefined); setShowLoading(false);
     const loadingTimer = setTimeout(() => {
@@ -487,8 +490,16 @@ export default function App() {
       });
       return true;
     } catch (failure) {
-      if (request === ticket && mode !== 'launch') {
+      if (request === ticket && mode !== 'launch' && (!browse || browse.open)) {
         const problem = uiError(failure, 'loadFailed');
+        if (problem.key === 'offlineEditionMissing') {
+          if (browse) {
+            mobileNavigationRequest = undefined;
+            browse.close('unavailable');
+            browse = undefined;
+          }
+          if (fromSettings) settingsDialog?.close();
+        }
         retryNavigation = problem.key === 'releaseChanged'
           ? () => mode === 'push' ? location.assign(url.href) : location.replace(url.href)
           : () => void navigate(url, mode, scroll, browse, fromHomeEdition);
@@ -673,7 +684,7 @@ export default function App() {
       launchHome();
     } else if (pwaLaunch) {
       rememberVisit(page());
-    } else if (page().offline || !navigator.onLine && route() || initialHomeQuery) {
+    } else if (page().offline || initialHomeQuery) {
       const targetUrl = initialHomeQuery ? new URL(homeHref(requestedHomeLocale(initialUrl)), location.origin) : initialUrl;
       void navigate(targetUrl, 'replace', history.state?.scroll ?? 0);
     } else if (route()) {
@@ -766,6 +777,7 @@ export default function App() {
       </For>
     </select>
   </>;
+  const showDialogNavigationError = () => error() && error()?.key !== 'offlineEditionMissing';
   const NavigationError = () => <p role="alert" class="error">{errorText(error()!)} <button
     disabled={error()?.key === 'releaseChanged' && !online()}
     onClick={() => retryNavigation?.()}>{ui(error()?.key === 'releaseChanged' ? 'refreshPage' : 'retry')}</button></p>;
@@ -779,7 +791,7 @@ export default function App() {
       labels={{ breadcrumb: ui('breadcrumb'), browse: ui('browse'), chapter: ui('chapter'), entry: ui('entry'), search: ui('search'), searchTab: ui('searchTab'), close: ui('close') }}
       onMobileDismiss={dismissMobileNavigation} rememberSearchScroll={navigation.rememberSearchScroll} mobileStatus={() => <>
         <p class="navigation-status" role="status">{loadingText()}</p>
-        <Show when={error()}><NavigationError /></Show>
+        <Show when={showDialogNavigationError()}><NavigationError /></Show>
       </>}
       mobileArticles={(browseOnly, onSearch) => <ArticleNavigator interactive mobile browseOnly={browseOnly()} onSearch={onSearch}
         route={route()!} catalog={page().catalog} navigation={navigation} labels={searchLabels()} />} />
@@ -938,7 +950,7 @@ export default function App() {
             <LanguageSelect id="settings-language" labelledBy="settings-language-title" />
           </section>
         </Show>
-        <Show when={error() && settingsOpen()}><NavigationError /></Show>
+        <Show when={showDialogNavigationError() && settingsOpen()}><NavigationError /></Show>
         <Show when={downloadError() && settingsOpen()}><p role="alert" class="error">{errorText(downloadError()!)}</p></Show>
         <section class="downloads" aria-labelledby="downloads-title">
           <h3 id="downloads-title">{ui('offline')}</h3>

@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { paths } from '../build/target.ts';
 import { editionStartHref, href, parseRoute, plain, pwaShortcutHref, pwaStartHref, thirdPartyNotices, type Catalog, type Image, type Library, type Page } from '../../src/app/model.ts';
 import type { InstalledPack } from '../../src/offline/packs.ts';
-import { checkNavigationRecovery } from './navigation-recovery.ts';
+import { checkNavigationRecovery, checkOfflineNavigationDoesNotBlock } from './navigation-recovery.ts';
 import { checkStaticNavigation } from './static-navigation.ts';
 import { checkInterruptedBrowser, checkOfflineRecovery, checkReleaseTransitions, checkUnavailableOfflineStorage } from './offline-recovery.ts';
 import { checkPortraitNavigation } from './portrait-navigation.ts';
@@ -768,6 +768,8 @@ try {
     await checkStaticNavigation(context.browser()!, origin);
     checks.push('Before hydration, chapter links reach the static index, controls match their capabilities, and the enhanced picker preserves focus and Back');
     await checkClosedGroupArtwork();
+    await checkOfflineNavigationDoesNotBlock(context.browser()!, origin);
+    checks.push('An unavailable offline edition closes the active dialog and leaves Retry and other page links accessible');
     await checkNavigationRecovery(context.browser()!, origin);
     checks.push('Failed navigation retries the intended URL, history restores both directions, superseded requests are ignored, and portraits and mobile search react to changes');
     await checkUnavailableOfflineStorage(context.browser()!, origin);

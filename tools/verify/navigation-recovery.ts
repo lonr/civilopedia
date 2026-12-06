@@ -1,6 +1,43 @@
 import assert from 'node:assert/strict';
 import type { Browser } from 'playwright-core';
 
+export async function checkOfflineNavigationDoesNotBlock(browser: Browser, origin: string) {
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 430 } });
+  try {
+    await context.addInitScript(() => { Object.defineProperty(navigator, 'onLine', { get: () => false }); });
+    const tab = await context.newPage();
+    const base = origin + '/civilization/6/gathering-storm/en-US/units/';
+    const settler = base + 'unit-settler/';
+    const browse = tab.getByRole('dialog', { name: 'Browse' });
+    const settings = tab.getByRole('dialog', { name: 'Settings' });
+    const notice = tab.locator('main').getByRole('alert').filter({ hasText: 'This edition is not installed for offline reading.' });
+    await tab.goto(base + 'unit-warrior/');
+    await tab.locator('[data-hydrated="true"]').waitFor();
+    await tab.route('**/content/**/en-US/units.json', route => route.fulfill({ status: 503 }), { times: 1 });
+    await tab.getByRole('button', { name: 'Search articles', exact: true }).click();
+    await tab.locator('#mobile-search').fill('Settler');
+    await browse.locator(`a[href="${new URL(settler).pathname}"]`).click();
+    await browse.waitFor({ state: 'hidden' });
+    await notice.getByRole('button', { name: 'Retry', exact: true }).click();
+    await tab.waitForURL(settler);
+    await tab.getByRole('heading', { name: 'Settler', level: 1, exact: true }).waitFor();
+
+    await tab.route('**/content/**/fr-FR/catalog.json', route => route.abort('internetdisconnected'));
+    await tab.getByRole('button', { name: 'Settings', exact: true }).click();
+    await settings.locator('#settings-language').selectOption('fr-FR');
+    await settings.waitFor({ state: 'hidden' });
+    await notice.waitFor();
+    assert.equal(tab.url(), settler);
+    const nextArticle = tab.locator('.adjacent-entries a').last();
+    const nextUrl = new URL((await nextArticle.getAttribute('href'))!, origin);
+    await nextArticle.click();
+    await tab.waitForURL(nextUrl.href);
+    await notice.waitFor({ state: 'hidden' });
+  } finally {
+    await context.close();
+  }
+}
+
 export async function checkNavigationRecovery(browser: Browser, origin: string) {
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1440, height: 650 } });
   try {
