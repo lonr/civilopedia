@@ -1,4 +1,16 @@
+import { rmSync } from 'node:fs';
 import type { Game } from '../../src/app/model.ts';
+
+export function removeDirectory(target: string) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(target, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOTEMPTY' || attempt >= 5) throw error;
+    }
+  }
+}
 
 export type BuildTarget = 'all' | Game;
 export function targetPaths(value = process.env.BUILD_GAME ?? 'all') {

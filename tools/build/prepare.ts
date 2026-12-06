@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import { writeFileSync, mkdirSync, rmSync, copyFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { loadDatasets, media } from '../data/load.ts';
 import { downloadRoutes } from '../../src/offline/packs.ts';
 import { homeHref, href, libraryLocales, packId, pwaShortcutHref, pwaStartHref, siteMessagesPath, type Library, type Route, type Asset, type Pack } from '../../src/app/model.ts';
 import { gameName, profileName } from '../../src/app/localization.ts';
 import { siteLocales, siteLocaleSources } from '../data/site-locales.ts';
-import { paths } from './target.ts';
+import { paths, removeDirectory } from './target.ts';
 import { readReleaseIcons, releaseVersion, renderHeaders } from './release.ts';
 const start = performance.now();
 // Watch-mode preparation is published only after the complete dataset validates.
@@ -42,7 +42,7 @@ const library: Library = { downloads: {}, version, site: site?.origin ?? null, n
       paths[i] === firstArticle ? locale : { ...locale, firstArticle: paths[i] }) };
   }) }];
 }) };
-rmSync(root, { recursive: true, force: true }); mkdirSync(root, { recursive: true });
+removeDirectory(root); mkdirSync(root, { recursive: true });
 function json(path: string, value: unknown): Asset {
   const bytes = Buffer.from(JSON.stringify(value)); const file = resolve(root, '.' + path); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes);
   return { url: path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };

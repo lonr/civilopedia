@@ -1,6 +1,14 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { paths } from './target.ts';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { paths, removeDirectory } from './target.ts';
+function stripFinderMetadata(root: string) {
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const target = resolve(root, entry.name);
+    if (entry.isDirectory()) stripFinderMetadata(target);
+    else if (entry.name === '.DS_Store') rmSync(target, { force: true });
+  }
+}
 const start = performance.now();
 const stages: Record<string, number> = {};
 for (const [name, command, args] of [
@@ -10,7 +18,10 @@ for (const [name, command, args] of [
   ['verify', process.execPath, ['tools/verify/build.ts']],
 ] as const) {
   if (name === 'compile') {
-    for (const output of [paths.client, paths.server]) rmSync(output, { recursive: true, force: true });
+    stripFinderMetadata(paths.public);
+    for (const output of [paths.client, paths.server]) removeDirectory(output);
+  } else if (name === 'verify') {
+    stripFinderMetadata(paths.client);
   }
   const before = performance.now();
   // Vite otherwise honors an inherited NODE_ENV, changing the shipped client
