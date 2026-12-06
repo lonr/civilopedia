@@ -407,7 +407,16 @@ h1 { font-weight: bold; color: #ffe6aa; }
 .chapter-nav a { position: relative; min-inline-size: 44px; min-block-size: 44px; padding-inline: 8px; overflow: clip; }
 .chapter-native-icon { filter: none; }
 /* V's 50px sprite cells have an offset gold rim; crop the backing at its outer edge. */
-.app[data-game="5"] .chapter-native-icon { clip-path: circle(41% at 48% 59%); }
+.app[data-game="5"] :is(.chapter-native-icon, .chapter-hero-icon) {
+  --chapter-rim-x: 48%;
+  --chapter-rim-y: 59%;
+  clip-path: circle(41% at var(--chapter-rim-x) var(--chapter-rim-y));
+}
+.app[data-game="5"] :is(.chapter-icon, .chapter-hero-icon) {
+  transform-box: border-box;
+  transform-origin: var(--chapter-rim-x) var(--chapter-rim-y);
+  translate: calc(50% - var(--chapter-rim-x)) calc(50% - var(--chapter-rim-y));
+}
 .app[data-game="5"] .breadcrumb-icon.chapter-native-icon { --entry-icon-size: 34px; }
 
 /* Beveled controls and illuminated selection edges use the same brass palette. */
