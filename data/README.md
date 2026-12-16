@@ -30,6 +30,32 @@ placeholders against `en-US.json`. Game adapters retain official translations
 from the captured game files. Preparation writes the resolved interface messages
 into each locale catalog, which is included in the offline edition.
 
+Wikipedia footer links live in `data/shared/wikipedia.json`. Each Wikidata item
+lists reviewed Civilopedia article identities by game. Start with the English
+in-game history and verify that the Wikipedia article covers the same person,
+place, object, event, institution, practice, or historical concept. Record the
+Wikidata QID for that article.
+Different personas of the same person can share a QID. Leave an entry unlinked
+when the available article covers a broader topic, an inspiration, or a
+different subject with the same name. Skip fictional game projects and
+generic entries with no specific real-world subject.
+
+To add a match, add its QID and game-scoped identities and run
+`pnpm data:wikipedia` to populate or refresh the localized Wikipedia titles.
+The command reads Wikidata in batches of up to 50 and updates the file once
+all batches succeed. Review the resulting diff before committing. The site
+build and saved editions use the checked-in titles. The refresh also fetches
+Mainland Simplified and Hong Kong Traditional footer labels in batches from
+Chinese Wikipedia. Links use the canonical sitelink and request the matching
+Wikipedia rendering. Run `pnpm data:wikipedia --chinese-titles` to refresh the
+Chinese labels using the existing sitelinks.
+
+Run `pnpm data:wikipedia:coverage` to count mapped and unmapped leaders and
+wonders by game. Each identity counts once per game across its editions or
+Ages. The report excludes chapter introductions and Civilization VI city
+projects. Its totals include generic wonders with no direct Wikipedia match.
+Use `pnpm data:wikipedia:coverage --all` for totals across the full inventory.
+
 All three profiles/Ages are required for a selected game. V has five supported
 Mac languages; VI and VII have twelve each. `BUILD_GAME=5|6|7` reads only that
 game. The default combined build requires all three complete datasets. Missing

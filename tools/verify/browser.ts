@@ -51,6 +51,7 @@ async function checkStaticEditionLinks() {
     const catalogs: string[] = [];
     tab.on('request', request => { if (request.url().endsWith('/catalog.json')) catalogs.push(request.url()); });
     await tab.goto(origin);
+    assert.equal(await tab.locator('.footer-links').getByRole('link', { name: /^Wikipedia/ }).count(), 0);
     for (const game of library.games) for (const profile of game.profiles) {
       const edition = `/civilization/${game.id}/${profile.id}/en-US/`;
       const catalog: Catalog = JSON.parse(readFileSync(`${paths.client}/content/${library.version}/${game.id}/${profile.id}/en-US/catalog.json`, 'utf8'));
@@ -63,9 +64,32 @@ async function checkStaticEditionLinks() {
       assert.equal(redirect.status(), 308);
       assert.equal(redirect.headers().location, edition + first.path + '/');
     }
+    for (const row of library.games) {
+      const profile = row.profiles[0];
+      const edition = `/civilization/${row.id}/${profile.id}/`;
+      const article = `wonders/${greatLibraryId(row.id)}/`;
+      await tab.goto(origin + edition + 'de-DE/' + article);
+      const link = tab.locator('.footer-links').getByRole('link', { name: 'Wikipedia · Bibliothek von Alexandria', exact: true });
+      assert.equal(await link.getAttribute('href'), 'https://de.wikipedia.org/wiki/Bibliothek_von_Alexandria');
+      assert.equal(await link.getAttribute('hreflang'), 'de');
+      for (const [locale, variant, displayTitle] of [
+        ['zh-Hans-CN', 'zh-cn', '亚历山大图书馆'],
+        ['zh-Hant-HK', 'zh-hk', '亞歷山大圖書館'],
+      ]) {
+        if (!profile.locales.some(option => option.id === locale)) continue;
+        await tab.goto(origin + edition + locale + '/' + article);
+        const chineseLink = tab.locator('.footer-links').getByRole('link', { name: `Wikipedia · ${displayTitle}`, exact: true });
+        const url = new URL((await chineseLink.getAttribute('href'))!);
+        assert.equal(url.origin, 'https://zh.wikipedia.org');
+        assert.equal(decodeURIComponent(url.pathname), `/${variant}/亚历山大图书馆`);
+        assert.equal(await chineseLink.getAttribute('hreflang'), locale);
+        assert.equal(await chineseLink.locator('span').getAttribute('lang'), locale);
+      }
+    }
     assert.deepEqual(catalogs, []);
   } finally { await scriptless.close(); }
   checks.push('Scriptless edition rows link directly to the first native article, and edition Overview URLs redirect 308 to it');
+  checks.push('Scriptless articles include Wikipedia footer links in the article language and the matching Chinese script');
 }
 async function checkClosedGroupArtwork() {
   const edition = '/civilization/6/gathering-storm/en-US/';
@@ -680,6 +704,7 @@ async function checkMobileBreadcrumb(tab: import('playwright-core').Page) {
 const game = paths.target === 'all' ? '7' : paths.target;
 const profiles = { '5': ['brave-new-world', 'base'], '6': ['gathering-storm', 'standard'], '7': ['antiquity', 'exploration'] }[game];
 const warrior = `/civilization/${game}/${profiles[0]}/en-US/units/unit-warrior/`;
+const greatLibraryId = (game: Page['library']['games'][number]['id']) => game === '7' ? 'wonder-great-library' : 'building-great-library';
 const library: Library = JSON.parse(readFileSync(`${paths.client}/library.json`, 'utf8'));
 function firstEditionPath(game: Page['library']['games'][number]['id'], profile: string, locale = 'en-US') {
   const edition = library.games.find(row => row.id === game)!.profiles.find(row => row.id === profile)!;
@@ -2059,7 +2084,13 @@ try {
   assert.equal((await noticeResponse).fromServiceWorker(), true);
   assert.equal(await (await noticeResponse).text(), readFileSync(paths.client + thirdPartyNotices, 'utf8'));
   checks.push('The footer opens the complete third-party notices after an offline browser restart');
+  await tab.goto(origin + `/civilization/${game}/${profiles[0]}/en-US/wonders/${greatLibraryId(game)}/`);
+  const wikipedia = tab.locator('.footer-links').getByRole('link', { name: 'Wikipedia · Library of Alexandria', exact: true });
+  assert.equal(await wikipedia.getAttribute('href'), 'https://en.wikipedia.org/wiki/Library_of_Alexandria');
+  checks.push('Saved articles include Wikipedia footer links after an offline browser restart');
   await tab.goto(origin + warrior); await tab.locator('h1').filter({ hasText: /^Warrior$/ }).waitFor();
+  const warriorWikipedia = tab.locator('.footer-links').getByRole('link', { name: 'Wikipedia · Warrior', exact: true });
+  assert.equal(await warriorWikipedia.getAttribute('href'), 'https://en.wikipedia.org/wiki/Warrior');
   const nextEntry = tab.locator('.adjacent-entries a[rel="next"]');
   const nextEntryPath = await nextEntry.getAttribute('href');
   assert.ok(nextEntryPath && nextEntryPath.startsWith(warrior.slice(0, warrior.lastIndexOf('/unit-warrior/')) + '/'));

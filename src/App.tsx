@@ -1,6 +1,6 @@
 import { createSignal, createMemo, createUniqueId, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
-import { href, articleHref, editionStartHref, homeHref, parsePwaLaunch, thirdPartyNotices, libraryLocales, pageLocale, parseHomeLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
+import { href, articleHref, editionStartHref, homeHref, parsePwaLaunch, thirdPartyNotices, libraryLocales, pageLocale, parseHomeLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, wikipediaVariants, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
 import { formatCount, gameName, pageHeading, pageMessages, profileName } from './app/localization';
 import { browserLocale } from './app/language-preference';
 import { updatePageMetadata } from './app/page-metadata';
@@ -977,7 +977,16 @@ export default function App() {
             <nav class="footer-links" aria-label={ui('browse')}><a href={href({ ...route()!, id: '' })}>{plain(page().article?.section ?? currentEditionName())}</a><For each={editionVariants()}>{edition => {
               const destination = () => variantDestination(edition.id);
               return <a href={destination().path} data-resume-edition={destination().resume ? '' : undefined}>{selectorEditionName(edition)}</a>;
-            }}</For></nav>
+            }}</For>
+              <Show when={page().article?.wikipedia}>{entry => {
+                const variant = () => entry().language === 'zh' ? wikipediaVariants[locale()] : undefined;
+                const destination = () => {
+                  const code = variant();
+                  return code ? entry().href.replace('/wiki/', `/${code}/`) : entry().href;
+                };
+                return <a href={destination()} hreflang={variant() ? locale() : entry().language}>Wikipedia · <span lang={entry().displayTitle ? locale() : entry().language}>{entry().displayTitle ?? entry().title}{entry().fallback ? ' (English)' : ''}</span></a>;
+              }}</Show>
+            </nav>
           </Show>
           <p>{ui('footer')}</p>
           <p><For each={websiteSourceLicense()}>{part => {

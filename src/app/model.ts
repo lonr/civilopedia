@@ -1,6 +1,10 @@
 import type english from '../../data/shared/locales/en-US.json';
 
 export type Game = '5' | '6' | '7';
+export const wikipediaVariants: Partial<Record<string, 'zh-cn' | 'zh-hk'>> = {
+  'zh-Hans-CN': 'zh-cn',
+  'zh-Hant-HK': 'zh-hk',
+};
 export type Route = { game: Game; profile: string; locale: string; section: string; id: string };
 export type Image = { src: string; cell?: number; x?: number; y?: number; width?: number; height?: number };
 export type Fact = { kind: 'text' | 'header' | 'separator' | 'icons'; text: string; value?: string; target?: string; images?: Image[]; links?: { text: string; detail?: string; target?: string; image?: Image }[] };
@@ -9,6 +13,7 @@ export type Article = {
   chapters: { title: string; subtitle?: string; paragraphs: string[]; history?: true }[];
   facts: { title: string; rows: Fact[] }[]; quotes: { text: string; author?: string }[];
   portrait?: Image; portraitChoices?: Image[]; icons: Record<string, Image>; notices: string[];
+  wikipedia?: { title: string; displayTitle?: string; href: string; language: string; fallback?: true };
 };
 export type Item = { path: string; identity: string; name: string; group: string; variants: Partial<Record<string, true | string>>; portrait?: Image };
 type AdjacentEntry = Pick<Item, 'path' | 'name' | 'portrait'>;

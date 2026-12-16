@@ -1,5 +1,5 @@
 import { loadGameData } from '../../src/lib/game-data.ts';
-import { variantPath, plain, type Article, type Game } from '../../src/app/model.ts';
+import { variantPath, plain, wikipediaVariants, type Article, type Game } from '../../src/app/model.ts';
 import { withNativeMessages } from '../../src/app/localization.ts';
 import { assertInlineIcons } from './inline-icons.ts';
 import { loadCiv5Datasets } from './civ5/adapter.ts';
@@ -7,6 +7,7 @@ import { loadCiv6Datasets } from './civ6/adapter.ts';
 import { loadCiv7Datasets } from './civ7/adapter.ts';
 import { media, type Dataset } from './runtime.ts';
 import { siteLocale } from './site-locales.ts';
+import wikipediaEntries from '../../data/shared/wikipedia.json' with { type: 'json' };
 export { media };
 export type { Dataset, Media } from './runtime.ts';
 
@@ -19,6 +20,47 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
     const bundle = bundles.get(game);
     return bundle ? loaders[game](bundle) : [];
   });
+  const wikipediaByGame = new Map(selected.map(game => [game, new Map<string, Readonly<Record<string, string>>>()]));
+  for (const [id, { identities, titles }] of Object.entries(wikipediaEntries)) {
+    if (!/^Q[1-9]\d*$/.test(id) || !titles.en.trim()) throw new Error(`Invalid Wikipedia entry: ${id}`);
+    for (const game of selected) {
+      const entries = wikipediaByGame.get(game)!;
+      for (const identity of (identities as Partial<Record<Game, string[]>>)[game] ?? []) {
+        if (entries.has(identity)) throw new Error(`Duplicate Wikipedia match: ${game}/${identity}`);
+        entries.set(identity, titles);
+      }
+    }
+  }
+  for (const game of selected) {
+    const entries = wikipediaByGame.get(game)!;
+    const matched = new Set<string>();
+    for (const dataset of datasets.filter(dataset => dataset.game === game)) {
+      for (const [index, articles] of dataset.articles.entries()) {
+        const { locale } = dataset.catalogs[index];
+        const language = locale.split('-')[0];
+        const variant = wikipediaVariants[locale];
+        for (const article of articles.values()) {
+          const titles = entries.get(article.identity);
+          if (!titles) continue;
+          matched.add(article.identity);
+          const localTitle = titles[language];
+          const linkLanguage = localTitle ? language : 'en';
+          const title = localTitle || titles.en;
+          const slug = encodeURIComponent(title.replaceAll(' ', '_'));
+          article.wikipedia = {
+            title,
+            displayTitle: localTitle && variant ? titles[variant] : undefined,
+            href: `https://${linkLanguage}.wikipedia.org/wiki/${slug}`,
+            language: linkLanguage,
+          };
+          if (!localTitle) article.wikipedia.fallback = true;
+        }
+      }
+    }
+    for (const identity of entries.keys()) {
+      if (!matched.has(identity)) throw new Error(`Unknown article for Wikipedia match: ${game}/${identity}`);
+    }
+  }
   for (const dataset of datasets) for (const [index, articles] of dataset.articles.entries()) {
     for (const article of articles.values()) assertInlineIcons(article, `${dataset.game}/${dataset.profile.id}/${dataset.catalogs[index].locale}/${article.path}`);
   }

@@ -26,6 +26,8 @@
     "verify:civ5": "node tools/verify/civ5-pages.ts",
     "verify:targets": "node tools/verify/targets.ts",
     "data:import": "python3 -m tools.data.import_game",
+    "data:wikipedia": "node tools/data/refresh-wikipedia.ts",
+    "data:wikipedia:coverage": "node tools/data/wikipedia-coverage.ts",
     "capture:civ6": "node tools/data/civ6/capture.ts",
     "release": "python3 tools/deploy/release.py",
     "workers": "node tools/deploy/assets.ts"

@@ -18,7 +18,7 @@ const site = process.env.SITE_URL ? new URL(process.env.SITE_URL) : null;
 if (site && (site.pathname !== '/' || site.search || site.hash || site.username || site.password || !['http:', 'https:'].includes(site.protocol))) throw new Error('SITE_URL must be an HTTP(S) origin');
 const noindex = process.env.SITE_NOINDEX !== '0';
 if (!noindex && !site) throw new Error('An indexable build requires SITE_URL');
-const version = releaseVersion([...datasets.flatMap(dataset => dataset.sources), ...siteLocaleSources], media.values(), icons, {
+const version = releaseVersion([...datasets.flatMap(dataset => dataset.sources), ...siteLocaleSources, 'data/shared/wikipedia.json'], media.values(), icons, {
   target: paths.target, site: site?.origin ?? null, noindex,
 });
 const manifestLanguage = 'en-US';
