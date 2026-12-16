@@ -7,9 +7,12 @@ import { editionStartHref, href, parseRoute, plain, pwaShortcutHref, pwaStartHre
 import type { InstalledPack } from '../../src/offline/packs.ts';
 import { checkNavigationRecovery, checkOfflineNavigationDoesNotBlock } from './navigation-recovery.ts';
 import { checkStaticNavigation } from './static-navigation.ts';
-import { checkInterruptedBrowser, checkOfflineRecovery, checkReleaseTransitions, checkUnavailableOfflineStorage } from './offline-recovery.ts';
+import { checkInterruptedBrowser, checkOfflineRecovery, checkReleaseTransitions, checkUnavailableOfflineStorage, openPreviewGateway } from './offline-recovery.ts';
 import { checkPortraitNavigation } from './portrait-navigation.ts';
-const origin = process.env.PROTOTYPE_ORIGIN ?? 'http://127.0.0.1:4421';
+import { checkLanguageNavigation } from './language-navigation.ts';
+const previewOrigin = process.env.PROTOTYPE_ORIGIN ?? 'http://127.0.0.1:4421';
+const gateway = await openPreviewGateway(previewOrigin);
+const { origin } = gateway;
 const executablePath = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const reportPath = resolve(paths.reports, 'browser-report.json');
 rmSync(reportPath, { force: true });
@@ -1183,7 +1186,10 @@ try {
   await tab.goto(origin + webManifest.start_url);
   await tab.waitForURL(lastURL);
   await tab.locator('.article-body').waitFor();
+  assert.equal(await tab.locator('html').getAttribute('lang'), 'fr-FR');
   await tab.locator('.brand-seal').click();
+  await tab.waitForURL(origin + '/');
+  await tab.locator('#home-language').selectOption('fr-FR');
   await tab.waitForURL(origin + '/fr-FR/');
   await tab.goto(origin + webManifest.start_url);
   await tab.waitForURL(origin + '/fr-FR/');
@@ -1205,13 +1211,14 @@ try {
   for (const [index, { url }] of webManifest.shortcuts.entries()) {
     const game = library.games[index], edition = game.profiles[0];
     const language = edition.locales.some(locale => locale.id === 'fr-FR') ? 'fr-FR' : 'en-US';
-    await tab.evaluate(() => localStorage.setItem('civilopedia:last-page', '/fr-FR/'));
     assert.ok((await tab.goto(origin + url))?.ok());
     await tab.waitForURL(target => target.pathname.startsWith(`/civilization/${game.id}/${edition.id}/${language}/`));
     await tab.locator('.article-body').waitFor();
     if (game.id === frenchGame.id && edition.id === frenchEdition.id) assert.equal(tab.url(), lastURL);
   }
   checks.push('The app launch URL opens Home on first launch, resumes the last article or Home language, and falls back to localized Home for removed entries. Game shortcuts open the remembered language and resume the edition.');
+  await checkLanguageNavigation(context.browser()!, origin, library);
+  checks.push('Browser language, manual choice, localized links, history, and per-game PWA destinations stay consistent');
 
   await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
   assert.equal(await tab.locator('h1').innerText(), 'Warrior');
@@ -1225,9 +1232,14 @@ try {
   await tab.waitForFunction(profile => document.querySelector<HTMLSelectElement>('#edition')?.value === profile, profiles[0]);
   assert.equal(await tab.locator('#edition').inputValue(), profiles[0]);
   if (paths.target === 'all') {
+    const nextArticle = '/civilization/6/standard/fr-FR/units/unit-warrior/';
+    await tab.evaluate(path => {
+      localStorage.setItem('civilopedia:last-profile:6', 'standard');
+      localStorage.setItem('civilopedia:last-visited:6/standard/fr-FR', path);
+    }, nextArticle);
     await tab.locator('#game').selectOption('6');
-    await tab.waitForURL(origin + firstEditionPath('6', 'gathering-storm'));
-    assert.equal(await tab.locator('#edition').inputValue(), 'gathering-storm');
+    await tab.waitForURL(origin + nextArticle);
+    assert.equal(await tab.locator('#edition').inputValue(), 'standard');
     await tab.goBack(); await tab.waitForURL(new RegExp(`/civilization/${game}/${profiles[0]}/en-US/units/unit-warrior/$`));
     await tab.waitForFunction(([game, profile]) => document.querySelector<HTMLSelectElement>('#game')?.value === game && document.querySelector<HTMLSelectElement>('#edition')?.value === profile, [game, profiles[0]]);
     assert.equal(await tab.locator('#game').inputValue(), game);
@@ -2006,17 +2018,41 @@ try {
     return { id: entry.id, files: urls.length, html: urls.filter(url => url.endsWith('.html') || url.startsWith('/civilization/')).length };
   })), await tab.evaluate(browserInstalledPacks));
   assert.ok(cachesSummary.every(pack => pack.html === 0));
-  await context.close(); context = await launch(); await context.setOffline(true);
+  await tab.goto(origin + '/?lang=en-US');
+  await tab.waitForURL(origin + '/?lang=en-US');
+  await tab.locator('#home-language').selectOption('fr-FR');
+  await tab.waitForURL(origin + '/fr-FR/');
+  await tab.goto(origin + second);
+  await tab.locator('[data-hydrated="true"]').waitFor();
+  await context.close();
+  // Chrome's offline emulation can still leave service worker fetches connected.
+  gateway.setDisconnected(true);
+  context = await launch(); await context.setOffline(true);
   tab = await context.newPage(); observe(tab);
   await tab.goto(origin + pwaStartHref);
   await tab.waitForURL(origin + second);
   await tab.locator('.article-body').waitFor();
-  await tab.evaluate(path => localStorage.setItem('civilopedia:last-page', path), new URL(lastURL).pathname);
+  assert.equal(await tab.evaluate(() => localStorage.getItem('civilopedia:language')), 'fr-FR');
+  const unavailableArticle = new URL(lastURL).pathname;
+  await tab.evaluate(path => localStorage.setItem('civilopedia:last-page', path), unavailableArticle);
   await tab.goto(origin + pwaStartHref);
   await tab.waitForURL(origin + '/fr-FR/');
   await tab.locator('[aria-busy="false"] .game-card').first().waitFor();
+  await tab.locator('.offline-launch a').first().waitFor();
   assert.equal(await tab.locator('main [role="alert"]').count(), 0);
-  checks.push('An offline app launch restores saved content and opens Home in the remembered language when the last edition is unavailable offline');
+  assert.equal(await tab.evaluate(() => localStorage.getItem('civilopedia:last-page')), unavailableArticle);
+  await tab.goto(origin + warrior);
+  await tab.locator('.article-body').waitFor();
+  const languageBeforeFailure = await tab.locator('.brand-seal').getAttribute('href');
+  await tab.locator('#language').selectOption('de-DE');
+  await tab.locator('main [role="alert"]').waitFor();
+  assert.equal(tab.url(), origin + warrior);
+  assert.equal(await tab.locator('#language').inputValue(), 'en-US');
+  assert.equal(await tab.locator('.brand-seal').getAttribute('href'), languageBeforeFailure);
+  assert.equal(await tab.evaluate(() => localStorage.getItem('civilopedia:language')), 'fr-FR');
+  await tab.goto(origin + '/fr-FR/');
+  await tab.locator('[aria-busy="false"] .game-card').first().waitFor();
+  checks.push('Offline launches resume saved content, retain unavailable resume targets, and keep the language after a failed switch');
   const notices = tab.getByRole('link', { name: 'Third-party notices' });
   const noticeResponse = tab.waitForResponse(response => response.url() === origin + thirdPartyNotices);
   await notices.click();
@@ -2117,6 +2153,7 @@ try {
   }
   await tab.goto(origin + warrior); await tab.locator('h1').filter({ hasText: /^Warrior$/ }).waitFor();
   checks.push('Offline packs contain no article HTML; deep links, search and artwork survive browser restart; removal preserves another edition');
+  gateway.setDisconnected(false);
   await context.setOffline(false);
   await tab.goto(origin + warrior); await tab.locator('[data-hydrated="true"]').waitFor();
   await tab.keyboard.press('Tab'); await tab.keyboard.press('Enter');
@@ -2238,6 +2275,7 @@ try {
   assert.deepEqual(await pagePosition(), beforeClose, 'Closing Search preserves page scroll and history');
   assert.equal(await tab.locator('.breadcrumb-search').evaluate(element => element === document.activeElement), true);
   // Breadcrumb pickers and the shared search index also work offline.
+  gateway.setDisconnected(true);
   await context.setOffline(true);
   await tab.locator('.breadcrumb-chapter').click();
   const offlineChapters = tab.locator('[aria-labelledby=browse-tab-chapter]');
@@ -2293,6 +2331,7 @@ try {
   await tab.locator('#mobile-search').fill('');
   await tab.waitForFunction(() => !document.querySelector('#mobile-article-results')?.classList.contains('searching'));
   assert.ok(await tab.locator('#mobile-article-results a[aria-current="page"]').count() > 0);
+  gateway.setDisconnected(false);
   await context.setOffline(false);
   await tab.locator('#mobile-search').fill('Warrior');
   await tab.locator('.browse-close').click();
@@ -2305,7 +2344,7 @@ try {
   if (paths.target === 'all' || game === '5') {
     const from = '/civilization/5/brave-new-world/en-US/';
     const to = '/civilization/5/base/en-US/';
-    for (const [article, destination] of [['units/unit-warrior/', to + 'units/unit-warrior/'], ['units/unit-caravan/', firstEditionPath('5', 'base')]] as const) {
+    for (const article of ['units/unit-warrior/', 'units/unit-caravan/']) {
       await tab.goto(origin + from + article);
       await tab.locator('.breadcrumb-entry:enabled').waitFor();
       const editionSelect = tab.locator('#edition');
@@ -2313,7 +2352,7 @@ try {
       await tab.evaluate(() => window.scrollTo(0, 24));
       assert.equal((await pagePosition()).scroll, 24);
       await editionSelect.selectOption('base');
-      await tab.waitForURL(origin + destination);
+      await tab.waitForURL(origin + to + 'units/unit-warrior/');
       await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.equal((await pagePosition()).scroll, 24, 'Switching editions preserves the page scroll');
       assert.equal(await editionSelect.evaluate(select => select === document.activeElement && select.getBoundingClientRect().bottom > 0), true,
@@ -2408,6 +2447,9 @@ try {
   checks.push('Compact 44px mobile chapter targets without side padding, mobile Settings language switching, short landscape dialog and desktop language control');
   checks.push('Keyboard skip link and responsive layout');
   assert.deepEqual(errors, []);
-  const report = { origin, target: paths.target, version: library.version, browser: context.browser()!.version(), checks, transitionReleases, offlineEditions: cachesSummary, errors };
+  const report = { origin: previewOrigin, target: paths.target, version: library.version, browser: context.browser()!.version(), checks, transitionReleases, offlineEditions: cachesSummary, errors };
   writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n'); console.log(JSON.stringify(report, null, 2));
-} finally { await context.close(); }
+} finally {
+  gateway.close();
+  await context.close();
+}

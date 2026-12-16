@@ -371,6 +371,16 @@ h1 { font-weight: bold; color: #ffe6aa; }
 
 .downloads { margin-block-start: 30px; background: #06243b; }
 .landing main { padding: 24px 36px 0; }
+.offline-launch {
+  margin-block-end: 20px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  background: #06243b;
+}
+.offline-launch p { margin-block: 0 12px; }
+.offline-launch ul { margin-block: 0; padding-inline-start: 24px; }
+.offline-launch li + li { margin-block-start: 8px; }
+.offline-launch a { text-decoration: underline; text-underline-offset: 3px; }
 @media (width > 850px) {
   .landing:has(.game-grid) main { padding-block-start: clamp(24px, calc(12dvh - 60px), 80px); }
 }

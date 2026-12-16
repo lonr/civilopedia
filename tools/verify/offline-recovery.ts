@@ -53,10 +53,15 @@ function gate() {
   return { promise, release };
 }
 
-async function withGateway<T>(upstream: string, run: (origin: string,
-  state: { upstream: string; requests: string[]; intercept?: (pathname: string) => Promise<number | void> }) => Promise<T>) {
-  const state: Parameters<typeof run>[1] = { upstream, requests: [] };
+type GatewayState = { upstream: string; requests: string[]; intercept?: (pathname: string) => Promise<number | void> };
+export async function openPreviewGateway(upstream: string) {
+  const state: GatewayState = { upstream, requests: [] };
+  let disconnected = false;
   const gateway = createServer(async (request, response) => {
+    if (disconnected) {
+      request.socket.destroy();
+      return;
+    }
     try {
       // Capture the upstream at request time to model a deployment at a single origin.
       const url = new URL(request.url!, state.upstream);
@@ -67,23 +72,37 @@ async function withGateway<T>(upstream: string, run: (origin: string,
         response.writeHead(status, { 'Cache-Control': 'no-store' }).end('Injected test response');
         return;
       }
-      const result = await fetch(url);
-      response.writeHead(result.status, {
-        'Content-Type': result.headers.get('Content-Type') ?? 'application/octet-stream',
-        'Cache-Control': 'no-store',
-      }).end(Buffer.from(await result.arrayBuffer()));
+      const result = await fetch(url, { redirect: 'manual', method: request.method });
+      const headers = Object.fromEntries(result.headers);
+      delete headers['content-encoding'];
+      delete headers['content-length'];
+      delete headers['transfer-encoding'];
+      headers['cache-control'] = 'no-store';
+      response.writeHead(result.status, headers).end(Buffer.from(await result.arrayBuffer()));
     } catch (error) {
       if (!response.destroyed) response.writeHead(500).end(String(error));
     }
   });
-  try {
-    gateway.listen(0, '127.0.0.1');
-    await once(gateway, 'listening');
-    return await run('http://127.0.0.1:' + (gateway.address() as AddressInfo).port, state);
-  } finally {
-    gateway.closeAllConnections();
-    gateway.close();
-  }
+  gateway.listen(0, '127.0.0.1');
+  await once(gateway, 'listening');
+  gateway.unref();
+  return {
+    origin: 'http://127.0.0.1:' + (gateway.address() as AddressInfo).port,
+    state,
+    setDisconnected(value: boolean) {
+      disconnected = value;
+      if (value) gateway.closeAllConnections();
+    },
+    close() {
+      gateway.closeAllConnections();
+      gateway.close();
+    },
+  };
+}
+
+async function withGateway<T>(upstream: string, run: (origin: string, state: GatewayState) => Promise<T>) {
+  const gateway = await openPreviewGateway(upstream);
+  try { return await run(gateway.origin, gateway.state); } finally { gateway.close(); }
 }
 
 async function readStorage(tab: Page) {
