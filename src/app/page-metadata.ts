@@ -10,13 +10,23 @@ export function canonicalPathFor(page: Page): string {
   const locale = pageLocale(page);
   if (!route) return homeHref(locale);
   const primary = library.games.find(game => game.id === route.game)?.profiles[0]?.id;
-  if (primary && primary !== route.profile) {
-    if (page.article?.canonical) {
-      const target = page.article.canonical === true ? articlePath(route) : page.article.canonical;
-      return articleHref({ ...route, profile: primary }, target);
+  if (page.article?.canonical) {
+    const canonical = page.article.canonical;
+    const targetProfile = typeof canonical === 'object' ? canonical.profile : primary;
+    if (targetProfile && targetProfile !== route.profile) {
+      const target = typeof canonical === 'object'
+        ? canonical.path ?? articlePath(route)
+        : canonical === true ? articlePath(route) : canonical;
+      return articleHref({ ...route, profile: targetProfile }, target);
     }
-    if (!route.id && page.catalog?.sections.find(section => section.id === route.section)?.canonical) {
-      return href({ ...route, profile: primary });
+  }
+  if (!route.id) {
+    const sectionCanonical = page.catalog?.sections.find(section => section.id === route.section)?.canonical;
+    if (sectionCanonical) {
+      const targetProfile = typeof sectionCanonical === 'string' ? sectionCanonical : primary;
+      if (targetProfile && targetProfile !== route.profile) {
+        return href({ ...route, profile: targetProfile });
+      }
     }
   }
   return href(route);
@@ -34,11 +44,17 @@ export function pageMetadata(page: Page) {
   const canonicalPath = canonicalPathFor(page);
   const isSelfCanonical = canonicalPath === selfPath;
   const canonical = site ? new URL(canonicalPath, site).href : null;
+  const alternateLocales = route && profile
+    ? (route.id
+        ? page.article?.alternateLocales
+        : page.catalog?.sections.find(section => section.id === route.section)?.alternateLocales)
+      ?? profile.locales.map(({ id }) => id)
+    : [];
   const alternates = site && !noindex && isSelfCanonical
     ? route && profile
       ? [
-          ...profile.locales.map(({ id }) => ({ locale: id, url: new URL(href({ ...route, locale: id }), site).href })),
-          ...(profile.locales.some(({ id }) => id === 'en-US')
+          ...alternateLocales.map(id => ({ locale: id, url: new URL(href({ ...route, locale: id }), site).href })),
+          ...(alternateLocales.includes('en-US')
             ? [{ locale: 'x-default', url: new URL(href({ ...route, locale: 'en-US' }), site).href }]
             : []),
         ]

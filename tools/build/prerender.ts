@@ -1,5 +1,4 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -38,21 +37,15 @@ writeFileSync(`${paths.client}/sw.js`, renderServiceWorker(library.version, Obje
   const path = paths.client + url + (url.endsWith('/') ? 'index.html' : '');
   return [url, 'sha256-' + createHash('sha256').update(readFileSync(path)).digest('base64')];
 }))));
-function gitLastmod(path: string) {
-  try {
-    const value = execFileSync('git', ['log', '-1', '--date=short-local', '--format=%cd', '--', path], {
-      env: { ...process.env, TZ: 'UTC' }, encoding: 'utf8',
-    }).trim();
-    return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
-  } catch { return ''; }
-}
+// Explicit UTC content dates per sitemap scope (immune to shallow CI clones and rebases).
+// Bump a scope only when its user-facing content actually changes.
+const lastmodByScope: Record<string, string> = {
+  home: '2026-12-27',
+  '5': '2026-12-27',
+  '6': '2026-12-27',
+  '7': '2026-12-27',
+};
 if (library.site && !library.noindex) {
-  const lastmodByScope: Record<string, string> = {
-    home: gitLastmod('data/shared/locales'),
-    '5': gitLastmod('data/civ5'),
-    '6': gitLastmod('data/civ6'),
-    '7': gitLastmod('data/civ7'),
-  };
   const sitemapPaths = routes.filter(path => {
     const route = parseRoute(path);
     return selfCanonical.has(path) && (!route || profileFor(library, route)?.status !== 'pilot');

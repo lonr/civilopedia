@@ -70,6 +70,9 @@ if (paths.target !== 'all') {
 const html = files.filter(file => file.endsWith('.html')); assert.equal(html.length, routes.length + 1);
 const siteLocaleIds = new Set(Object.keys(siteMessages));
 let largestHTMLBytes = 0, htmlBytes = 0;
+const selfCanonicalPaths = new Set<string>();
+const canonicalTargets = new Map<string, string>();
+const alternateTargets = new Map<string, Set<string>>();
 for (const path of routes) {
   const text = readFileSync(resolve(root, '.' + path, 'index.html'), 'utf8');
   largestHTMLBytes = Math.max(largestHTMLBytes, Buffer.byteLength(text)); htmlBytes += Buffer.byteLength(text);
@@ -96,11 +99,29 @@ for (const path of routes) {
   const meta = pageMetadata(page);
   if (library.site && !library.noindex && path !== '/offline/') {
     assert.ok(meta.canonical && text.includes(`rel="canonical" href="${meta.canonical}"`), `Missing canonical: ${path}`);
-    assert.ok(expected.has(new URL(meta.canonical).pathname), `Broken canonical target: ${path} -> ${meta.canonical}`);
+    const canonicalPathname = new URL(meta.canonical).pathname;
+    assert.ok(expected.has(canonicalPathname), `Broken canonical target: ${path} -> ${meta.canonical}`);
+    if (canonicalPathname === path) selfCanonicalPaths.add(path);
+    else canonicalTargets.set(path, canonicalPathname);
+    if (meta.alternates.length) {
+      alternateTargets.set(path, new Set(meta.alternates.map(alt => new URL(alt.url).pathname)));
+    }
     assert.ok(text.includes('type="application/ld+json"'), `Missing JSON-LD: ${path}`);
   }
   for (const match of text.matchAll(/(?:src|href)="(\/(?:media|assets|icons)\/[^"?#]+)"/g)) {
     assert.ok(deployedFiles.has(resolve(root, '.' + match[1])), `Missing deployed HTML asset: ${path} -> ${match[1]}`);
+  }
+}
+if (library.site && !library.noindex) {
+  for (const [source, target] of canonicalTargets) {
+    assert.ok(selfCanonicalPaths.has(target), `Non-canonical canonical target (chain): ${source} -> ${target}`);
+  }
+  for (const [source, targets] of alternateTargets) {
+    assert.ok(selfCanonicalPaths.has(source), `Non-canonical page emits hreflang: ${source}`);
+    for (const target of targets) {
+      assert.ok(selfCanonicalPaths.has(target), `Hreflang targets non-canonical page: ${source} -> ${target}`);
+      assert.ok(alternateTargets.get(target)?.has(source), `Non-reciprocal hreflang: ${source} -> ${target}`);
+    }
   }
 }
 const checked = new Map<string, { bytes: number; sha256: string }>();

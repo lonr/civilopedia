@@ -88,31 +88,109 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
       if (match) item.variants[target.profile.id] = match === item.path ? true : match;
     }
   }
-  const primaryProfiles: Record<Game, string> = { '5': 'brave-new-world', '6': 'gathering-storm', '7': 'antiquity' };
-  const fingerprint = (article: Article) => JSON.stringify([plain(article.title), article.chapters, article.facts, article.quotes]);
-  for (const dataset of datasets) {
-    if (dataset.profile.id === primaryProfiles[dataset.game]) continue;
-    const primary = datasets.find(other => other.game === dataset.game && other.profile.id === primaryProfiles[dataset.game]);
-    if (!primary) continue;
-    for (const [index, catalog] of dataset.catalogs.entries()) {
-      const primaryIndex = primary.profile.locales.findIndex(locale => locale.id === catalog.locale);
-      if (primaryIndex < 0) continue;
-      const primaryCatalog = primary.catalogs[primaryIndex];
-      const primaryArticles = primary.articles[primaryIndex];
-      for (const article of dataset.articles[index].values()) {
-        const match = variantPath(primaryArticles, article);
-        const primaryArticle = match ? primaryArticles.get(match) : undefined;
-        if (primaryArticle && fingerprint(article) === fingerprint(primaryArticle)) {
-          article.canonical = match === article.path ? true : match;
+  const profilePrecedence: Record<Game, readonly string[]> = {
+    '5': ['brave-new-world', 'gods-and-kings', 'base'],
+    '6': ['gathering-storm', 'rise-and-fall', 'standard'],
+    '7': ['antiquity', 'exploration', 'modern'],
+  };
+  const normalizeText = (text: string) => text.replace(/\s+/g, ' ').trim();
+  const fingerprint = (article: Article) => JSON.stringify([
+    plain(article.title),
+    article.chapters.map(chapter => ({
+      title: normalizeText(chapter.title),
+      subtitle: chapter.subtitle ? normalizeText(chapter.subtitle) : undefined,
+      paragraphs: chapter.paragraphs.map(normalizeText),
+      history: chapter.history,
+    })),
+    article.facts.map(box => ({
+      title: normalizeText(box.title),
+      rows: box.rows.map(row => ({
+        kind: row.kind,
+        text: normalizeText(row.text),
+        value: row.value ? normalizeText(row.value) : undefined,
+        target: row.target,
+        images: row.images?.length || undefined,
+        links: row.links?.map(link => ({
+          text: normalizeText(link.text),
+          detail: link.detail ? normalizeText(link.detail) : undefined,
+          target: link.target,
+        })),
+      })),
+    })),
+    article.quotes.map(quote => ({
+      text: normalizeText(quote.text),
+      author: quote.author ? normalizeText(quote.author) : undefined,
+    })),
+  ]);
+  const sectionFingerprint = (section: Dataset['catalogs'][number]['sections'][number]) => JSON.stringify([
+    plain(section.name),
+    section.items.map(item => [item.path, plain(item.name), plain(item.group)]),
+  ]);
+  for (const game of selected) {
+    const ordered = profilePrecedence[game]
+      .map(id => datasets.find(dataset => dataset.game === game && dataset.profile.id === id))
+      .filter((dataset): dataset is Dataset => !!dataset);
+    if (ordered.length < 2) continue;
+    const primaryProfile = ordered[0].profile.id;
+    const articleFingerprints = ordered.map(dataset =>
+      dataset.articles.map(articles => new Map([...articles].map(([path, article]) => [path, fingerprint(article)]))),
+    );
+    const sectionFingerprints = ordered.map(dataset =>
+      dataset.catalogs.map(catalog => new Map(catalog.sections.map(section => [section.id, sectionFingerprint(section)]))),
+    );
+    for (let i = 1; i < ordered.length; i++) {
+      const dataset = ordered[i];
+      for (const [index, catalog] of dataset.catalogs.entries()) {
+        for (const article of dataset.articles[index].values()) {
+          const articleFp = articleFingerprints[i][index].get(article.path)!;
+          for (let targetIdx = 0; targetIdx < i; targetIdx++) {
+            const target = ordered[targetIdx];
+            const targetLocaleIndex = target.profile.locales.findIndex(locale => locale.id === catalog.locale);
+            if (targetLocaleIndex < 0) continue;
+            const targetArticles = target.articles[targetLocaleIndex];
+            const match = variantPath(targetArticles, article);
+            const targetArticle = match ? targetArticles.get(match) : undefined;
+            if (!targetArticle || targetArticle.canonical) continue;
+            if (articleFp === articleFingerprints[targetIdx][targetLocaleIndex].get(match!)) {
+              article.canonical = target.profile.id === primaryProfile
+                ? (match === article.path ? true : match)
+                : (match === article.path ? { profile: target.profile.id } : { profile: target.profile.id, path: match });
+              break;
+            }
+          }
+        }
+        for (const section of catalog.sections) {
+          const sectionFp = sectionFingerprints[i][index].get(section.id)!;
+          for (let targetIdx = 0; targetIdx < i; targetIdx++) {
+            const target = ordered[targetIdx];
+            const targetLocaleIndex = target.profile.locales.findIndex(locale => locale.id === catalog.locale);
+            if (targetLocaleIndex < 0) continue;
+            const targetSection = target.catalogs[targetLocaleIndex].sections.find(other => other.id === section.id);
+            if (!targetSection || targetSection.canonical) continue;
+            if (sectionFp === sectionFingerprints[targetIdx][targetLocaleIndex].get(section.id)) {
+              section.canonical = target.profile.id === primaryProfile ? true : target.profile.id;
+              break;
+            }
+          }
         }
       }
-      for (const section of catalog.sections) {
-        const primarySection = primaryCatalog.sections.find(other => other.id === section.id);
-        if (!primarySection) continue;
-        if (plain(section.name) === plain(primarySection.name) &&
-          JSON.stringify(section.items.map(item => [item.path, plain(item.name), plain(item.group)])) ===
-          JSON.stringify(primarySection.items.map(item => [item.path, plain(item.name), plain(item.group)]))) {
-          section.canonical = true;
+      const localeIds = dataset.profile.locales.map(locale => locale.id);
+      for (const path of dataset.articles[0].keys()) {
+        const selfLocales = localeIds.filter((_, locIdx) => !dataset.articles[locIdx].get(path)?.canonical);
+        if (selfLocales.length > 0 && selfLocales.length < localeIds.length) {
+          for (let locIdx = 0; locIdx < localeIds.length; locIdx++) {
+            const article = dataset.articles[locIdx].get(path);
+            if (article && !article.canonical) article.alternateLocales = selfLocales;
+          }
+        }
+      }
+      for (const { id } of dataset.catalogs[0].sections) {
+        const selfLocales = localeIds.filter((_, locIdx) => !dataset.catalogs[locIdx].sections.find(section => section.id === id)?.canonical);
+        if (selfLocales.length > 0 && selfLocales.length < localeIds.length) {
+          for (let locIdx = 0; locIdx < localeIds.length; locIdx++) {
+            const section = dataset.catalogs[locIdx].sections.find(other => other.id === id);
+            if (section && !section.canonical) section.alternateLocales = selfLocales;
+          }
         }
       }
     }

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { homeHref, parseHomeLocale, type Library, type Page } from '../../src/app/model.ts';
+import { homeHref, href, parseHomeLocale, type Library, type Page } from '../../src/app/model.ts';
 import { articleDisplayTitle, pageDescription, pageTitle, truncateDescription } from '../../src/app/localization.ts';
 import { canonicalPathFor, pageMetadata } from '../../src/app/page-metadata.ts';
+import { loadDatasets } from '../../tools/data/load.ts';
 
 const library: Library = {
   version: 'abcdef0123456789',
@@ -20,6 +21,14 @@ const library: Library = {
           articles: 1,
           firstArticle: 'concepts/intro',
           locales: [{ id: 'en-US', name: 'English', shortProfileName: 'Gathering Storm' }, { id: 'fr-FR', name: 'Français', shortProfileName: 'Gathering Storm' }],
+          status: 'verified',
+        },
+        {
+          id: 'rise-and-fall',
+          name: 'Rise and Fall',
+          articles: 1,
+          firstArticle: 'concepts/intro',
+          locales: [{ id: 'en-US', name: 'English', shortProfileName: 'Rise and Fall' }, { id: 'fr-FR', name: 'Français', shortProfileName: 'Rise and Fall' }],
           status: 'verified',
         },
         {
@@ -106,4 +115,113 @@ test('titles, descriptions, canonicals, x-default, and JSON-LD differentiate gam
   };
   assert.equal(articleDisplayTitle(primaryPage), 'Warrior');
   assert.equal(articleDisplayTitle(introPage), 'Units — Introduction');
+});
+
+test('non-primary canonical targets and filtered alternateLocales keep canonicals and hreflang consistent', () => {
+  const baseArticle = {
+    path: 'units/unit-warrior', identity: 'Units/WARRIOR', title: 'Warrior', section: 'Units',
+    chapters: [{ title: 'Description', paragraphs: ['Ancient era melee unit.'] }],
+    facts: [], quotes: [], icons: {}, notices: [],
+  };
+  const secondaryDuplicate: Page = {
+    route: { game: '6', profile: 'standard', locale: 'en-US', section: 'units', id: 'unit-warrior' },
+    library,
+    catalog: { game: '6', profile: 'standard', locale: 'en-US', full: false, sections: [{ id: 'units', name: 'Units', count: 1, items: [] }] },
+    article: { ...baseArticle, canonical: { profile: 'rise-and-fall' } },
+    status: 200,
+  };
+  assert.equal(canonicalPathFor(secondaryDuplicate), '/civilization/6/rise-and-fall/en-US/units/unit-warrior/');
+  assert.deepEqual(pageMetadata(secondaryDuplicate).alternates, []);
+
+  const renamedSecondaryDuplicate: Page = {
+    ...secondaryDuplicate,
+    article: { ...baseArticle, canonical: { profile: 'rise-and-fall', path: 'units/unit-clubman' } },
+  };
+  assert.equal(canonicalPathFor(renamedSecondaryDuplicate), '/civilization/6/rise-and-fall/en-US/units/unit-clubman/');
+
+  const secondaryChapterDuplicate: Page = {
+    ...secondaryDuplicate,
+    route: { game: '6', profile: 'standard', locale: 'en-US', section: 'units', id: '' },
+    catalog: { game: '6', profile: 'standard', locale: 'en-US', full: false, sections: [{ id: 'units', name: 'Units', canonical: 'rise-and-fall', count: 1, items: [] }] },
+    article: null,
+  };
+  assert.equal(canonicalPathFor(secondaryChapterDuplicate), '/civilization/6/rise-and-fall/en-US/units/');
+  assert.deepEqual(pageMetadata(secondaryChapterDuplicate).alternates, []);
+
+  const partialLocaleSelf: Page = {
+    ...secondaryDuplicate,
+    route: { game: '6', profile: 'rise-and-fall', locale: 'fr-FR', section: 'units', id: 'unit-warrior' },
+    article: { ...baseArticle, alternateLocales: ['fr-FR'] },
+  };
+  assert.deepEqual(pageMetadata(partialLocaleSelf).alternates, [
+    { locale: 'fr-FR', url: 'https://civilopedia.app/civilization/6/rise-and-fall/fr-FR/units/unit-warrior/' },
+  ]);
+});
+
+test('dataset canonicalization normalizes whitespace and sprites, deduplicates non-primary profiles, and keeps hreflang reciprocal', async () => {
+  const datasets = await loadDatasets('all');
+  const articleAt = (game: string, profile: string, locale: string, path: string) => {
+    const dataset = datasets.find(row => row.game === game && row.profile.id === profile)!;
+    const index = dataset.profile.locales.findIndex(item => item.id === locale);
+    return dataset.articles[index].get(path)!;
+  };
+
+  // Civ V sprite-sheet coordinate/hash differences no longer block primary canonicalization.
+  assert.equal(articleAt('5', 'gods-and-kings', 'en-US', 'technologies/tech-agriculture').canonical, true);
+  // Civ VII trailing-space differences no longer block primary canonicalization.
+  assert.equal(articleAt('7', 'exploration', 'en-US', 'ages/ages-1').canonical, true);
+  // Civ VII identical non-primary Age articles canonicalize to Exploration rather than staying duplicated.
+  assert.deepEqual(articleAt('7', 'modern', 'en-US', 'buildings/building-academy').canonical, { profile: 'exploration' });
+  assert.deepEqual(articleAt('7', 'modern', 'en-US', 'wonders/wonder-angkor-wat').canonical, { profile: 'exploration' });
+  // Genuine inline icon differences are preserved as self-canonical.
+  assert.equal(articleAt('7', 'exploration', 'en-US', 'map/resource-clay').canonical, undefined);
+
+  // Every canonical target is self-canonical (no chains) and every hreflang cluster is canonical and reciprocal.
+  const testLibrary: Library = {
+    version: '0000000000000000',
+    site: 'https://civilopedia.app',
+    noindex: false,
+    downloads: {},
+    games: (['7', '6', '5'] as const).map(id => {
+      const profiles = datasets.filter(row => row.game === id).map(row => row.profile);
+      if (id !== '7') profiles.reverse();
+      return { id, name: `Civilization ${id}`, profiles };
+    }),
+  };
+  const selfCanonical = new Set<string>();
+  const nonSelfCanonical = new Map<string, string>();
+  const alternatesByPath = new Map<string, Set<string>>();
+  for (const dataset of datasets) {
+    for (const [index, catalog] of dataset.catalogs.entries()) {
+      for (const section of catalog.sections) {
+        const route = { game: dataset.game, profile: dataset.profile.id, locale: catalog.locale, section: section.id, id: '' };
+        const path = href(route);
+        const meta = pageMetadata({ route, library: testLibrary, catalog, article: null, status: 200 });
+        const canonicalPath = new URL(meta.canonical!).pathname;
+        if (canonicalPath === path) selfCanonical.add(path);
+        else nonSelfCanonical.set(path, canonicalPath);
+        if (meta.alternates.length) alternatesByPath.set(path, new Set(meta.alternates.map(alt => new URL(alt.url).pathname)));
+      }
+      for (const article of dataset.articles[index].values()) {
+        const [section, id] = article.path.split('/');
+        const route = { game: dataset.game, profile: dataset.profile.id, locale: catalog.locale, section, id };
+        const path = href(route);
+        const meta = pageMetadata({ route, library: testLibrary, catalog, article, status: 200 });
+        const canonicalPath = new URL(meta.canonical!).pathname;
+        if (canonicalPath === path) selfCanonical.add(path);
+        else nonSelfCanonical.set(path, canonicalPath);
+        if (meta.alternates.length) alternatesByPath.set(path, new Set(meta.alternates.map(alt => new URL(alt.url).pathname)));
+      }
+    }
+  }
+  for (const [source, target] of nonSelfCanonical) {
+    assert.ok(selfCanonical.has(target), `Canonical chain: ${source} -> ${target}`);
+  }
+  for (const [source, targets] of alternatesByPath) {
+    assert.ok(selfCanonical.has(source), `Non-canonical page emits hreflang: ${source}`);
+    for (const target of targets) {
+      assert.ok(selfCanonical.has(target), `Hreflang targets non-canonical page: ${source} -> ${target}`);
+      assert.ok(alternatesByPath.get(target)?.has(source), `Non-reciprocal hreflang: ${source} -> ${target}`);
+    }
+  }
 });

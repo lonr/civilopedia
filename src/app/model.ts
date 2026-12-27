@@ -8,8 +8,9 @@ export const wikipediaVariants: Partial<Record<string, 'zh-cn' | 'zh-hk'>> = {
 export type Route = { game: Game; profile: string; locale: string; section: string; id: string };
 export type Image = { src: string; cell?: number; x?: number; y?: number; width?: number; height?: number };
 export type Fact = { kind: 'text' | 'header' | 'separator' | 'icons'; text: string; value?: string; target?: string; images?: Image[]; links?: { text: string; detail?: string; target?: string; image?: Image }[] };
+export type ArticleCanonical = true | string | { profile: string; path?: string };
 export type Article = {
-  path: string; identity: string; title: string; section: string; canonical?: true | string;
+  path: string; identity: string; title: string; section: string; canonical?: ArticleCanonical; alternateLocales?: string[];
   chapters: { title: string; subtitle?: string; paragraphs: string[]; history?: true }[];
   facts: { title: string; rows: Fact[] }[]; quotes: { text: string; author?: string }[];
   portrait?: Image; portraitChoices?: Image[]; icons: Record<string, Image>; notices: string[];
@@ -22,7 +23,7 @@ export type UiStrings = typeof english.messages;
 export type Catalog = {
   game: Game; profile: string; locale: string; full: boolean;
   messages?: UiStrings;
-  sections: { id: string; name: string; canonical?: true; icon?: Image; count: number; items: Item[] }[];
+  sections: { id: string; name: string; canonical?: true | string; alternateLocales?: string[]; icon?: Image; count: number; items: Item[] }[];
 };
 export type NativeUi = { brand?: string; ruleset?: string };
 export type Profile = { id: string; name: string; articles: number; firstArticle?: string; locales: { id: string; name: string; profileName?: string; shortProfileName?: string; firstArticle?: string; ui?: NativeUi }[]; status: 'verified' | 'pilot' };
