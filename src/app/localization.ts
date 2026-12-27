@@ -69,20 +69,25 @@ export function pageHeading(page: Page, messages = pageMessages(page)): string {
   return messages.brand;
 }
 
+export function articleDisplayTitle(page: Page, messages = pageMessages(page)): string {
+  let heading = plain(pageHeading(page, messages));
+  if (page.route && page.article) {
+    if (page.route.section !== 'concepts' && /(^|-)intro$/.test(page.route.id)) {
+      const chapter = plain(page.article.section);
+      if (chapter && chapter !== heading) heading = `${chapter} — ${heading}`;
+    } else if (page.route.section === 'concepts' && /-1$/.test(page.route.id)) {
+      const group = plain(page.catalog?.sections.find(section => section.id === page.route!.section)?.items.find(item => item.path === page.article!.path)?.group ?? '');
+      if (group && group !== heading) heading = `${group} — ${heading}`;
+    }
+  }
+  return heading;
+}
+
 export function pageTitle(page: Page): string {
   const messages = pageMessages(page);
   if (page.status === 404) return `${plain(pageHeading(page, messages))} · ${messages.brand}`;
   if (page.route) {
-    let heading = plain(pageHeading(page, messages));
-    if (page.article) {
-      if (page.route.section !== 'concepts' && /(^|-)intro$/.test(page.route.id)) {
-        const chapter = plain(page.article.section);
-        if (chapter && chapter !== heading) heading = `${chapter} — ${heading}`;
-      } else if (page.route.section === 'concepts' && /-1$/.test(page.route.id)) {
-        const group = plain(page.catalog?.sections.find(section => section.id === page.route!.section)?.items.find(item => item.path === page.article!.path)?.group ?? '');
-        if (group && group !== heading) heading = `${group} — ${heading}`;
-      }
-    }
+    const heading = articleDisplayTitle(page, messages);
     const parts = [heading];
     if (!page.article && page.route.section) parts.push(messages.articles);
     const context = routeContext(page);

@@ -83,7 +83,8 @@
     "chapterMissing": "This chapter does not exist.",
     "matchingArticles": "{count} matching articles",
     "articleCount": "{count} articles",
-    "fileCount": "{count} files"
+    "fileCount": "{count} files",
+    "continueReading": "Continue: {title}"
   },
   "article": {
     "promotionClasses": "Promotion classes",

@@ -83,7 +83,8 @@
     "chapterMissing": "Este capítulo no existe.",
     "matchingArticles": "Resultados: {count}",
     "articleCount": "Artículos: {count}",
-    "fileCount": "Archivos: {count}"
+    "fileCount": "Archivos: {count}",
+    "continueReading": "Continuar: {title}"
   },
   "article": {
     "precedingPromotions": "Ascensos anteriores",

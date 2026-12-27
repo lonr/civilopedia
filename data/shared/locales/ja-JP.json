@@ -83,7 +83,8 @@
     "chapterMissing": "この章は存在しません。",
     "matchingArticles": "一致する記事 {count} 件",
     "articleCount": "記事 {count} 件",
-    "fileCount": "{count} ファイル"
+    "fileCount": "{count} ファイル",
+    "continueReading": "続きを読む：{title}"
   },
   "article": {
     "precedingPromotions": "前提となるレベルアップ",

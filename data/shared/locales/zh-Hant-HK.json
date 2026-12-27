@@ -83,7 +83,8 @@
     "chapterMissing": "此章節不存在。",
     "matchingArticles": "{count} 個符合的條目",
     "articleCount": "{count} 個條目",
-    "fileCount": "{count} 個檔案"
+    "fileCount": "{count} 個檔案",
+    "continueReading": "繼續閱讀：{title}"
   },
   "article": {
     "promotionClasses": "晋升类别",

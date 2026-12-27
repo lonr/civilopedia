@@ -1,7 +1,7 @@
 import { createSignal, createMemo, createUniqueId, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
 import { href, articleHref, editionStartHref, homeHref, parsePwaLaunch, thirdPartyNotices, libraryLocales, pageLocale, parseHomeLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, wikipediaVariants, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
-import { formatCount, gameName, pageHeading, pageMessages, profileName } from './app/localization';
+import { articleDisplayTitle, formatCount, gameName, pageHeading, pageMessages, profileName } from './app/localization';
 import { browserLocale } from './app/language-preference';
 import { updatePageMetadata } from './app/page-metadata';
 import RichText, { GameImage, RichTextBlocks } from './app/RichText';
@@ -112,7 +112,9 @@ function json<T>(url: string, init?: RequestInit): Promise<T> {
 type ChooseArticle = (catalog: Catalog, route: Route) => Route;
 const lastPageKey = 'civilopedia:last-page';
 const legacyLastArticleKey = 'civilopedia:last-article';
+const lastVisitedArticleKey = 'civilopedia:last-visited-article';
 const languagePreferenceKey = 'civilopedia:language';
+type LastVisitedArticle = { path: string; title: string };
 async function readEdition(version: string, route: Route, chooseArticle?: ChooseArticle) {
   const base = contentBase({ version }, route);
   const catalog = await json<Catalog>(base + '/catalog.json');
@@ -232,6 +234,7 @@ export default function App() {
   const homeOptions = [...homeLocales.values()];
   const [savedLocale, setSavedLocale] = createSignal<string>();
   const [systemLocale, setSystemLocale] = createSignal('en-US');
+  const [lastVisited, setLastVisited] = createSignal<LastVisitedArticle>();
   const preferredLocale = () => savedLocale() ?? systemLocale();
   const homeLink = () => homeHref(route() && hydrated() ? preferredLocale() : locale());
   const localeFor = (edition: Profile, desired: string) =>
@@ -241,6 +244,17 @@ export default function App() {
       const stored = localStorage.getItem(languagePreferenceKey);
       if (stored && homeLocales.has(stored)) return stored;
     } catch { /* Use the browser language when storage is blocked. */ }
+  }
+  function storedLastVisited(): LastVisitedArticle | undefined {
+    try {
+      const raw = localStorage.getItem(lastVisitedArticleKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (typeof parsed?.path === 'string' && typeof parsed?.title === 'string' && parsed.title.trim()) {
+        const article = parseRoute(parsed.path);
+        if (article?.id && profileFor(library(), article)) return { path: parsed.path, title: parsed.title.trim() };
+      }
+    } catch { /* Home remains available without storage. */ }
   }
   function rememberLanguage(language: string) {
     setSavedLocale(language);
@@ -379,8 +393,21 @@ export default function App() {
     try {
       localStorage.setItem(key, path);
       localStorage.setItem(profileVisitKey(target.game), target.profile);
-      if (visited.article) localStorage.setItem(lastPageKey, path);
-    } catch { /* Keep the in-memory copy. */ }
+      if (visited.article) {
+        localStorage.setItem(lastPageKey, path);
+        const title = articleDisplayTitle(visited);
+        if (title) {
+          const record = { path, title };
+          setLastVisited(record);
+          localStorage.setItem(lastVisitedArticleKey, JSON.stringify(record));
+        }
+      }
+    } catch {
+      if (visited.article) {
+        const title = articleDisplayTitle(visited);
+        if (title) setLastVisited({ path, title });
+      }
+    }
   }
   function lastArticle(): Route | undefined {
     let path = '';
@@ -405,6 +432,16 @@ export default function App() {
   function editionDestination(target: Route, edition?: Profile) {
     const last = hydrated() && lastEditionRoute(target);
     return last ? href(last) : editionStartHref(target, edition);
+  }
+  function editionResumeTitle(target: Route): string | undefined {
+    if (!hydrated()) return;
+    const last = lastVisited();
+    if (!last) return;
+    const article = parseRoute(last.path);
+    if (!article?.id || packId(article) !== packId(target)) return;
+    const editionLast = lastEditionRoute(target);
+    if (!editionLast || href(editionLast) !== last.path) return;
+    return last.title;
   }
   function translatedArticle(catalog: Catalog, target: Route, identity?: string): Route {
     const section = catalog.sections.find(row => row.id === target.section);
@@ -618,16 +655,25 @@ export default function App() {
     narrow.addEventListener('change', updateLayout);
     const detectSystemLocale = () => browserLocale(navigator.languages?.length ? navigator.languages : [navigator.language], homeLocales.keys());
     const updateSystemLocale = () => setSystemLocale(detectSystemLocale());
-    const updateStoredLocale = (event: StorageEvent) => {
+    const updateStoredPreferences = (event: StorageEvent) => {
       if (event.key === languagePreferenceKey || event.key === null) setSavedLocale(storedLocale());
+      if (event.key === null) visitedEditions.clear();
+      else if (event.key.startsWith('civilopedia:last-visited:')) {
+        if (event.newValue === null) visitedEditions.delete(event.key);
+        else visitedEditions.set(event.key, event.newValue);
+      }
+      if (event.key === lastVisitedArticleKey || event.key === null || event.key.startsWith('civilopedia:last-visited:')) {
+        setLastVisited(storedLastVisited());
+      }
     };
     const detectedLocale = detectSystemLocale();
     const stored = storedLocale();
     const startupLocale = stored ?? detectedLocale;
     setSystemLocale(detectedLocale);
     setSavedLocale(stored);
+    setLastVisited(storedLastVisited());
     addEventListener('languagechange', updateSystemLocale);
-    addEventListener('storage', updateStoredLocale);
+    addEventListener('storage', updateStoredPreferences);
     setHydrated(true); setOnline(navigator.onLine);
     const initialUrl = new URL(location.href);
     const pwaLaunch = parsePwaLaunch(initialUrl);
@@ -701,41 +747,53 @@ export default function App() {
     const originalRestoration = history.scrollRestoration;
     entry = renderedEntry = currentHistoryEntry(history.state);
     document.addEventListener('click', click); addEventListener('popstate', pop); history.scrollRestoration = 'manual';
+    const clearPwaLaunch = () => { delete document.documentElement.dataset.pwaLaunch; };
+    const finishPwaLaunch = () => { requestAnimationFrame(clearPwaLaunch); };
     const launchHome = async (language: string, unavailable = false) => {
-      const launched = navigate(new URL(homeHref(language), location.origin), 'launch');
-      const request = ticket;
-      if (await launched && request === ticket && unavailable && !navigator.onLine) setOfflineLaunchFallback(true);
+      try {
+        const launched = navigate(new URL(homeHref(language), location.origin), 'launch');
+        const request = ticket;
+        if (await launched && request === ticket && unavailable && !navigator.onLine) setOfflineLaunchFallback(true);
+      } finally {
+        finishPwaLaunch();
+      }
     };
     if (pwaLaunch) {
       const target = pwaLaunch.game ? gameRoute(pwaLaunch.game, startupLocale, previous) : previous;
       if (target) {
         const launched = navigate(new URL(href(target), location.origin), 'launch', 0, undefined, { resume: !!pwaLaunch.game });
         const request = ticket;
-        void launched.then(ok => { if (!ok && request === ticket) void launchHome(preferredLocale(), true); });
+        void launched.then(ok => {
+          if (ok || request !== ticket) finishPwaLaunch();
+          else void launchHome(preferredLocale(), true);
+        }, finishPwaLaunch);
       } else void launchHome(startupLocale);
-    } else if (initialUrl.pathname === '/') {
-      initialUrl.pathname = homeHref(requestedHomeLocale(initialUrl, startupLocale));
-      // The root path alone is a language-neutral entry point.
-      if (initialUrl.searchParams.has('lang') && initialUrl.searchParams.get('lang') !== 'en-US') initialUrl.searchParams.delete('lang');
-      if (page().offline || initialUrl.href !== location.href || parseHomeLocale(initialUrl.pathname, homeLocales) !== locale()) {
+    } else {
+      clearPwaLaunch();
+      if (initialUrl.pathname === '/') {
+        initialUrl.pathname = homeHref(requestedHomeLocale(initialUrl, startupLocale));
+        // The root path alone is a language-neutral entry point.
+        if (initialUrl.searchParams.has('lang') && initialUrl.searchParams.get('lang') !== 'en-US') initialUrl.searchParams.delete('lang');
+        if (page().offline || initialUrl.href !== location.href || parseHomeLocale(initialUrl.pathname, homeLocales) !== locale()) {
+          void navigate(initialUrl, 'replace', history.state?.scroll ?? 0);
+        }
+      } else if (page().offline) {
         void navigate(initialUrl, 'replace', history.state?.scroll ?? 0);
+      } else if (route()) {
+        const request = ticket, url = new URL(location.href);
+        const target = route()!;
+        void withEdition(library(), target, false, version =>
+          json<Catalog>(contentBase({ version }, target) + '/catalog.json', { priority: 'low' } as RequestInit)).then(catalog => {
+          if (request === ticket) setPage({ ...page(), catalog });
+        }).catch(failure => {
+          if (request !== ticket) return;
+          const problem = uiError(failure, 'loadFailed');
+          retryNavigation = problem.key === 'releaseChanged'
+            ? () => location.reload()
+            : () => void navigate(url, 'replace', 'preserve');
+          setError(problem);
+        });
       }
-    } else if (page().offline) {
-      void navigate(initialUrl, 'replace', history.state?.scroll ?? 0);
-    } else if (route()) {
-      const request = ticket, url = new URL(location.href);
-      const target = route()!;
-      void withEdition(library(), target, false, version =>
-        json<Catalog>(contentBase({ version }, target) + '/catalog.json', { priority: 'low' } as RequestInit)).then(catalog => {
-        if (request === ticket) setPage({ ...page(), catalog });
-      }).catch(failure => {
-        if (request !== ticket) return;
-        const problem = uiError(failure, 'loadFailed');
-        retryNavigation = problem.key === 'releaseChanged'
-          ? () => location.reload()
-          : () => void navigate(url, 'replace', 'preserve');
-        setError(problem);
-      });
     }
     if (import.meta.env.DEV && 'serviceWorker' in navigator) {
       // Retire a worker left by previews that previously shared the dev origin.
@@ -775,7 +833,8 @@ export default function App() {
       removeEventListener('online', connection); removeEventListener('offline', connection);
       removeEventListener('pagehide', chapterState.saveBrowseList);
       removeEventListener('languagechange', updateSystemLocale);
-      removeEventListener('storage', updateStoredLocale);
+      removeEventListener('storage', updateStoredPreferences);
+      clearPwaLaunch();
       workers?.removeEventListener('controllerchange', reportRelease);
       narrow.removeEventListener('change', updateLayout);
       removeEventListener('scroll', dismissTooltips, true); removeEventListener('resize', dismissTooltips);
@@ -882,9 +941,13 @@ export default function App() {
                 const target = () => ({ game: game.id, profile: edition.id, locale: language(), section: '', id: '' });
                 const name = () => profileName(edition, language());
                 const destination = () => editionDestination(target(), edition);
-                return <li class="edition-row"><a href={destination()} data-home-edition="">
+                const resumedTitle = () => editionResumeTitle(target());
+                const continueParts = () => ui('continueReading').split('{title}');
+                return <li class="edition-row"><a href={destination()} data-home-edition="" data-last-visited={resumedTitle() ? '' : undefined}>
                   <span lang={language()}>{name()}</span>
-                  <small class="edition-stats">{countLabel('articleCount', edition.articles)} · {countLabel('languageCount', edition.locales.length)}</small>
+                  <Show when={resumedTitle()} fallback={<small class="edition-stats">{countLabel('articleCount', edition.articles)} · {countLabel('languageCount', edition.locales.length)}</small>}>
+                    {title => <small class="edition-stats edition-resume">{continueParts()[0]}<span lang={language()}>{title()}</span>{continueParts()[1] ?? ''}</small>}
+                  </Show>
                 </a></li>;
               }}</For></ul>
             </article>}</For></div>

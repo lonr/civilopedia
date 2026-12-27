@@ -107,6 +107,7 @@ const shortcuts = library.games.map(game => {
 });
 json('/manifest.webmanifest', {
   id: '/', lang: manifestLanguage, start_url: pwaStartHref, scope: '/', display: 'standalone',
+  launch_handler: { client_mode: ['focus-existing', 'auto'] },
   name: manifestDefault.names.app, name_localized: appNames,
   short_name: manifestDefault.names.app, short_name_localized: appNames,
   description: manifestDefault.messages.metaDescription,

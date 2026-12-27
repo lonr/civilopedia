@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { homeHref, parseHomeLocale, type Library, type Page } from '../../src/app/model.ts';
-import { pageDescription, pageTitle, truncateDescription } from '../../src/app/localization.ts';
+import { articleDisplayTitle, pageDescription, pageTitle, truncateDescription } from '../../src/app/localization.ts';
 import { canonicalPathFor, pageMetadata } from '../../src/app/page-metadata.ts';
 
 const library: Library = {
@@ -98,4 +98,12 @@ test('titles, descriptions, canonicals, x-default, and JSON-LD differentiate gam
   };
   assert.equal(pageTitle(chapterPage), 'Units · Articles · Civilization VI (Gathering Storm) · Civilopedia');
   assert.ok(pageDescription(chapterPage).includes('145 articles'));
+
+  const introPage: Page = {
+    ...primaryPage,
+    route: { game: '6', profile: 'gathering-storm', locale: 'en-US', section: 'units', id: 'units-intro' },
+    article: { ...primaryPage.article!, path: 'units/units-intro', title: 'Introduction', section: 'Units' },
+  };
+  assert.equal(articleDisplayTitle(primaryPage), 'Warrior');
+  assert.equal(articleDisplayTitle(introPage), 'Units — Introduction');
 });

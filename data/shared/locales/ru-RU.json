@@ -83,7 +83,8 @@
     "chapterMissing": "Такого раздела нет.",
     "matchingArticles": "Результаты поиска: {count}",
     "articleCount": "Статей: {count}",
-    "fileCount": "Файлов: {count}"
+    "fileCount": "Файлов: {count}",
+    "continueReading": "Продолжить: {title}"
   },
   "article": {
     "precedingPromotions": "Предыдущие повышения",

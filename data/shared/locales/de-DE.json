@@ -83,7 +83,8 @@
     "chapterMissing": "Dieses Kapitel existiert nicht.",
     "matchingArticles": "Suchergebnisse: {count}",
     "articleCount": "Artikel: {count}",
-    "fileCount": "Dateien: {count}"
+    "fileCount": "Dateien: {count}",
+    "continueReading": "Weiterlesen: {title}"
   },
   "article": {
     "precedingPromotions": "Vorherige Beförderungen",

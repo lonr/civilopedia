@@ -52,6 +52,7 @@ body::before {
   background-image: var(--page-background);
   pointer-events: none;
 }
+html[data-pwa-launch] .app { visibility: hidden; }
 .settings-dialog {
   scrollbar-color: auto;
   background-color: var(--page-color);
@@ -549,6 +550,7 @@ h1 { font-weight: bold; color: #ffe6aa; }
   overflow-wrap: anywhere;
 }
 .game-editions { margin: 3px 0 0; padding: 0; list-style: none; }
+.edition-row, .edition-row a { min-inline-size: 0; }
 .edition-row a {
   display: flex;
   flex-direction: column;
@@ -562,6 +564,13 @@ h1 { font-weight: bold; color: #ffe6aa; }
   overflow-wrap: anywhere;
 }
 .edition-stats { color: #b8cdde; font-size: .8125rem; }
+.edition-resume {
+  color: var(--gold);
+  max-inline-size: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 @media (max-width: 850px) {
   .landing:has(.game-grid) main { padding: 6px 14px 0; }
   .app:not([data-game]) .brand-subtitle { display: none; }
