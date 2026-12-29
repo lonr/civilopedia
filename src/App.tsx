@@ -1,7 +1,7 @@
 import { createSignal, createMemo, createUniqueId, onSettled, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
 import { href, articleHref, editionStartHref, homeHref, parsePwaLaunch, thirdPartyNotices, libraryLocales, pageLocale, parseHomeLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, wikipediaVariants, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
-import { articleDisplayTitle, formatCount, gameName, pageHeading, pageMessages, profileName } from './app/localization';
+import { adjacentEntryName, articleDisplayTitle, formatCount, gameName, pageHeading, pageMessages, profileName } from './app/localization';
 import { browserLocale } from './app/language-preference';
 import { updatePageMetadata } from './app/page-metadata';
 import RichText, { GameImage, RichTextBlocks } from './app/RichText';
@@ -353,16 +353,6 @@ export default function App() {
     return (currentGame()?.profiles ?? []).filter(edition => edition.id !== target.profile && !!catalogVariantPath(item, edition.id));
   });
   const itemLink = (path: string) => articleHref(route()!, path);
-  function adjacentEntryName(entry: { path: string; name: string }) {
-    const name = plain(entry.name);
-    const [sectionId, id] = entry.path.split('/');
-    const current = route();
-    if (sectionId === current?.section || current?.game === '5') return name;
-    // Concepts uses its intro route for the distinct Getting Started title.
-    if (sectionId === 'concepts' || !/(^|-)intro$/.test(id)) return name;
-    const chapter = plain(page().catalog?.sections.find(section => section.id === sectionId)?.name ?? '');
-    return chapter && chapter !== name ? `${chapter} — ${name}` : name;
-  }
   // Chapter overview routes are reserved for future trees and other chapter tools.
   const chapterLink = (section: Catalog['sections'][number]) => section.items[0] ? itemLink(section.items[0].path) : href({ ...route()!, section: section.id, id: '' });
   function chapterArticle(section: Catalog['sections'][number], target: Route): Route {
@@ -1020,13 +1010,13 @@ export default function App() {
               <Show when={adjacent().previous}>{entry => (
                 <a rel="prev" href={itemLink(entry().path)}>
                   <span class="entry-direction"><span aria-hidden="true">← </span>{ui('previousEntry')}</span>
-                  <EntryLabel name={adjacentEntryName(entry())} portrait={entry().portrait} />
+                  <EntryLabel name={adjacentEntryName(entry(), page().catalog)} portrait={entry().portrait} />
                 </a>
               )}</Show>
               <Show when={adjacent().next}>{entry => (
                 <a rel="next" href={itemLink(entry().path)}>
                   <span class="entry-direction">{ui('nextEntry')}<span aria-hidden="true"> →</span></span>
-                  <EntryLabel name={adjacentEntryName(entry())} portrait={entry().portrait} />
+                  <EntryLabel name={adjacentEntryName(entry(), page().catalog)} portrait={entry().portrait} />
                 </a>
               )}</Show>
             </nav>

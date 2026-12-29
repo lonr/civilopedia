@@ -44,6 +44,34 @@ async function checkEntryIcon(link: Locator, portrait?: Image) {
     assert.equal(await icon.getAttribute('src'), portrait.src);
   }
 }
+async function checkReadingLabels() {
+  const tab = await context.browser()!.newPage({ viewport: { width: 320, height: 568 } });
+  const base = origin + '/civilization/6/gathering-storm/en-US/';
+  try {
+    for (const [path, title] of [
+      ['civilizations/civilizations-intro/', 'Civilizations — Introduction'],
+      ['civilizations/leaders-intro/', 'Leaders — Introduction'],
+      ['concepts/victory-1/', 'Victory and Defeat — Introduction'],
+    ]) {
+      await tab.goto(base + path);
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      await tab.locator('.brand-seal').click();
+      await tab.waitForURL(origin + '/');
+      const resume = tab.locator('.edition-resume');
+      assert.equal(await resume.innerText(), 'Continue: ' + title);
+      assert.ok(await resume.evaluate(el => el.scrollWidth <= el.clientWidth));
+    }
+    await tab.locator('a[data-last-visited]').click();
+    await tab.waitForURL(base + 'concepts/victory-1/');
+    const adjacent = tab.locator('.adjacent-entries .entry-label-text');
+    assert.deepEqual(await adjacent.allTextContents(), ['Tourism — Cultural Dominance', 'Victory and Defeat — Domination Victory']);
+    await tab.locator('.adjacent-entries a[rel="next"]').click();
+    await tab.waitForURL(base + 'concepts/victory-2/');
+    assert.equal(await adjacent.first().innerText(), 'Victory and Defeat — Introduction');
+  } finally {
+    await tab.close();
+  }
+}
 async function checkStaticEditionLinks() {
   const scriptless = await context.browser()!.newContext({ javaScriptEnabled: false });
   try {
@@ -795,6 +823,8 @@ async function checkLocalizedInterfaces(tab: import('playwright-core').Page) {
 try {
   await checkStaticEditionLinks();
   if (paths.target === 'all' || game === '6') {
+    await checkReadingLabels();
+    checks.push('Continue and adjacent links distinguish VI introductions by their destination group');
     await checkStaticNavigation(context.browser()!, origin);
     checks.push('Before hydration, chapter links reach the static index, controls match their capabilities, and the enhanced picker preserves focus and Back');
     await checkClosedGroupArtwork();

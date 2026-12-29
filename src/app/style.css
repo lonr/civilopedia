@@ -564,13 +564,7 @@ h1 { font-weight: bold; color: #ffe6aa; }
   overflow-wrap: anywhere;
 }
 .edition-stats { color: #b8cdde; font-size: .8125rem; }
-.edition-resume {
-  color: var(--gold);
-  max-inline-size: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.edition-resume { color: var(--gold); max-inline-size: 100%; }
 @media (max-width: 850px) {
   .landing:has(.game-grid) main { padding: 6px 14px 0; }
   .app:not([data-game]) .brand-subtitle { display: none; }

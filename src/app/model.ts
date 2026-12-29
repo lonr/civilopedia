@@ -16,8 +16,8 @@ export type Article = {
   portrait?: Image; portraitChoices?: Image[]; icons: Record<string, Image>; notices: string[];
   wikipedia?: { title: string; displayTitle?: string; href: string; language: string; fallback?: true };
 };
-export type Item = { path: string; identity: string; name: string; group: string; variants: Partial<Record<string, true | string>>; portrait?: Image };
-type AdjacentEntry = Pick<Item, 'path' | 'name' | 'portrait'>;
+export type Item = { path: string; identity: string; name: string; group: string; displayName?: string; variants: Partial<Record<string, true | string>>; portrait?: Image };
+export type AdjacentEntry = Pick<Item, 'path' | 'name' | 'group' | 'displayName' | 'portrait'>;
 export type AdjacentEntries = { previous?: AdjacentEntry; next?: AdjacentEntry };
 export type UiStrings = typeof english.messages;
 export type Catalog = {
@@ -98,10 +98,9 @@ export function adjacentEntries(catalog: Catalog, route: Route): AdjacentEntries
   const previous = items[index - 1] ?? sections.slice(0, sectionIndex).findLast(section => section.items.length)?.items.at(-1);
   const next = items[index + 1] ?? sections.slice(sectionIndex + 1).find(section => section.items.length)?.items[0];
   if (!previous && !next) return;
-  return {
-    previous: previous && { path: previous.path, name: previous.name, portrait: previous.portrait },
-    next: next && { path: next.path, name: next.name, portrait: next.portrait },
-  };
+  // The destination may be outside the catalog slice sent with a static page.
+  const entry = ({ path, name, group, displayName, portrait }: Item): AdjacentEntry => ({ path, name, group, displayName, portrait });
+  return { previous: previous && entry(previous), next: next && entry(next) };
 }
 export const packId = (route: Route) => [route.game, route.profile, route.locale].join('/');
 export function catalogVariantPath(item: Pick<Item, 'path' | 'variants'>, profile: string): string | undefined {

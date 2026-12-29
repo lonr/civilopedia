@@ -1,10 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadDatasets } from '../../tools/data/load.ts';
+import { adjacentEntryName } from '../../src/app/localization.ts';
 import { indexCatalog, searchCatalog } from '../../src/app/search.ts';
 
-test('native chapter order and standalone introductions survive all catalog adapters and locales', async () => {
+test('all catalogs retain native order, standalone introductions and distinct navigation labels', async () => {
   for (const dataset of await loadDatasets()) for (const catalog of dataset.catalogs) {
+    const items = catalog.sections.flatMap(section => section.items);
+    const edition = [catalog.game, catalog.profile, catalog.locale].join('/');
+    assert.equal(new Set(items.map(item => item.displayName ?? item.name)).size, items.length, edition);
+    assert.equal(new Set(items.map(item => adjacentEntryName(item, catalog))).size, items.length, edition);
     const concepts = catalog.sections.find(section => section.id === 'concepts')!;
     const paths = concepts.items.map(item => item.path);
     if (dataset.game === '7') {
@@ -24,6 +29,11 @@ test('native chapter order and standalone introductions survive all catalog adap
         }
       }
     } else if (dataset.game === '6') {
+      if (catalog.locale === 'en-US') {
+        assert.equal(items.find(item => item.path === 'concepts/citystates-1')?.displayName, 'Concepts / City-States — Introduction');
+        assert.equal(items.find(item => item.path === 'citystates/intro')?.displayName, 'City-States — Introduction');
+        assert.equal(items.find(item => item.path === 'units/unit-warrior')?.displayName, undefined);
+      }
       assert.equal(paths[0], 'concepts/intro');
       assert.ok(paths.indexOf('concepts/cities-1') < paths.indexOf('concepts/cities-2'));
       assert.ok(paths.indexOf('concepts/cities-2') < paths.indexOf('concepts/cities-3'));

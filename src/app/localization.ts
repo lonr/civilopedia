@@ -1,5 +1,6 @@
 import english from '../../data/shared/locales/en-US.json' with { type: 'json' };
-import { plain, profileFor, type Library, type NativeUi, type Page, type Profile, type UiStrings } from './model.ts';
+import { isIntroPath } from './chapter-overview.ts';
+import { plain, profileFor, type AdjacentEntry, type Catalog, type Library, type NativeUi, type Page, type Profile, type UiStrings } from './model.ts';
 
 export function formatCount(template: string, count: number, locale = 'en-US'): string {
   return template.replace('{count}', new Intl.NumberFormat(locale).format(count));
@@ -69,18 +70,34 @@ export function pageHeading(page: Page, messages = pageMessages(page)): string {
   return messages.brand;
 }
 
-export function articleDisplayTitle(page: Page, messages = pageMessages(page)): string {
-  let heading = plain(pageHeading(page, messages));
-  if (page.route && page.article) {
-    if (page.route.section !== 'concepts' && /(^|-)intro$/.test(page.route.id)) {
-      const chapter = plain(page.article.section);
-      if (chapter && chapter !== heading) heading = `${chapter} — ${heading}`;
-    } else if (page.route.section === 'concepts' && /-1$/.test(page.route.id)) {
-      const group = plain(page.catalog?.sections.find(section => section.id === page.route!.section)?.items.find(item => item.path === page.article!.path)?.group ?? '');
-      if (group && group !== heading) heading = `${group} — ${heading}`;
-    }
+export function qualifiedTitle(name: string, context: string): string {
+  const heading = plain(name);
+  const label = plain(context);
+  return label && label !== heading ? `${label} — ${heading}` : heading;
+}
+
+function entryTitle(entry: AdjacentEntry, chapter: string, adjacent = false): string {
+  if (entry.displayName) return entry.displayName;
+  // Concepts uses its standalone intro for Getting Started. Its groups have their own introductions.
+  if (entry.path.startsWith('concepts/')) {
+    return adjacent || entry.path.endsWith('-1') ? qualifiedTitle(entry.name, entry.group) : plain(entry.name);
   }
-  return heading;
+  return isIntroPath(entry.path) ? qualifiedTitle(entry.name, plain(entry.group) || chapter) : plain(entry.name);
+}
+
+export function adjacentEntryName(entry: AdjacentEntry, catalog: Catalog | null): string {
+  const sectionId = entry.path.split('/')[0];
+  const section = catalog?.sections.find(section => section.id === sectionId);
+  return entryTitle(entry, section?.name ?? '', true);
+}
+
+export function articleDisplayTitle(page: Page, messages = pageMessages(page)): string {
+  const { article, route } = page;
+  const name = pageHeading(page, messages);
+  if (!article || !route) return plain(name);
+  const section = page.catalog?.sections.find(section => section.id === route.section);
+  const item = section?.items.find(item => item.path === article.path);
+  return entryTitle({ path: article.path, name, group: item?.group ?? '', displayName: item?.displayName }, article.section);
 }
 
 export function pageTitle(page: Page): string {

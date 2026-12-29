@@ -1,6 +1,6 @@
 import { loadGameData } from '../../src/lib/game-data.ts';
-import { variantPath, plain, wikipediaVariants, type Article, type Game } from '../../src/app/model.ts';
-import { withNativeMessages } from '../../src/app/localization.ts';
+import { variantPath, plain, wikipediaVariants, type Article, type Game, type Catalog, type Item } from '../../src/app/model.ts';
+import { qualifiedTitle, withNativeMessages } from '../../src/app/localization.ts';
 import { assertInlineIcons } from './inline-icons.ts';
 import { loadCiv5Datasets } from './civ5/adapter.ts';
 import { loadCiv6Datasets } from './civ6/adapter.ts';
@@ -10,6 +10,34 @@ import { siteLocale } from './site-locales.ts';
 import wikipediaEntries from '../../data/shared/wikipedia.json' with { type: 'json' };
 export { media };
 export type { Dataset, Media } from './runtime.ts';
+
+// Resolve repeated names before the server slices the catalog for individual pages.
+function distinguishEntries(catalog: Catalog) {
+  const byName = new Map<string, { item: Item; chapter: string; context: string }[]>();
+  for (const section of catalog.sections) {
+    const chapter = plain(section.name);
+    for (const item of section.items) {
+      const group = plain(item.group);
+      const context = group && group !== item.name ? group : chapter;
+      const matches = byName.get(item.name) ?? [];
+      matches.push({ item, chapter, context });
+      byName.set(item.name, matches);
+    }
+  }
+  const number = new Intl.NumberFormat(catalog.locale);
+  for (const [name, matches] of byName) {
+    if (matches.length < 2) continue;
+    for (const row of matches) {
+      const { item, chapter, context } = row;
+      // A group can also be a chapter in its own right, e.g. City-States under Concepts.
+      const shared = context !== chapter && matches.some(other => other.chapter !== chapter && other.context === context);
+      item.displayName = qualifiedTitle(name, shared ? chapter + ' / ' + context : context);
+      // When even the native group and title match, distinguish entries by reading order.
+      const peers = matches.filter(other => other.chapter === chapter && other.context === context);
+      if (peers.length > 1) item.displayName += ` (${number.format(peers.indexOf(row) + 1)}/${number.format(peers.length)})`;
+    }
+  }
+}
 
 export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Dataset[]> {
   media.clear();
@@ -70,6 +98,7 @@ export async function loadDatasets(target: 'all' | Game = 'all'): Promise<Datase
       const locale = dataset.profile.locales[index];
       if (catalog.locale !== locale.id || dataset.articles[index].size !== dataset.profile.articles) throw new Error(`Profile inventory mismatch: ${dataset.game}/${dataset.profile.id}/${catalog.locale}`);
       catalog.messages = withNativeMessages(siteLocale(locale.id).messages, locale.ui);
+      distinguishEntries(catalog);
       for (const section of catalog.sections) {
         if (!section.icon) throw new Error(`Missing native chapter artwork: ${dataset.game}/${dataset.profile.id}/${section.id}`);
         for (const item of section.items) {
