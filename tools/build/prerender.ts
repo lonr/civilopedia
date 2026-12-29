@@ -40,8 +40,8 @@ writeFileSync(`${paths.client}/sw.js`, renderServiceWorker(library.version, Obje
 // Explicit UTC content dates per sitemap scope (immune to shallow CI clones and rebases).
 // Bump a scope only when its user-facing content actually changes.
 const lastmodByScope: Record<string, string> = {
-  home: '2026-12-27',
-  '5': '2026-12-27',
+  home: '2026-12-29',
+  '5': '2026-12-29',
   '6': '2026-12-27',
   '7': '2026-12-27',
 };
