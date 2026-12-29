@@ -9,16 +9,7 @@ export const clientLicense = { fileName: viteInventory };
 
 type License = { name: string; version: string; identifier: string; text?: string };
 
-// These locked tarballs omit LICENSE. The copies come from the respective releases:
-// https://github.com/solidjs/solid/blob/2105ffb8ca2fced55f5fac0763177fc93f97c2c2/LICENSE
-// https://github.com/solidjs/solid-vite-plugin/blob/f3f88aeda1ecf961a1a7056663bbcfd01627aff0/LICENSE
-const missingLicenses: Record<string, string> = {
-  'solid-js@2.0.0-rc.21': 'solid-2.0.0-rc.21.txt',
-  '@solidjs/web@2.0.0-rc.21': 'solid-2.0.0-rc.21.txt',
-  '@solidjs/vite-plugin@3.0.0-next.57': 'solid-vite-plugin-3.0.0-next.57.txt',
-};
-
-function toolingLicense(packageName: string, text?: string): License {
+function toolingLicense(packageName: string, text: string): License {
   const { name, version, license: identifier } = JSON.parse(readFileSync(`node_modules/${packageName}/package.json`, 'utf8'));
   return { name, version, identifier, text };
 }
@@ -45,7 +36,7 @@ export function clientInventory(): Plugin {
           dependencies.push(toolingLicense('vite', core));
         }
         if (modules.some(id => id.startsWith('virtual:solid-ssr-'))) {
-          dependencies.push(toolingLicense('@solidjs/vite-plugin'));
+          dependencies.push(toolingLicense('@solidjs/vite-plugin', readFileSync('node_modules/@solidjs/vite-plugin/LICENSE', 'utf8')));
         }
 
         const lock = new Set(readFileSync('pnpm-lock.yaml', 'utf8').split('\n'));
@@ -54,10 +45,8 @@ export function clientInventory(): Plugin {
           .map(({ name, version, identifier, text }) => {
             const id = `${name}@${version}`;
             assert.ok(lock.has(`  ${id}:`) || lock.has(`  '${id}':`), `Bundled dependency is absent from pnpm-lock.yaml: ${id}`);
-            const fallback = missingLicenses[id];
-            const terms = text || (fallback && readFileSync(`tools/build/licenses/${fallback}`, 'utf8'));
-            assert.ok(identifier?.trim() && terms?.trim(), `Missing third-party license for ${id}`);
-            return `${id} (${identifier})\n\n${terms.trim()}\n`;
+            assert.ok(identifier?.trim() && text && text.trim(), `Missing third-party license for ${id}`);
+            return `${id} (${identifier})\n\n${text.trim()}\n`;
           });
         const fileName = thirdPartyNotices.slice(1);
         const source = 'Civilopedia third-party notices\n\n' + notices.join('\n');

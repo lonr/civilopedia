@@ -34,12 +34,12 @@
   },
   "dependencies": {
     "@oddbird/popover-polyfill": "^0.7.3",
-    "@solidjs/web": "2.0.0-rc.21",
+    "@solidjs/web": "2.0.6",
     "interestfor": "^1.0.14",
-    "solid-js": "2.0.0-rc.21"
+    "solid-js": "2.0.6"
   },
   "devDependencies": {
-    "@solidjs/vite-plugin": "3.0.0-next.57",
+    "@solidjs/vite-plugin": "3.0.1",
     "@types/node": "^26.6.5",
     "playwright-core": "1.65.0",
     "typescript": "6.0.3",

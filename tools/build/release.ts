@@ -31,7 +31,6 @@ export function releaseVersion(
     ...sources,
     ...readdirSync('src', { recursive: true }).map(String).filter(file => /\.(tsx?|css|js|webp)$/.test(file)).map(file => 'src/' + file),
     '.node-version', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'vite.config.ts',
-    ...readdirSync('tools/build/licenses').filter(file => file.endsWith('.txt')).map(file => 'tools/build/licenses/' + file),
     'tools/build/client-notices.ts', 'tools/build/prepare.ts', 'tools/build/prerender.ts', 'tools/build/release.ts', 'tools/build/target.ts',
     'tools/data/load.ts', 'tools/data/site-locales.ts', 'public/social-preview.png',
   ];
