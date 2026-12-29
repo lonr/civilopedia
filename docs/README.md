@@ -1,22 +1,29 @@
 # Documentation
 
-The application is Solid 2 + Start Mode with one normalized dataset contract for V, VI and VII. Start with the [project README](../README.md), [dataset contract](../data/README.md) and [tooling guide](../tools/README.md).
+Start with the [project README](../README.md) to run the site locally. All commands assume the repository root.
 
-| Maintained guide | Scope |
+## Development and releases
+
+| Task | Guide |
 | --- | --- |
-| [Native capture workflow](snapshot-workflow.md) | Capture private inputs, extract candidates/artwork, import complete datasets and verify them. |
-| [Civilopedia order](civilopedia-order.md) | Chapter, group, entry, and Facts ordering rules with comparison pages for V, VI, and VII. |
-| [Game artwork](game-assets.md) | Normalized image ownership, encoding, provenance and publication. |
-| [VI BLP extraction](blp-extraction.md) | Supported decoder formats, commands and validation. |
-| [V integration audit](civ5-integration.md) | Source coverage, language scope and outstanding acceptance checks. |
-| [Cloudflare builds](cloudflare-builds.md) | Combined Worker packaging, capacity checks and local dry runs. |
-| [VI native facts audit](native-layout-audit.md) | Standard regression-fixture comparison; not a current all-profile visual audit. |
-| [Test guide](../tests/README.md) | Suite responsibilities, fixtures, dependencies and commands. |
+| Find the source for a build step or select a game | [Tooling and build targets](../tools/README.md) |
+| Run automated checks, review accessibility or locate reports | [Testing and verification](../tests/README.md) |
+| Check chapter, entry and Facts ordering across languages | [Civilopedia ordering](civilopedia-order.md) |
+| Package a combined build, preview the four Workers or configure Workers Builds | [Cloudflare builds](cloudflare-builds.md) |
+| Stage two releases and manage a coordinated rollback | [Serialized releases](partitioned-release-compatibility.md) |
 
-`reference/` holds the [native VI artwork inventory](reference/native-civilopedia-assets.md) and its machine-readable source evidence. It inventories the game, including interface textures the application no longer publishes.
+## Data and artwork
 
-`audits/civ6/` holds the import, native-layout and research-facts reports for the checked-in 1,121-page Standard regression fixture. Tests read the research-facts report. The normalized Standard release dataset comes from a later capture and contains 1,115 articles. Keep the reports with their source hashes and regenerate them only against matching inputs.
+| Task | Guide |
+| --- | --- |
+| Update site text, Wikipedia links or a normalized dataset | [Dataset contract and imports](../data/README.md) |
+| Capture private game caches and prepare import candidates | [Native capture workflow](snapshot-workflow.md) |
+| Reproduce V localization, sidebar and artwork checks | [Civilization V integration](civ5-integration.md) |
+| Trace image sources, update sprites or change encoding quality | [Game artwork](game-assets.md) |
+| Decode and verify VI interface textures | [Civilization VI BLP extraction](blp-extraction.md) |
 
-The [verification log](../VERIFICATION.md) records dated release checks. Builds and browser tests write fresh reports under `artifacts/solid/` or `artifacts/solid/civ<game>/` for a scoped target.
+## Civilization VI reference material
 
-When changing a workflow, update its maintained guide and affected links. Record dated measurements with their candidate identity and validation scope. Keep test fixtures separate from application build inputs.
+The [Standard regression fixture](../tests/fixtures/README.md) has its own [native facts comparison](native-layout-audit.md) and [audit reports](audits/civ6/). Keep the reports with their matching source hashes. They describe the fixture, which differs from the Standard dataset used by the site.
+
+The [native artwork inventory](reference/native-civilopedia-assets.md) and [source records](reference/native-civilopedia-assets.json) include interface textures found in the game. For images used by the site, consult each profile's `artwork.json`.

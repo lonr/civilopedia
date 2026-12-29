@@ -1,6 +1,6 @@
 # Regression fixtures
 
-`civ6/` preserves the original VI Standard native-schema snapshot. It is intentionally distinct from the clean Standard profile in `data/civ6/`: the fixture contains 1,121 entries, while the normalized clean Standard dataset contains 1,115. Do not change the expected fixture inventory to match a newer extraction.
+The VI Standard fixture preserves 1,121 entries from the original native capture. The [normalized Standard profile](../../data/civ6/manifest.json) comes from a later capture with 1,115 entries. Keep fixture expectations tied to their original capture. Builds read only the normalized datasets.
 
 | Path | Used for |
 | --- | --- |
@@ -10,8 +10,12 @@
 | `civ6/catalogs/` | Expected localized identities and title coverage. |
 | `civ6/runtime/` | Resolved strings for native fact and localization checks. |
 
-Locale filenames retain native identifiers (`en_US`, `zh_Hans_CN`, etc.). They are not the canonical locale paths used by normalized application datasets.
+The fixture uses native locale identifiers such as `en_US` and `zh_Hans_CN`. [Normalized datasets](../../data/README.md#dataset-contract) use `en-US` and `zh-Hans-CN`.
 
-Matching source audit evidence lives in `docs/audits/civ6/`. `research-facts-audit.json` independently records SQL prerequisite/progression edges checked by `tests/data/research-facts.test.ts`. `tools/data/civ6/audit_layouts.ts` regenerates those research/native-layout reports using matching private game sources and the fixture; it is not part of ordinary tests or builds.
+## Matching evidence
 
-The low-level VI capture tool still has an explicit fixture-writing mode when invoked without an output directory. For routine capture work, always provide a new private `--output` and matching snapshot as shown in the [capture guide](../../docs/snapshot-workflow.md). Review fixture changes together with their matching audit evidence. Application builds read only complete normalized `data/civ<game>/` datasets and never fall back to these fixtures.
+The [native facts audit](../../docs/native-layout-audit.md) covers this fixture. [Research relationship tests](../data/research-facts.test.ts) use the [SQL audit](../../docs/audits/civ6/research-facts-audit.json) for technology and civic prerequisites and progression.
+
+[Layout replay](../../tools/data/civ6/audit_layouts.ts) regenerates the layout and research reports using matching private sources. Review fixture changes with the corresponding [audit files](../../docs/audits/civ6/).
+
+For a routine [VI capture](../../docs/snapshot-workflow.md#extract-a-candidate-per-ruleset), specify a new private `--output` directory and matching `--snapshot`. Standard capture without either option writes to tracked fixture and report directories.

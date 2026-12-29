@@ -1,83 +1,45 @@
 # Civilopedia
 
-A multilingual reference for Civilization V, VI and VII, built with **Solid 2 + Start Mode**. One application provides persistent client navigation, localized chapter data, prerendered article HTML and independent offline editions.
+[Civilopedia](https://civilopedia.app) is a multilingual encyclopedia for Civilization V, VI and VII. Browse articles by ruleset or Age, search in your language and save editions for offline reading.
 
-## Development
+## Run locally
 
-Use the Node version in `.node-version` and the pnpm version in `package.json`.
+Use the Node version in [.node-version](.node-version) and the pnpm version in [package.json](package.json). The checkout includes all three normalized datasets and their artwork. You can build the site without installing the games or running the extractors.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
-pnpm dev:status
-pnpm dev:logs
-pnpm dev:stop
 ```
 
-`pnpm dev` prepares normalized inputs and starts Vite in the background at <http://127.0.0.1:4420>. `pnpm preview` serves the built static artifact in the foreground at <http://127.0.0.1:4421> (override with `PORT`). Keep preview on a separate origin so production service workers cannot control development pages. Dev prepares isolated inputs under `generated/dev/`, so builds can run alongside it. Offline installation is enabled only in built previews and production.
+Open <http://127.0.0.1:4420>. Vite runs in the background. Use `pnpm dev:status`, `pnpm dev:logs` and `pnpm dev:stop` to manage it.
+
+Components and CSS update through Vite. Changes to datasets, adapters, shared data code or public assets trigger validation and regeneration under `generated/dev/`. If regeneration fails, the previous data stays available. Check the browser overlay or dev logs for the error.
+
+## Build and preview
 
 ```sh
-pnpm test
 pnpm build
-pnpm typecheck
 pnpm preview
-# In another terminal:
-pnpm test:browser
 ```
 
-Browser tests use installed Chrome; set `CHROME_PATH` for its executable or `PROTOTYPE_ORIGIN` for a different preview origin. They install actual offline editions, restart Chrome with networking disabled, open deep links and remove an edition independently. Reports and screenshots are generated under `artifacts/solid/`.
+The build prerenders and verifies the static site. Preview runs in the foreground at <http://127.0.0.1:4421>. Use this separate origin to test the service worker and offline downloads. Local builds default to `noindex`.
 
-## Architecture
+To work on one game, set `BUILD_GAME` to `5`, `6` or `7` for each command, including checks in another terminal. The default is `all`. Each target has its own [build outputs](tools/README.md#build-targets).
 
-There is one application and one lockfile. A monorepo is unnecessary. `src/app` contains shared routes, article models and rendering; `src/offline` implements edition installation and the service worker. `tools/data/load.ts` validates and coordinates the three game-specific runtime adapters. Native capture/import tools live under `tools/data/civ5/`, `civ6/` and `civ7/`; build, development, deployment and verification entry points have separate directories. See the [tooling guide](tools/README.md). Pure localization and extraction helpers live in `src/lib`.
+## How the site works
 
-All captured article variants remain separate: V Base/Gods & Kings/Brave New World, VI Standard/Rise and Fall/Gathering Storm, and VII Antiquity/Exploration/Modern. New URLs use `/civilization/<5|6|7>/<profile>/<locale>/<chapter>/<article>/`. There are no old URL redirects or old offline cache migration readers.
+The site uses Solid 2 with Start Mode in `@solidjs/vite-plugin`. Each game has its own [data adapter](tools/README.md#data-preparation). The games share [navigation and rendering](src/app/), [search](src/app/search.ts) and [offline storage](src/offline/).
 
-V supports **ten languages** across all three profiles. The macOS captures supply English, French, Italian, German and Spanish. Windows XML supplies Japanese, Korean, Polish, Russian and Traditional Chinese. VI and VII support **twelve languages each**.
+Article URLs preserve the game, profile or Age, language, chapter and article. For example, [Warrior in Gathering Storm](https://civilopedia.app/civilization/6/gathering-storm/en-US/units/unit-warrior/) opens the English article for that ruleset. Solid hydrates prerendered HTML and loads catalogs and chapter JSON as readers navigate. Game strings render as text and structured icons.
 
-SSG provides useful initial HTML. Solid hydrates it and retains the application shell for navigation, fetching versioned catalogs and chapter JSON rather than reloading whole pages. Article HTML embeds only compact chapter navigation; the complete catalog loads separately for browsing/search. Game strings are rendered as text and structured icon elements, never as HTML.
+Offline downloads include the catalog, chapter data and referenced artwork. V and VI save one ruleset in one language. VII saves all three Ages together in the selected language. The installer verifies sizes and hashes before registering a download. A cached application shell opens saved articles by URL after a browser restart.
 
-Offline editions contain a catalog, chapter data and referenced artwork. A cached neutral application shell opens any installed article URL, including after browser restart. Pack installation validates hashes and sizes, commits only a complete pack, and supports cancellation, retry and independent removal. Offline navigation checks the installed registry, so deleted packs cannot reappear merely because an HTTP response remains cached. Offline downloads omit generated article HTML.
+## Contributing
 
-## Build inputs and provenance
-
-All three games use the same normalized dataset contract under `data/civ<game>/`: a root manifest, profile/Age content and locales, artwork maps, provenance, and content-addressed images. Prepared datasets and optimized images are tracked in Git for remote builds; raw native captures remain private. Builds do not require Steam or installed games, but every selected game must have its complete dataset. The combined build requires all three games. There is no checked-in VI fallback or special VII environment gate.
-
-Use `pnpm data:import 5|6|7` with the corresponding native capture/artwork options. All importers use the same schema and accept `--output` and `--replace`; failed imports retain the existing dataset. See the [dataset schema and import commands](data/README.md). Checked-in extraction examples and regression fixtures are test inputs, not build inputs.
-
-V includes composed native prose, numbered leader/civilization histories, nested localization references and native static sidebar panels across its three profiles. Artwork includes all 2,255 article portraits, linked sidebar images and native inline glyphs. All ten languages resolve every audited key without English fallback. The importer checks the Windows XML against all five captured languages before adding the other five. All three profiles are marked verified. See the [V integration audit](docs/civ5-integration.md) for measured coverage, reproducible commands and the scope of the manual review.
-
-`public/` holds shared application icons and site assets. Game artwork is stored exclusively in normalized datasets; native exporters write private export directories. Vite uses `generated/public/` as its public directory. Worker packaging reads the combined client directory (`dist/client/`); `dist/server/` is used to prerender and is not uploaded. No raw translations, game UI source, fonts or databases are published.
-
-See [game artwork management](docs/game-assets.md) for checksum inventories and profile-specific artwork.
-
-## Production candidate
-
-```sh
-SITE_URL=https://civilopedia.app SITE_NOINDEX=0 pnpm build
-pnpm typecheck
-pnpm preview
-pnpm test:browser
-pnpm workers package "$BUILD_SOURCE_COMMIT"
-pnpm workers dry-run "$BUILD_SOURCE_COMMIT"
-```
-
-The default build is noindex. An indexable build requires an explicit `SITE_URL`. The build generates canonical/language alternate links and bounded sitemap files, verifies every route and cross-profile destination, validates offline pack checksums, and measures output files and bytes. Workers Builds uses `pnpm build:workers` to build and verify one combined release, then `pnpm deploy:all` to deploy the four Worker partitions. Dashboard settings and local verification commands are in the [Cloudflare guide](docs/cloudflare-builds.md).
-
-See the [documentation index](docs/README.md) and [test guide](tests/README.md) for maintained workflows and suite responsibilities.
-
-## Data audits
-
-```sh
-python3 -m unittest discover -s tests/assets -v
-pnpm test:snapshots
-```
-
-Keep the native capture, localization, fact ordering and artwork audit tests when changing adapters. Browser tests cover the Solid application; unit tests cover offline-pack transactions.
-
-## Deployment headroom
-
-Production packaging splits a combined release across four assets-only Workers at `https://civilopedia.app`. Core owns the root shell, service worker and offline library. Each game Worker owns the pages below its existing game prefix. `BUILD_GAME=5|6|7` selects a focused development build. Use the same target for preview, browser checks and logical verification.
+- [Run tests and verify a build](tests/README.md), including Chrome offline checks.
+- [Edit interface translations, Wikipedia links or game data](data/README.md).
+- [Prepare and check a production release](docs/cloudflare-builds.md).
+- [Browse all guides and audit references](docs/README.md).
 
 ## Copyright and license
 

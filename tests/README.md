@@ -1,40 +1,61 @@
-# Tests
+# Testing and verification
 
-Run commands from the repository root with the pinned Node and pnpm versions. The application tests use Node's built-in test runner; Python extraction tests use `unittest`.
+Run commands from the repository root after [installing dependencies](../README.md#run-locally). The checkout includes all three datasets and the [VI Standard fixtures](fixtures/README.md). The full test suite uses all three games even when the build selects just one.
 
-| Location | Responsibility |
-| --- | --- |
-| `app/` | Search, safe rich text, routes, variant selection and offline pack transactions. |
-| `data/` | Normalized datasets, game adapters, localization, native facts, navigation and artwork. |
-| `tooling/` | Build target isolation and development data regeneration/recovery. |
-| `assets/` | Python binary extraction, image publication and bundle/encoding policy. |
-| `snapshots/` | Python capture stability, profile comparison, localization replay and V native content/panels. |
-| `fixtures/` | Fixed native-schema VI Standard regression inputs; see [fixture provenance and scope](fixtures/README.md). |
+## Source checks
 
 ```sh
 pnpm test
+pnpm typecheck
 python3 -m unittest discover -s tests/assets -v
 pnpm test:snapshots
-pnpm typecheck
 ```
 
-`pnpm test` explicitly includes all three TypeScript suite directories. Add tests to the appropriate directory; update discovery if introducing another suite directory. A focused run is, for example, `node --test tests/app/search.test.ts`.
+| Location | Coverage |
+| --- | --- |
+| [app/](app/) | Search, rich text, routing, metadata, language preferences and offline pack transactions |
+| [data/](data/) | Game adapters, localization, article order, facts, navigation, datasets and artwork |
+| [tooling/](tooling/) | Build isolation, data regeneration, preview, Wikipedia updates, Worker packaging and release recovery |
+| [assets/](assets/) | Texture decoding, image extraction, import validation and encoding policy |
+| [snapshots/](snapshots/) | Snapshot integrity, localization replay, V navigation, content and panels |
 
-Node tests require complete tracked normalized datasets for all three games, including when a release selects only one game. Some also read the VI regression fixtures and `docs/audits/civ6/research-facts-audit.json`. They do not need installed games or private captures. Fixtures retain native locale identifiers such as `en_US`; normalized datasets use canonical identifiers such as `en-US`.
+`pnpm test` runs Node tests in the first three directories. To focus on a file, run `node --test tests/app/search.test.ts`. The release recovery test also invokes `python3` and uses POSIX file locks. `pnpm typecheck` checks the application, TypeScript tools and Vite configuration.
 
-Python tests use synthetic temporary inputs. Most need only the standard library. Artwork tests requiring Pillow and the V Lua navigation test requiring `lupa.lua51` skip when those dependencies are unavailable. Install them in a local extraction environment to exercise those checks; a skipped test is not a passed extraction check.
+The two Python suites use `unittest`. Install Pillow and Lupa with Lua 5.1 support (`lupa.lua51`) in the Python environment to include the V image and Lua checks. Review skipped tests before drawing conclusions about extraction coverage.
 
 ## Built application verification
-
-Browser checks live in `tools/verify/browser.ts`, outside these unit/extraction suites. They require installed Chrome (`CHROME_PATH` can override the executable) and a built static preview:
 
 ```sh
 pnpm build
 pnpm preview
-# In another terminal:
-pnpm test:browser
 ```
 
-Preview defaults to port 4421; development uses 4420. Set `PROTOTYPE_ORIGIN` when testing another preview origin. Keep the same `BUILD_GAME` for build, preview, static verification and browser checks. Reports and screenshots live under `artifacts/solid/` or its `civ<game>/` subdirectory. Browser checks validate navigation, native content and offline restart/removal behavior.
+With preview running at <http://127.0.0.1:4421>, run `pnpm test:browser` in another terminal. Use installed Chrome. Set `CHROME_PATH` if the executable is outside the default macOS location. If you change the preview port with `PORT`, set `PROTOTYPE_ORIGIN` to the matching origin for the test.
 
-`pnpm build` includes complete static verification; `pnpm verify:build` reruns it against the selected artifact. `pnpm verify:targets` compares split/combined parity after all four candidates have been built. See the [release guide](../docs/cloudflare-builds.md) for the full release workflow. `pnpm ci:build` installs dependencies and runs Node tests, both Python suites, build verification and typechecking; browser checks run separately against preview.
+For a single game, use the [same target](../tools/README.md#build-targets) in both terminals. For example, run `BUILD_GAME=5 pnpm build`, `BUILD_GAME=5 pnpm preview` and `BUILD_GAME=5 pnpm test:browser`.
+
+- `pnpm build` includes the static verifier. `pnpm verify:build` reruns it against the existing client and matching generated inventories. It checks routes, rendered HTML, asset references, metadata and offline pack integrity.
+- `pnpm verify:civ5` checks rendered V articles, panels, portraits, fallback text and indexing against a combined or V build.
+- `pnpm test:browser` checks navigation, localization, layout and recovery from failed requests. It installs offline content, restarts Chrome without networking and checks deep links, search, artwork and removal.
+- `pnpm verify:targets` compares routes, profile counts and pack contents after building all four targets from the same inputs.
+- `pnpm ci:build` installs the frozen lockfile, runs Node and Python tests, builds and verifies the selected target, then typechecks. Run the browser suite separately. For production packaging and per-Worker limits, see [Cloudflare builds](../docs/cloudflare-builds.md).
+
+## Reports
+
+Look in `artifacts/solid/` for combined results or `artifacts/solid/civ<game>/` for a single game. Match reports to the build under review. These files are local and can be replaced by later runs.
+
+| File | Contents |
+| --- | --- |
+| `build-report.json` | Release ID, article inventories, pages, pack counts and output sizes |
+| `prerender-report.json`, `build-timing.json` | Render measurements and time spent in each build stage |
+| `browser-report.json`, `*.png` | Chrome checks and screenshots |
+| `civ5-pages.json` | Dedicated V page audit |
+| `target-comparison.json` | Combined and single-game comparisons in the combined report directory |
+
+## Manual accessibility checks
+
+Check representative articles in multiple languages, including a long title and a non-Latin script. Record the release ID, browser, viewport and assistive technology with any findings.
+
+1. Use the keyboard to reach chapter controls and article content via skip links. Check focus after navigation, after closing Settings and when leaving mobile search.
+2. Test narrow and landscape layouts, then zoom to 200% and 400%. Look for clipped selectors, obscured focus, text overlap and horizontal page scrolling.
+3. Check loading, empty search, failed navigation, retry and offline status with a screen reader. Verify spoken announcements and reading order directly. A browser accessibility tree alone cannot confirm them.

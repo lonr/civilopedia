@@ -1,64 +1,28 @@
-# Game artwork management
+# Game artwork
 
-V, VI and VII share one normalized input and validation contract. The application
-uses custom interface styling, native portraits, sidebar artwork and inline
-glyphs. V and VII use native chapter icons. VI uses an AI-generated chapter
-sprite shared across its three rulesets, and V and VI use AI-generated 64px
-inline icon sheets (`design/civ5-icons-sheet.png` and `design/civ6-icons-sheet.png`)
-mapped in `tools/data/civ5/manifests/inline-icons.json` and
-`tools/data/civ6/manifests/inline-icons.json`. See the [dataset schema](../data/README.md).
+Builds read game images exclusively from [normalized datasets](../data/README.md#dataset-contract). `public/` contains shared site assets. Keep original game textures and decoded PNGs in private extraction directories.
 
-## Sources and normalized inputs
+## Sources by game
 
-Native extraction adapters record image and source checksums. V portrait and
-glyph exports store PNGs in profile subdirectories alongside their export reports.
-V chapter and VII artwork exports use export-relative `images/` references. VI
-stores decoded native PNGs under the candidate's `data/artwork/`. `public/`
-contains shared site assets only.
+| Game | Portraits and chapters | Inline icons |
+| --- | --- | --- |
+| [V](civ5-integration.md) | Per-profile portrait exports and one native chapter sprite | Native glyphs, resource portraits and selected overrides from [the V sheet](../tools/data/civ5/manifests/inline-icons.json) |
+| [VI](snapshot-workflow.md#prepare-vi-artwork-and-localization) | Native images in each candidate's `data/artwork/` and a shared [chapter sheet](../tools/data/civ6/manifests/chapter-icons.json) | Candidate icons, resource portraits and selected overrides from [the VI sheet](../tools/data/civ6/manifests/inline-icons.json) |
+| [VII](snapshot-workflow.md#civilization-vii) | Native portraits for the three Ages and a native chapter sprite | Native glyphs exported as a separate sprite |
 
-The V and VII manifests under `tools/data/civ<game>/manifests/` retain extraction
-provenance and icon mappings for regression checks. Builds read game artwork
-from the normalized datasets.
+The V and VI inline sheets and VI chapter sheet are AI-generated artwork in `design/`. Their importers check the source PNG hashes and dimensions against the linked mappings. V and VII chapter exports and VII inline exports pair a manifest with an image under `images/` in the selected output directory. Pass the matching files to the [importer](../data/README.md#import-a-game).
 
-Every game importer uses `cwebp` to encode referenced PNGs as lossy WebP at
-quality 85 by default, then writes the optimized images into the dataset's `images/`
-directory with full content hashes as filenames. Profiles receive the same
-`artwork.json` structure: `chapters`, `icons` (small/large variants) and
-`portraits`. Sprite records contain a dataset-relative `src` and, for atlases,
-`cell`, `x`, `y`, `width` and `height`. Per-profile mappings preserve native
-ruleset/Age differences without shared UI fallback icons.
+The [VI BLP decoder](blp-extraction.md) and [native texture inventory](reference/native-civilopedia-assets.md) cover additional game interface artwork. Only images registered by the adapters enter the site.
 
-The root manifest covers all normalized files, including localization, image
-maps and decoded images. Builds validate complete game/profile/locale inventories,
-file hashes, image references and sprite geometry through the same validator.
-A missing or invalid selected dataset stops the build.
+## Encoding and updates
 
-## Published output
+1. Regenerate the affected PNGs from the original sources. For a changed design sheet, update its mapping, dimensions and checksum.
+2. Check the [encoding policy](../tools/data/shared/artwork-encoding.json). The default lossy WebP quality is 85, with alpha quality 100. To increase quality for one image, add its original PNG SHA-256 and desired quality to `qualityOverrides`.
+3. Reimport the complete game. [Bundle.image](../tools/data/bundle.py) encodes original PNGs using `cwebp`, deduplicates images and records the applied quality and output path under `imageEncoding.sources` in the game manifest.
+4. Run [source, build and browser checks](../tests/README.md). Inspect the affected articles in each relevant ruleset or Age, including offline.
 
-Preparation registers only referenced images under
-`/media/<game>/<sha256>.webp`. The generated public directory contains selected
-runtime JSON and media, plus shared application icons. Each offline pack lists
-its profile and locale catalog, chapter JSON and referenced artwork. Saving a VII
-edition installs the selected language for all three Ages together. Published
-pages and JSON contain resolved text. Source translation dictionaries, provenance
-and raw captures stay private.
+## From dataset to browser
 
-Vite uses the generated public directory. `public/` is not copied wholesale.
-The shared UI has no direct imports of game atlases.
+Each profile's `artwork.json` maps `chapters`, `icons` (small and large variants) and `portraits`. A sprite uses a dataset-relative `src` with `cell`, `x`, `y`, `width` and `height` for atlas cells. The shared validator checks references and bounds.
 
-## Updating artwork
-
-Regenerate the source PNGs, then re-import the complete game dataset. To raise the
-quality of a specific image, add its original PNG SHA-256 to `qualityOverrides`
-in `tools/data/shared/artwork-encoding.json`. The encoder preserves alpha at
-quality 100. The dataset manifest records the applied policy and original/output hashes.
-Do not patch a normalized file and retain its old manifest checksum. Importers
-stage the complete result before replacing a dataset and preserve original
-capture checksums in profile provenance.
-
-Keep whole atlases when referenced cells need them. Native extraction exporters write only to their selected output directory.
-Historical source evidence is retained in `docs/audits/` and private `artifacts/`;
-regression fixtures remain separate from build inputs.
-
-Verify changes with Node and Python tests, typechecking, combined and per-game
-builds, split/combined parity, and browser tests against the matching previews.
+Preparation copies registered WebP files to `/media/<game>/<sha256>.webp` without re-encoding. Offline packs list the artwork used by their catalogs and chapters. The client receives resolved text, sprite coordinates and optimized images. Source dictionaries, provenance, raw archives, fonts and databases stay out of the upload.

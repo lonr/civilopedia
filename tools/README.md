@@ -1,66 +1,37 @@
 # Repository tooling
 
-Package commands are the operational entry points. Internal modules are organized
-by responsibility; old paths have no forwarding wrappers.
+Run package scripts from the repository root. Check [package.json](../package.json) for the entry points.
 
-| Directory | Responsibility |
-| --- | --- |
-| `build/` | Target selection, runtime preparation, compilation, prerendering and CI. |
-| `dev/` | Background development-server lifecycle and static preview. |
-| `deploy/` | Package, verify and dry-run a combined release across four Worker directories. |
-| `verify/` | Static output, browser/offline, per-game content and target-parity checks. |
-| `data/` | Normalized dataset import, adapter orchestration and shared media registration. |
-| `data/capture/` | Capture and verify native snapshots without changing installed games. |
-| `data/civ5/`, `data/civ6/`, `data/civ7/` | Each game's capture, extraction, localization, import and runtime adapter. |
-| `data/shared/` | Binary extraction, WebP encoding and strict XML localization operations shared by games. |
-| `paths.ts`, `paths.py` | Repository-root resolution for tooling. |
+## Build targets
 
-## Build and release commands
+[Target selection](build/target.ts) accepts `BUILD_GAME=all` (default), `5`, `6` or `7`. A single-game build includes every profile or Age and language for that game. Keep the target consistent across build, preview, static verification and browser tests.
 
-Use `pnpm dev`, `pnpm dev:status`, `pnpm dev:logs`, `pnpm dev:stop`, `pnpm build`,
-`pnpm preview`, `pnpm test:browser`, `pnpm verify:build`, `pnpm verify:targets`,
-and `pnpm workers package|verify|dry-run <build-source-commit>`. Build and preview use the selected `BUILD_GAME`. Workers Builds uses `pnpm build:workers` for combined packaging and `pnpm deploy:all` for production. See [Cloudflare builds](../docs/cloudflare-builds.md).
+| Output | Combined | Single game, using VI as an example |
+| --- | --- | --- |
+| Development public files | `generated/dev/public/` | `generated/dev/civ6/public/` |
+| Build public files | `generated/public/` | `generated/civ6/public/` |
+| Static client | `dist/client/` | `dist/civ6/client/` |
+| Prerender server | `dist/server/` | `dist/civ6/server/` |
+| Verification reports | `artifacts/solid/` | `artifacts/solid/civ6/` |
 
-Data preparation in `data/load.ts` validates selected datasets with
-`src/lib/game-data.ts`, invokes their individual `adapter.ts` modules, then checks
-article/locale/chapter inventories, inline artwork and cross-profile links.
-Adapters interpret native content without owning offline storage or deployment.
-`data/runtime.ts` registers media and records adapter/runtime dependencies for the
-release fingerprint; changing an adapter invalidates the resulting offline release.
+[Development](dev/server.ts) runs Vite on port 4420. The [data plugin](dev/data-plugin.ts) stages regenerated files before swapping them into place. [Preview](dev/preview.ts) serves an existing client on port 4421 by default. Set `PORT` to change the preview port.
 
-## Native data operations
+## Data preparation
 
-Use `pnpm data:import 5|6|7` for complete normalized imports. The dispatcher calls
-the selected game's `import_data` module. `data/bundle.py` encodes original PNGs through the shared lossy-WebP quality-85 policy, records source/output hashes, and stages a complete
-output and invokes the same validator as builds before replacing any dataset.
-See the [dataset contract](../data/README.md) for input options and provenance.
+1. [The loader](data/load.ts) validates each selected [dataset](../data/README.md) and runs the [V](data/civ5/adapter.ts), [VI](data/civ6/adapter.ts) or [VII](data/civ7/adapter.ts) adapter. It checks inventories, icons and links across profiles.
+2. [Runtime helpers](data/runtime.ts) register referenced images and collect adapter dependencies. [Release hashing](build/release.ts) includes these inputs, application sources, shared assets and build settings.
+3. [Preparation](build/prepare.ts) writes the library, localized catalogs, chapter JSON, media, offline pack manifests and shared site files. `pnpm prepare:data` runs this step alone.
 
-Use `pnpm snapshot --help` for native snapshot capture/verification, and
-`pnpm capture:civ6` for VI's cache-to-candidate extractor. Other native extraction
-and audit operations are explicit Python module commands, for example:
+The [build driver](build/build.ts) runs preparation, Vite compilation, [prerendering](build/prerender.ts) and [static verification](verify/build.ts). Keep the generated inventories alongside the matching client for verification. Only the combined, indexable client is eligible for [Worker packaging](../docs/cloudflare-builds.md).
 
-```sh
-python3 -m tools.data.civ6.artwork --help
-python3 -m tools.data.civ6.audit_artwork --help
-python3 -m tools.data.civ7.portraits --help
-python3 -m tools.data.shared.batch_extract --help
-```
+## Indexing
 
-Run them from the repository root with the Python environment required by that
-extractor. Pillow and Lupa remain optional native-extraction dependencies; they
-are not needed to build already-normalized datasets. Python modules use package
-imports; do not add `sys.path` patches or filename-based module loading.
+Builds default to `noindex`. For an indexable build, set `SITE_NOINDEX=0` and supply an HTTP or HTTPS origin in `SITE_URL`. Prerendering includes self-canonical, indexable pages in sitemaps. When page content changes, review `lastmodByScope` in [prerender.ts](build/prerender.ts). The dates are explicit for the home pages and each game.
 
-Native image exporters require an explicit private `--output` directory. V/VII sprite exporters place original PNGs in `images/` with a checksum manifest in the same export; VI publishes only into its capture candidate's `data/artwork/` directory. They never write game images into `public/`.
+## Other tools
 
-Checked-in V/VII extraction manifests under `data/civ<game>/manifests/` retain native source metadata for regression checks. The unused VI fixture-image generators and duplicate source images have been removed. Optimized lossy-WebP `data/civ<game>/images/` payloads are the sole game-image inputs to builds and image-integrity tests.
+- [Native capture](../docs/snapshot-workflow.md) uses `data/capture/` and the game-specific Python, Lua and Node tools in `data/civ5/`, `data/civ6/` and `data/civ7/`. Run Python modules from the repository root, for example `python3 -m tools.data.civ6.artwork --help`.
+- [Import dispatch](data/import_game.py) selects a game's `import_data.py`. [Bundle creation](data/bundle.py) and [image encoding](data/shared/webp.py) are shared.
+- [Verification](../tests/README.md) covers the checked-in tests, built pages, browser behavior and target comparisons. [Deployment](deploy/) handles Worker packaging, retention and release operations.
 
-## Validation
-
-`pnpm typecheck` covers all TypeScript tools. Node tests are grouped under
-`tests/app/`, `tests/data/` and `tests/tooling/` (see the [test guide](../tests/README.md)).
-Native extraction tests are in `tests/assets/`, and snapshot/localization tests in
-`tests/snapshots/`. Browser tests run against the corresponding built preview and
-exercise offline restart behavior. Verify combined/per-game parity after changing
-adapter or build boundaries. Documentation contains the current module paths;
-private historical artifacts retain their original provenance.
+To preserve a working checkout before extraction, run `pnpm snapshot baseline --output artifacts/baselines/my-baseline` and `pnpm snapshot verify artifacts/baselines/my-baseline`. Use a new directory. The baseline includes tracked changes and non-ignored untracked files. Keep the copy and its manifest private.

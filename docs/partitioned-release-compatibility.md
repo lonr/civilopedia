@@ -1,38 +1,105 @@
-# Local upgrade and rollback protocol
+# Serialized releases and rollback
 
-Keep two verified **canonical combined releases**, A and B. Each has four Worker packages. Retain at most one peer release per Core. A+ serves every stable A byte and both immutable sets. B+ does the same with B stable. The game Workers serve the canonical packages unchanged. Each uses its own version of the replicated 404 and header controls. A failed game request stays with its owner.
+Use this procedure when a release needs to keep two versions of shared assets available while the game Workers change. For routine deployments, see [Cloudflare builds](cloudflare-builds.md). **Disconnect automatic deployments and wait for running jobs to finish before handing control to the release runner.**
 
-Build each combined release once. Archive its four exact Worker directories and inventory outside the upload roots. Pin the inventory SHA-256 in an independently retained release record. Restore both archives from private artifact storage on a fresh runner. Look up the digests from that record before accepting the archives. Missing archives, wrong pins, a changed asset, an immutable URL collision, a missing pinned shell or an over-budget Worker stops preparation. A source revision by itself cannot recover the verified release bytes. Never use an earlier transitional Core as the source of another union.
+A is the current verified release and B is the candidate. Each canonical package has four Workers. A+ serves A's stable Core files with both releases' immutable assets. B+ serves B's stable files with the same two sets. Each game Worker uses its own canonical package throughout.
 
-From the repository root, run the following local checks with the two restored canonical directories, their trusted inventory digests and a new output path.
+## Prepare and test the two packages locally
+
+Archive each [verified package](cloudflare-builds.md#prepare-a-release-locally) with all four directories and `inventory.json`. Record the inventory SHA-256 independently. Retain the exact verified bytes through the rollback window. A commit ID alone cannot restore them.
+
+Set `A` and `B` to the restored canonical directories, `A_SHA256` and `B_SHA256` to their trusted inventory hashes and `TRANSITION` to a new output path outside both directories. The second command uses installed Chrome and accepts `CHROME_PATH`.
 
 ```sh
 node tools/deploy/retention.ts "$A" "$A_SHA256" "$B" "$B_SHA256" "$TRANSITION"
 node tools/verify/partition-transition.ts "$A" "$B" "$TRANSITION"
 ```
 
-The union includes only the peer's missing files under `/assets/`, `/content/` and `/media/`. Shared immutable paths must have identical sizes and SHA-256. The builder independently rehashes both complete canonical packages and both new Core trees, budgets the four owners, and publishes the local transition directory only after both unions pass. The inventory outside the two Core roots identifies the canonical pins, tree digests, retained bytes and Paid headroom. Set `ASSET_FILE_LIMIT=20000` to check Free capacity.
+[Retention](../tools/deploy/retention.ts) verifies both archives, including the service workers' pinned shell hashes. It adds only missing peer files under `/assets/`, `/content/` and `/media/`. Shared paths must match in size and SHA-256. Each Worker must fit the [configured file budget](cloudflare-builds.md#prepare-a-release-locally). Keep the transition inventory and its independently recorded SHA-256. Never use a transitional Core as the input for another pair.
 
-## States and recovery
+The [local transition test](../tools/verify/partition-transition.ts) exercises mixed versions, rollback and offline recovery. An install that crosses a stable shell change can fail its integrity check. Existing offline editions remain available. Retry setup after the stable Core converges.
 
-Let S be the starting release and T the destination. Read the table with S=A and T=B for upgrade. For a rollback from fully activated B, read it with S=B and T=A, retaining both immutable sets throughout. A new rollback starts with B+ already available. Use the serialized version release commands in the [operator guide](cloudflare-builds.md#serialized-version-releases).
+## Establish the runner and baseline
 
-| State | Stable Core | V | VI | VII | Next action or recovery |
-| --- | --- | --- | --- | --- | --- |
-| Settled | S only | S | S | S | Select S+ and wait for the availability gate. |
-| Bridge ready | S+ | S | S | S | Select V at T. Hold S+ if stopped. |
-| V changed | S+ | T | S | S | Select VI at T or restore V. |
-| VI changed | S+ | T | T | S | Select VII at T or restore VI then V. |
-| All pages changed | S+ | T | T | T | Select T+ or reverse the games in VII, VI, V order. |
-| Destination active | T+ | T | T | T | Hold both immutable sets. Reverse with the same protocol. |
-| Window closed | T only | T | T | T | An immediate one-Worker rollback is unsafe. Reconstruct and verify the pair before starting a new transition. |
+Run the [controller](../tools/deploy/release.py) on one persistent POSIX runner per target with the project's Node and pnpm versions, Python 3.9+, Git and dependencies installed with `pnpm install --frozen-lockfile`. Use `BUILD_GAME=all`. The controller rejects `WRANGLER_CI_OVERRIDE_NAME` and `WRANGLER_CI_MATCH_TAG`.
 
-On failure, keep serving the last observed row. If a selection's outcome is unknown, observe the owner before advancing or reversing it. Reversing a partial change walks the applied game steps back while keeping S+. A restored all-S deployment still needs S+ once any T pages reached readers.
+Set `CIVILOPEDIA_RELEASE_STATE` to an existing private directory outside all archive roots on a filesystem with locking and atomic rename. Use one checkout and credential source. The controller locks each command and preserves job ownership in `ledger.json` between commands. Prevent other deployments and route edits throughout the release. Back up the journal, pins, plans and probe evidence after each transition. For recovery, stop the old runner before restoring state and checking live deployments. Never start with an empty ledger to bypass a pending job.
 
-The recovery window covers the current release and one explicitly designated peer until the operator closes the pair, before admitting a third release. Keep the verified artifacts and version references for the entire open window. Cleanup is eligible only when all game owners and stable Core have converged on the chosen survivor, activation and propagation gates have passed, and the pair has been explicitly retired for rollback. A failed gate or uncertain routing extends the window. Cleanup selects the already verified canonical survivor. It never edits an active upload tree or browser storage. Existing offline editions keep their own version and bytes. An unsupported old online tab that needs removed data uses the application's existing reload/recovery flow. An incomplete download that outlives the window can fail and must be retried from the current page.
+Supply `CLOUDFLARE_API_TOKEN` through the runner's secret mechanism. Inspection needs script and route read access. Uploads and selections also need script write access. Keep bootstrap permissions for route, domain and DNS changes separate. Validate the target and credentials on staging.
 
-Each supported service worker pins its complete shell at build time using request integrity. If installation crosses the stable switch, a changed response rejects the atomic cache addition and the client can retry. Old installations and published edition caches survive a failed update. A fresh mixed-version page can read and hydrate through the bridge. Its existing offline setup gates a new download on a shell for that page's release. If that shell has never been installed, retry offline setup after stable Core converges. Already-running downloads keep their checksummed inputs across the switch. The legacy Stage 3 worker lacks shell integrity. Establish a pinned-shell baseline before using this two-release protocol. An in-flight legacy first installation during initial bootstrap is outside this proof.
+The controller expects the [production routing](cloudflare-builds.md) or the corresponding staging setup, with `civilopedia-staging` on `staging.civilopedia.app` and `civilopedia-staging-civ5`, `civilopedia-staging-civ6` and `civilopedia-staging-civ7` on their respective game routes. It checks the Custom Domain, zone routes, service identities and a single active version at 100% per Worker.
 
-## Edge availability gate for staging
+Start from an established four-Worker release with independently verified versions and digests. The controller manages version selection on existing routes. Provisioning Workers, changing DNS and migrating from a single Worker are outside this procedure.
 
-Before switching the first game, observe the intended Core version as active, then fetch over the public origin from multiple independent locations. Compare the stable library, service worker and offline HTML against S's inventory. For each release, check a release-distinct JS and versioned content file by **body SHA-256** and verify immutable cache headers. Include retained-only media when present. Probe cold URLs and ordinary cache keys. Repeat the probes before advancing after any timeout or inconsistent response. Probe changed articles and the other owners after each game switch. After switching stable Core, verify T's stable hashes, both immutable sets and all game owners again. Use the same gates in reverse. A control-plane success or one warm response cannot establish worldwide propagation. CDN caches, unsampled locations and requests already in flight leave residual skew risk until staging measures it.
+## Review the release plan
+
+Mount A, B and the transition directory read-only at stable absolute paths. Confirm the previous versions are still selectable. Keep the original baseline and both transitional Cores through the rollback window. See [Cloudflare versions and deployments](https://developers.cloudflare.com/workers/versions-and-deployments/).
+
+Create `target.json` with `host`, `account` and `zone`. The latter two are Cloudflare IDs. Inspect the live configuration.
+
+```sh
+pnpm release inspect target.json > observed.json
+```
+
+Review all zone routes, including wildcards. Compare the domain, tags, deployments and versions with the trusted baseline. Create `plan.json` with the three target fields and the following values.
+
+| Field | Value |
+| --- | --- |
+| `routing` | Reviewed route digest from inspection |
+| `workers` | Reviewed `core`, `civ5`, `civ6` and `civ7` objects with `tag`, `deployment` and `version` |
+| `job` | Fresh lowercase UUID |
+| `parent` | Last closed job UUID, or JSON `null` for the first job |
+| `a`, `b`, `transition` | Each an object with absolute `root` and trusted inventory `sha256` |
+
+Keep this plan unchanged through recovery. The next job must inherit the closed job's surviving archive and active deployments.
+
+## Verify and stage
+
+```sh
+pnpm release verify plan.json
+pnpm release dry-run plan.json
+pnpm release begin plan.json
+pnpm release upload plan.json
+pnpm release status plan.json
+```
+
+Verification recomputes both asset sets and checks the staged files and capacity. Dry run invokes Wrangler for six uploads without credentials. `begin` claims the job after comparing live state with the plan. `upload` stages A+, B+, all three B game versions and B's canonical Core without changing routes or traffic. Check for all six receipts before activation.
+
+## Probe and switch traffic
+
+Before each selection, confirm the current deployment with `status`. Probe the public origin from multiple locations using ordinary and cold cache keys. Check the stable library, service worker and offline HTML against the active Core inventory. Check body hashes and immutable cache headers for release-specific JavaScript, versioned content and retained media. Probe each changed game page and the other owners. After selecting A+ and until retirement, check both immutable sets. Hold the current step on any failed or inconsistent probe.
+
+Archive each probe report. Supply a fresh receipt for the intended action, for example `{"challenge":"<status.challenges.activate>","report":"<private report reference>"}`. The controller validates the challenge against the current job and state. The operator reviews the actual probe results.
+
+```sh
+pnpm release activate plan.json evidence.json
+pnpm release status plan.json
+```
+
+Each activation selects one version at 100%. Repeat with fresh evidence in this order.
+
+| Active Core | Game Workers already at B | Next selection |
+| --- | --- | --- |
+| A | None | A+ |
+| A+ | None | V at B |
+| A+ | V | VI at B |
+| A+ | V and VI | VII at B |
+| A+ | All | B+ |
+| B+ | All | Probe and hold both releases through the recovery window |
+
+## Recover or roll back
+
+After an interrupted command, run `pnpm release status plan.json` and `pnpm release resume plan.json`. The controller reconciles matching upload or deployment annotations. If the outcome remains unknown, check for in-flight work and observe again. Only after confirming the earlier request cannot still commit, use `pnpm release resume plan.json retry-evidence.json` with the current resume challenge and incident report. Investigate duplicate receipts, identity or route changes and split traffic before proceeding.
+
+```sh
+pnpm release rollback plan.json rollback-evidence.json
+pnpm release status plan.json
+```
+
+Rollback prevents further activation on this job. Repeat one selection at a time with fresh rollback evidence. From B+, restore V, VI, VII and then A+. From a partial rollout on A+, restore changed games in reverse order. Keep the two immutable sets available until the window closes.
+
+## Close the recovery window
+
+Confirm that all three game Workers and the stable Core agree on the survivor. Complete propagation checks before retiring the peer. With fresh close evidence, run `pnpm release close plan.json close-evidence.json` to select the canonical Core. Check status, probe again and close with a new receipt. If the canonical survivor was already active, one close can finish the job. Confirm `closed` before starting another release.
+
+After closure, a one-Worker rollback can strand pages without their assets. Prepare and verify a new pair for any later reversal. Saved editions keep their own bytes. An unfinished download that needs retired files may need to restart from the current page.

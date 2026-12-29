@@ -66,14 +66,7 @@ decorative bullet that the Lua adds after sorting. Geography and Social Data
 uses numeric order with a name tiebreaker in the game. Its indices are distinct
 within each panel in the shipped datasets.
 
-**District unlock policy.** The game compares internal localization keys for
-unlocked buildings and units, then translates the rows. Treat this as a game
-ordering bug. The website sorts the displayed names using the article’s locale.
-For example, German Industrial Zone lists **Atomkraftwerk** first on the website.
-The screenshot of the native game places **Kohlekraftwerk** first and
-**Atomkraftwerk** after **Ölkraftwerk**, matching the order of the internal keys.
-The key order explains that observation. The engine’s general system-language
-dependency remains unverified. [VI Facts adapter](../tools/data/civ6/adapter.ts)
+**District unlocks.** The game sorts unlocked buildings and units by internal localization key. The [VI adapter](../tools/data/civ6/adapter.ts) sorts the displayed names using the article’s locale. On the German Industrial Zone page, this puts **Atomkraftwerk** first instead of **Kohlekraftwerk**.
 
 ### Civilization VII
 
