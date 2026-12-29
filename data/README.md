@@ -56,8 +56,8 @@ Ages. The report excludes chapter introductions and Civilization VI city
 projects. Its totals include generic wonders with no direct Wikipedia match.
 Use `pnpm data:wikipedia:coverage --all` for totals across the full inventory.
 
-All three profiles/Ages are required for a selected game. V has five supported
-Mac languages; VI and VII have twelve each. `BUILD_GAME=5|6|7` reads only that
+All three profiles/Ages are required for a selected game. V requires ten languages.
+VI and VII require twelve each. `BUILD_GAME=5|6|7` reads only that
 game. The default combined build requires all three complete datasets. Missing
 inputs, incomplete profile sets, unregistered artwork, invalid geometry and
 checksum failures stop the build. Known Finder metadata is ignored uniformly.
@@ -67,7 +67,8 @@ one import command and the matching native extraction adapter:
 
 ```sh
 pnpm data:import 5 --base /path/to/base --gods-and-kings /path/to/gods \
-  --brave-new-world /path/to/bnw --artwork /path/to/artwork-export \
+  --brave-new-world /path/to/bnw --windows-xml /private/windows-xml.zip \
+  --artwork /path/to/base-art --artwork /path/to/gods-art --artwork /path/to/bnw-art \
   --chapters /path/to/chapter-manifest.json --chapter-image /path/to/chapters.png
 pnpm data:import 6 --standard /path/to/standard --rise-and-fall /path/to/rise \
   --gathering-storm /path/to/storm

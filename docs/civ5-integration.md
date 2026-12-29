@@ -1,10 +1,18 @@
-# Civilization V integration audit — 2026-11-13
+# Civilization V integration audit
 
-All three Civ V profiles are marked `verified` for the stable release candidate. Civ V routes are eligible for indexing and included in sitemaps when indexing is enabled for the build. Required-key coverage in all five supported languages, native static sidebar replay and requested artwork coverage passed the measured checks below.
+All three Civ V profiles are marked `verified`. The ten locales cover 39,570 localized articles across 30 offline editions. Each locale resolves 4,046 keys for Base, 5,052 for Gods & Kings and 6,006 for Brave New World, including chapter introductions and nested references. No required key uses English fallback.
 
-The same Solid application serves V, VI and VII. Base, Gods & Kings and Brave New World retain their original inventories, article identities, static values, and five locale variants. No captures, databases, translation dictionaries or installed game files are copied into the deployed artifact.
+## Windows XML import
 
-## Measured coverage
+Keep the private download outside Git. Extract only the inner `windows-xml.zip` for the importer. Its manifest identifies the source files, SHA-256 checksums and Steam depot manifests. The Windows build ID is unknown. The five additional languages have XML provenance and no Windows cache verification. The existing macOS gameplay captures still determine profile structure and the original five dictionaries.
+
+`tools/data/civ5/windows_xml.py` verifies archive membership and checksums. It reads each XML language table and selects the highest enabled source for each required key. Base is followed by shared DLC, Gods & Kings and Brave New World in that order. The four alternate map-pack files are excluded. A missing, empty or conflicting winning value fails the import. This precedence has been checked for the current Civilopedia inventories.
+
+For each profile the importer compares English, French, German, Italian and Spanish against the captured dictionaries. It trims outer XML text whitespace and compares gender and plurality exactly. All 75,520 control rows match. Japanese, Korean, Polish, Russian and Traditional Chinese add 75,520 rows. Counts include repeated keys across profiles. Import recomputes nested references across all ten dictionaries and records the source manifest digest, depot IDs and active layers in `provenance.json`.
+
+The display formatter selects one-based grammatical forms in Polish and Russian and repairs malformed icon and line-break tags. The Japanese Astronomy ability duplicates a city-founding tutorial prompt in the XML. Only that exact value for `TXT_KEY_ABLTY_OCEAN_EMBARK_STRING` receives a Japanese display correction. Normalized dictionaries preserve the original value. No raw XML or translation dictionary is copied to the static site.
+
+## Historical macOS coverage
 
 These measurements describe the 2026-11-13 native-sidebar candidate. Later dataset changes include additional text for chapter introductions.
 
@@ -84,6 +92,7 @@ Export the shared native chapter sprite once, then import all three candidates a
 python3 -m tools.data.civ5.chapters --assets "$assets" \
   --output artifacts/research/civ5-chapters-refresh
 pnpm data:import 5 \
+  --windows-xml /private/windows-xml.zip \
   --base /path/to/base-candidate \
   --gods-and-kings /path/to/gods-candidate \
   --brave-new-world /path/to/bnw-candidate \
@@ -106,6 +115,7 @@ python3 -m tools.data.civ5.audit \
 
 ```sh
 BUILD_GAME=5 SITE_URL=https://civ5.civilopedia.app SITE_NOINDEX=0 pnpm build
+BUILD_GAME=5 pnpm verify:civ5
 BUILD_GAME=5 pnpm preview
 # In another terminal, against the same target and preview:
 BUILD_GAME=5 pnpm test:browser

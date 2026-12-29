@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
+import requiredLocales from '../../src/lib/required-locales.json' with { type: 'json' };
 import { paths } from '../build/target.ts';
 import { civ5PageRoute } from '../data/civ5/adapter.ts';
 import type { Page } from '../../src/app/model.ts';
@@ -43,7 +44,7 @@ for (const path of civ5Routes) {
   assert.ok(article.chapters.every(chapter => chapter.paragraphs.every(text => text.trim())), `Empty resolved prose: ${path}`);
   assert.ok(!article.notices.some(text => text.includes('source text keys are unavailable')), path);
   for (const text of strings({ title: article.title, chapters: article.chapters, quotes: article.quotes, facts: article.facts })) assert.doesNotMatch(text, /TXT_KEY_|\{[^}]+\}|\[TAB\]|\[NEWLINE(?=\s)/, path);
-  for (const text of strings({ title: article.title, chapters: article.chapters, quotes: article.quotes, facts: article.facts })) assert.doesNotMatch(text, /\[(?:LINK[=:]|[\\/]+LINK|ENDLINK)/i, `Unrendered link markup: ${path}`);
+  for (const text of strings({ title: article.title, chapters: article.chapters, quotes: article.quotes, facts: article.facts })) assert.doesNotMatch(text, /\[(?:LINK(?:[=:]|\])|[\\/]+LINK|END ?LINK)/i, `Unrendered link markup: ${path}`);
   const game = page.library.games.find(game => game.id === '5');
   assert.equal(game?.profiles.find(profile => profile.id === route.profile)?.status, 'verified', path);
   if (coverage[route.profile].locales[route.locale.replaceAll('-', '_')].missingKeys.length === 0) assert.ok(!article.notices.some(text => text.includes('English fallback')), `Unexpected fallback in complete locale: ${path}`);
@@ -55,7 +56,10 @@ for (const path of civ5Routes) {
     assert.ok(article.portrait, path);
     const portrait = html.indexOf('class="article-portrait"');
     const quote = html.indexOf('<blockquote>');
-    assert.ok(portrait >= 0 && portrait < quote && quote < html.indexOf('class="article-copy article-body"'), path);
+    // Mobile visual order is checked in the browser. The sidebar follows the prose in the DOM.
+    const body = html.indexOf('class="article-copy article-body"');
+    const sidebar = html.indexOf('class="article-sidebar"');
+    assert.ok(body >= 0 && body < sidebar && sidebar < portrait && portrait < quote, path);
     if (source.portraitCandidates) {
       const expected = new Set(source.portraitCandidates.map((key: string) => {
         const { src, ...geometry } = profileArt[key];
@@ -92,7 +96,8 @@ for (const path of civ5Routes) {
   }
   articles++; chapters += article.chapters.length;
 }
-assert.equal(articles, Object.values(profiles).reduce((count: number, inventory: any) => count + inventory.pageCount * 5, 0));
+assert.equal(articles, Object.values(profiles).reduce((count: number, inventory: any) => count + inventory.pageCount * requiredLocales['5'].length, 0));
+assert.equal(fallbackPages, 0, 'Every supported Civ V locale must resolve without fallback');
 const report = { articles, chapters, homePages, nativePanels, artwork, fallbackPages, unresolvedTokens: 0, noindex: library.noindex };
 writeFileSync(`${paths.reports}/civ5-pages.json`, JSON.stringify(report, null, 2) + '\n');
 console.log(report);

@@ -1,5 +1,7 @@
 import base64
 import json
+from hashlib import sha256
+from zipfile import ZipFile
 from pathlib import Path
 import sys
 import tempfile
@@ -7,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from tools.data.bundle import REQUIRED_LOCALES, PROFILES, read, record
+from tools.data.civ5.content import LOCALES
 from tools.data.civ5.import_data import load_artwork, main
 
 try:
@@ -59,16 +62,31 @@ class Civ5ImportTests(unittest.TestCase):
             output = root / 'civ5'
             args = ['import', '--chapters', str(root / 'chapters.json'), '--chapter-image', str(image),
                     '--output', str(output)]
+            sources = {}
+            args.extend(['--windows-xml', str(root / 'windows-xml.zip')])
+            with ZipFile(root / 'windows-xml.zip', 'w') as archive:
+                for language in REQUIRED_LOCALES['5']:
+                    locale = language.replace('-', '_')
+                    name = f'base/Assets/Gameplay/XML/NewText/{locale}/text.xml'
+                    xml = (f'<GameData><Language_{locale}><Row Tag="TXT_KEY_UNIT"><Text>{locale}</Text>'
+                           f'</Row></Language_{locale}></GameData>').encode()
+                    archive.writestr(name, xml)
+                    sources[name] = {'sha256': sha256(xml).hexdigest(), 'steam': [{'depotManifest': 'test'}]}
+                archive.writestr('manifest.json', json.dumps({'app': 8930, 'os': 'windows', 'kind': 'private-xml-only',
+                                                             'buildId': None, 'sources': sources}))
             artwork = []
             request = {'atlas': 'TEST', 'index': 0}
             inventory = {'pages': [{'key': 'unit', 'artwork': request}, {'key': 'concept'}],
                          'artworkRequests': [{'key': 'panel', 'artwork': request}], 'inlineIcons': ['ICON_TEST']}
+            for page in inventory['pages']:
+                page.update(name='TXT_KEY_UNIT', textFields={}, chapters=[])
             for profile, _ in PROFILES['5']:
                 source = root / profile
                 (source / 'locales').mkdir(parents=True)
                 args.extend(['--' + profile, str(source)])
-                for locale in REQUIRED_LOCALES['5']:
-                    write(source / 'locales' / (locale + '.json'), {})
+                for locale in LOCALES:
+                    write(source / 'locales' / (locale + '.json'),
+                          {'TXT_KEY_UNIT': {'text': locale, 'gender': None, 'plurality': None}})
                 write(source / 'inventory.json', inventory)
                 write(source / 'localization-report.json', {})
                 write(source / 'manifest.json', {'kind': 'private-civ5-pilot', 'profile': profile,

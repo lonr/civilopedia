@@ -33,7 +33,7 @@ There is one application and one lockfile. A monorepo is unnecessary. `src/app` 
 
 All captured article variants remain separate: V Base/Gods & Kings/Brave New World, VI Standard/Rise and Fall/Gathering Storm, and VII Antiquity/Exploration/Modern. New URLs use `/civilization/<5|6|7>/<profile>/<locale>/<chapter>/<article>/`. There are no old URL redirects or old offline cache migration readers.
 
-The Mac language scope is **five languages for V** (English, French, Italian, German and Spanish), and **twelve languages each for VI and VII**. V is not expected to match VI/VII's locale count. Its localization audit must check missing text and fallback within those five supported languages; obtaining seven additional languages is outside this project's Mac scope.
+V supports **ten languages** across all three profiles. The macOS captures supply English, French, Italian, German and Spanish. Windows XML supplies Japanese, Korean, Polish, Russian and Traditional Chinese. VI and VII support **twelve languages each**.
 
 SSG provides useful initial HTML. Solid hydrates it and retains the application shell for navigation, fetching versioned catalogs and chapter JSON rather than reloading whole pages. Article HTML embeds only compact chapter navigation; the complete catalog loads separately for browsing/search. Game strings are rendered as text and structured icon elements, never as HTML.
 
@@ -45,7 +45,7 @@ All three games use the same normalized dataset contract under `data/civ<game>/`
 
 Use `pnpm data:import 5|6|7` with the corresponding native capture/artwork options. All importers use the same schema and accept `--output` and `--replace`; failed imports retain the existing dataset. See the [dataset schema and import commands](data/README.md). Checked-in extraction examples and regression fixtures are test inputs, not build inputs.
 
-V includes composed native prose, numbered leader/civilization histories, nested localization references and native static sidebar panels across its three profiles. Artwork includes all 2,255 article portraits, linked sidebar images and native inline glyphs. All five supported languages resolve every audited key without English fallback, using four archived Steam Base-language packs alongside the original profile captures. All three profiles are marked verified. See the [V integration audit](docs/civ5-integration.md) for measured coverage, reproducible commands and the scope of the manual review.
+V includes composed native prose, numbered leader/civilization histories, nested localization references and native static sidebar panels across its three profiles. Artwork includes all 2,255 article portraits, linked sidebar images and native inline glyphs. All ten languages resolve every audited key without English fallback. The importer checks the Windows XML against all five captured languages before adding the other five. All three profiles are marked verified. See the [V integration audit](docs/civ5-integration.md) for measured coverage, reproducible commands and the scope of the manual review.
 
 `public/` holds shared application icons and site assets. Game artwork is stored exclusively in normalized datasets; native exporters write private export directories. Vite uses `generated/public/` as its public directory. Worker packaging reads the combined client directory (`dist/client/`); `dist/server/` is used to prerender and is not uploaded. No raw translations, game UI source, fonts or databases are published.
 

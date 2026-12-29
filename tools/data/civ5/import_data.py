@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from tools.data.bundle import ROOT, PROFILES, read, check, publish, record
 from tools.data.civ5.inline_artwork import inline_artwork
+from tools.data.civ5.windows_xml import LAYERS, read_windows_xml, supplement
 from tools.data.civ5.portrait_audit import check_crop, matches_artwork, read_rgba
 
 
@@ -12,20 +13,23 @@ def normalize(builder, identifier, content, locales, portraits, chapter, provena
     chapters = {key: builder.image(chapter_file, cell) for key, cell in chapter_report['sections'].items()}
     mapped = {key: builder.image(source, row.get('sprite'))
               for key, (source, row) in portraits.items() if not key.startswith('icons/')}
-    inline_overrides, inline_provenance = inline_artwork(
-        builder, [key[6:] for key in portraits if key.startswith('icons/')])
+    glyphs = [key[6:] for key in portraits if key.startswith('icons/')]
+    # Polish and Traditional Chinese use the faith glyph even in Base.
+    if 'ICON_PEACE' not in glyphs and any('[ICON_PEACE]' in row['text']
+                                           for rows in locales.values() for row in rows.values()):
+        glyphs.append('ICON_PEACE')
+    inline_overrides, inline_provenance = inline_artwork(builder, glyphs)
     icons = {}
-    for key, (source, row) in portraits.items():
-        if not key.startswith('icons/'):
-            continue
-        name = key[6:]
+    for name in glyphs:
         if name in inline_overrides:
             sprite = inline_overrides[name]
-        elif name.startswith('ICON_RES_') or name == 'ICON_OIL':
-            suffix = 'HORSE' if name == 'ICON_RES_HORSES' else name.removeprefix('ICON_RES_').removeprefix('ICON_')
-            sprite = mapped.get('resources/RESOURCE_' + suffix) or builder.image(source, row.get('sprite'))
         else:
-            sprite = builder.image(source, row.get('sprite'))
+            source, row = portraits['icons/' + name]
+            sprite = None
+            if name.startswith('ICON_RES_') or name == 'ICON_OIL':
+                suffix = 'HORSE' if name == 'ICON_RES_HORSES' else name.removeprefix('ICON_RES_').removeprefix('ICON_')
+                sprite = mapped.get('resources/RESOURCE_' + suffix)
+            sprite = sprite or builder.image(source, row.get('sprite'))
         icons[name] = {'small': sprite, 'large': sprite}
     builder.profile(identifier, content, locales, {'chapters': chapters, 'icons': icons, 'portraits': mapped},
                     {**provenance, 'inlineArtwork': inline_provenance}, len(content['pages']), {'audit.json': audit})
@@ -69,6 +73,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for identifier, _ in PROFILES['5']:
         parser.add_argument('--' + identifier, required=True, type=Path)
+    parser.add_argument('--windows-xml', required=True, type=Path, help='Private windows-xml.zip')
     parser.add_argument('--artwork', required=True, type=Path, action='append')
     parser.add_argument('--chapters', required=True, type=Path, help='Chapter sprite manifest')
     parser.add_argument('--chapter-image', required=True, type=Path)
@@ -87,6 +92,8 @@ def main():
     chapters = read(args.chapters)
     if record(args.chapter_image, chapters['image']['path']) != chapters['image']:
         raise ValueError('Invalid V chapter sprite')
+    layers, xml_source = read_windows_xml(args.windows_xml)
+
     def populate(builder):
         for identifier, _ in PROFILES['5']:
             source = getattr(args, identifier.replace('-', '_'))
@@ -97,10 +104,13 @@ def main():
                 check(source, file)
             content = read(source / 'inventory.json')
             locales = {file.stem: read(file) for file in sorted((source / 'locales').glob('*.json'))}
+            translations, audit = supplement(identifier, content, locales, layers)
+            source_info = {**xml_source, 'layers': LAYERS[identifier],
+                           'controls': sorted(locales), 'added': sorted(translations.keys() - locales.keys())}
             selected = load_artwork(*directories[identifier], identifier, source, content)
-            normalize(builder, identifier, content, locales, selected, (args.chapter_image, chapters),
-                      {'capture': manifest, 'source': record(source / 'manifest.json', 'manifest.json')},
-                      read(source / 'localization-report.json'))
+            normalize(builder, identifier, content, translations, selected, (args.chapter_image, chapters),
+                      {'capture': manifest, 'windowsXml': source_info, 'source': record(source / 'manifest.json', 'manifest.json')},
+                      audit)
     publish('5', args.output, args.replace, populate)
 
 

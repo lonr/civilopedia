@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import requiredLocales from '../../src/lib/required-locales.json' with { type: 'json' };
 import { test } from 'node:test';
 import { civ5Localizer, type Civ5Expression } from '../../tools/data/civ5/text.ts';
 import { readFileSync } from 'node:fs';
@@ -28,7 +29,7 @@ test('V international projects keep all three trophy rewards in one paragraph', 
   const english = readCongressData('locales/en-US.json');
   const projects = congressPages.filter(page => page.layout === 'LeagueProjects');
   assert.equal(projects.length, 3);
-  for (const locale of ['en-US', 'de-DE', 'es-ES', 'fr-FR', 'it-IT']) {
+  for (const locale of requiredLocales['5']) {
     const rows = readCongressData(`locales/${locale}.json`);
     for (const page of projects) {
       const { t, missing, fallback } = civ5Localizer(rows, english, locale, page.nativeExpressions);
@@ -91,4 +92,30 @@ test('V native link wrappers keep their label while structured article links own
   assert.equal(t('Construct a [LINK=IMPROVEMENT_PLANTATION]Plantation[\\LINK]'), 'Construct a Plantation');
   assert.equal(t('[link=IMPROVEMENT_FARM]Farm[\\link] and [LINK:IMPROVEMENT_MINE]Mine[/LINK]'), 'Farm and Mine');
   assert.equal(t('[LINK=IMPROVEMENT_PLANTATION]<b>Plantation</b>[ENDLINK]'), '<b>Plantation</b>');
+});
+
+test('V indexed arguments select one-based forms independently of the argument position', () => {
+  const { t } = civ5Localizer({
+    TXT_KEY_WORD: { text: 'Воины|воинов|воинам|воинов|воинами|воинах' },
+    TXT_KEY_FORMAT: { text: '{@2_Name[5]} {1_Num} {@2_Name[6]}' },
+  }, {}, 'ru-RU');
+  assert.equal(t({ key: 'TXT_KEY_FORMAT', args: [2, 'TXT_KEY_WORD'] }), 'воинами 2 воинах');
+  assert.equal(t('TXT_KEY_WORD'), 'Воины');
+  assert.throws(() => t({ key: 'TXT_KEY_FORMAT', args: [2, 'one'] }), /Missing Civ V form/);
+});
+
+test('V Japanese Astronomy fixes only the known tutorial duplicate for display', () => {
+  const key = 'TXT_KEY_ABLTY_OCEAN_EMBARK_STRING';
+  const rows = readCongressData('locales/ja-JP.json');
+  const { t } = civ5Localizer(rows, {}, 'ja-JP');
+  assert.equal(t(key), '乗船したユニットが外海を渡れるようになる。');
+  assert.match(rows[key].text, /\{1_Num\}/);
+  assert.equal(civ5Localizer({ [key]: { text: '修正' } }, {}, 'ja-JP').t(key), '修正');
+});
+
+test('V repairs shipped inline controls without stripping translated labels', () => {
+  const { t } = civ5Localizer({}, {}, 'ko-KR');
+  assert.equal(t('[link]알렉산더[end link][NEWINE][NEWLIEN][+NEWLINE]'), '알렉산더[NEWLINE][NEWLINE][NEWLINE]');
+  assert.equal(t('[ICON_BULLET] [ICON_STRENTH][ICON_STRENGHT][ICON_MOVEMENT][ICON_CULURE][ICON_RSEARCH]'),
+    '• [ICON_STRENGTH][ICON_STRENGTH][ICON_MOVES][ICON_CULTURE][ICON_RESEARCH]');
 });

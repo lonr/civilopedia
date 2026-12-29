@@ -433,9 +433,11 @@ async function checkBreadcrumbNavigation(tab: import('playwright-core').Page) {
   assert.ok(panel && panel.x >= 0 && panel.y >= 0 && panel.x + panel.width <= width && panel.y + panel.height <= 844, 'Chapter picker stays inside the viewport');
   const chapterAligned = await tab.locator('.chapter-picker a').first().evaluate(link => {
     const style = getComputedStyle(link);
-    const first = link.firstElementChild!.getBoundingClientRect();
+    // Civ V centers its larger native sprite in the standard icon slot with a negative margin.
+    const icon = link.firstElementChild!;
     const box = link.getBoundingClientRect();
-    return Math.round(first.left - box.left) === Math.round(parseFloat(style.borderInlineStartWidth) + parseFloat(style.paddingInlineStart));
+    const start = icon.getBoundingClientRect().left - parseFloat(getComputedStyle(icon).marginInlineStart);
+    return Math.round(start - box.left) === Math.round(parseFloat(style.borderInlineStartWidth) + parseFloat(style.paddingInlineStart));
   });
   assert.equal(chapterAligned, true, 'Chapter picker items are start-aligned rather than horizontally centered');
   await tab.keyboard.press('Escape');
@@ -1974,9 +1976,14 @@ try {
       { id: 'de_DE', slug: 'de-DE', name: 'German', warrior: 'Krieger', history: 'Geschichte' },
       { id: 'it_IT', slug: 'it-IT', name: 'Italian', warrior: 'Guerriero', history: 'Storia' },
       { id: 'es_ES', slug: 'es-ES', name: 'Spanish', warrior: 'Guerrero', history: 'Historia' },
+      { id: 'ja_JP', slug: 'ja-JP', name: 'Japanese', warrior: '戦士', history: '生涯' },
+      { id: 'ko_KR', slug: 'ko-KR', name: 'Korean', warrior: '전사', history: '역사' },
+      { id: 'pl_PL', slug: 'pl-PL', name: 'Polish', warrior: 'Wojownicy', history: 'Historia' },
+      { id: 'ru_RU', slug: 'ru-RU', name: 'Russian', warrior: 'Воины', history: 'История' },
+      { id: 'zh_Hant_HK', slug: 'zh-Hant-HK', name: 'Traditional Chinese', warrior: '戰士', history: '歷史' },
     ]) {
       const complete = ['base', 'gods-and-kings', 'brave-new-world'].every(profile => JSON.parse(readFileSync(`data/civ5/profiles/${profile}/audit.json`, 'utf8')).locales[language.id].missingKeys.length === 0);
-      if (!complete) continue;
+      assert.ok(complete, language.name);
       for (const profile of ['base', 'gods-and-kings', 'brave-new-world']) {
         await tab.goto(origin + `/civilization/5/${profile}/${language.slug}/units/unit-warrior/`);
         await tab.locator('[data-hydrated="true"]').waitFor();
@@ -1988,7 +1995,7 @@ try {
         assert.doesNotMatch((await tab.locator('.notice').allTextContents()).join(' '), /English fallback|unavailable/);
       }
       await tab.screenshot({ path: resolve(paths.reports, `civ5-${language.name.toLowerCase()}-washington.png`) });
-      checks.push(`V ${language.name} Base language supplement: localized Warrior and numbered Washington prose across all three profiles without English fallback`);
+      checks.push(`V ${language.name}: localized Warrior and numbered Washington prose across all three profiles without English fallback`);
     }
     for (const profile of ['base', 'gods-and-kings', 'brave-new-world']) {
       await tab.goto(origin + `/civilization/5/${profile}/en-US/technologies/tech-calendar/`);

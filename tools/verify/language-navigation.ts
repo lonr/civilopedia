@@ -38,7 +38,7 @@ export async function checkLanguageNavigation(browser: Browser, origin: string, 
 
     const standard = '/civilization/6/standard/ja-JP/units/unit-warrior/';
     const modern = '/civilization/7/modern/ja-JP/concepts/intro/';
-    const english = '/civilization/5/brave-new-world/en-US/home/home/';
+    const braveNewWorld = '/civilization/5/brave-new-world/ja-JP/home/home/';
     const japaneseHome = '/ja-JP/';
     await tab.locator(language).selectOption('ja-JP');
     await at(japaneseHome, 'ja-JP');
@@ -53,14 +53,14 @@ export async function checkLanguageNavigation(browser: Browser, origin: string, 
     await tab.goto(origin + pwaShortcutHref('6'));
     await at(standard, 'ja-JP');
     await tab.goto(origin + pwaShortcutHref('5'));
-    await at(english, 'en-US');
+    await at(braveNewWorld, 'ja-JP');
     await tab.reload();
-    await at(english, 'en-US');
+    await at(braveNewWorld, 'ja-JP');
     assert.equal(await tab.locator('.brand-seal').getAttribute('href'), japaneseHome);
     await tab.locator('#game').selectOption('6');
     await at(standard, 'ja-JP');
     await tab.goBack();
-    await at(english, 'en-US');
+    await at(braveNewWorld, 'ja-JP');
     await tab.goForward();
     await at(standard, 'ja-JP');
     await tab.goto(origin + pwaShortcutHref('7'));
@@ -73,6 +73,13 @@ export async function checkLanguageNavigation(browser: Browser, origin: string, 
     await at('/?lang=en-US', 'en-US');
     await tab.goto(origin + '/');
     await at(japaneseHome, 'ja-JP');
+
+    // Portuguese still exercises fallback without changing the saved home language.
+    await tab.locator(language).selectOption('pt-BR');
+    await at('/pt-BR/', 'pt-BR');
+    await tab.goto(origin + pwaShortcutHref('5'));
+    await at('/civilization/5/brave-new-world/en-US/home/home/', 'en-US');
+    assert.equal(await tab.locator('.brand-seal').getAttribute('href'), '/pt-BR/');
   } finally {
     await context.close();
   }

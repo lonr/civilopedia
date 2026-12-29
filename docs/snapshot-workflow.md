@@ -106,7 +106,7 @@ python3 -m tools.data.civ6.compare_candidates \
 
 ## Extract V and VII
 
-V runs the installed Civilopedia Lua population functions using Lua 5.1 through Lupa. Capture Base, Gods & Kings and Brave New World separately, then export their portraits and static panels. V supports five Mac languages, and VI and VII support twelve. The [V integration audit](civ5-integration.md) documents the matching capture, artwork, archived language-pack and import commands, along with the scope of the manual review.
+V runs the installed Civilopedia Lua population functions using Lua 5.1 through Lupa. Capture Base, Gods & Kings and Brave New World separately, then export their portraits and static panels. V combines five macOS capture languages with five additional languages from Windows XML at import. VI and VII support twelve languages each. The [V integration audit](civ5-integration.md) documents the matching capture, artwork, archived language-pack and import commands, along with the scope of the manual review.
 
 VII needs one verified capture per Age. Its capture adapter runs the shipped Civilopedia model against the read-only caches:
 
