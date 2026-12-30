@@ -1,78 +1,67 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test, { type TestContext } from 'node:test';
-import { rollout } from '../../tools/deploy/rollout.ts';
+import test from 'node:test';
+import { partitions } from '../../tools/deploy/partitions.ts';
+import { marker, runUpload, uploadReceipt } from '../../tools/deploy/rollout.ts';
 
-const identity = {
-  WRANGLER_CI_OVERRIDE_NAME: 'civilopedia', WRANGLER_CI_MATCH_TAG: 'tag',
-  WRANGLER_OUTPUT_FILE_DIRECTORY: 'reports', WRANGLER_OUTPUT_FILE_PATH: 'report.json',
-};
+const worker = partitions[1];
+const version = '8b2adcf1-cacf-4df1-9dfc-5fc03cac64c7';
+const receipt = { type: 'version-upload', worker_name: worker.name, version_id: version };
+const message = marker({ revision: 'a'.repeat(40), releaseId: 'b'.repeat(16), worker: { ...worker, digest: 'c'.repeat(64) } });
 
-function fixture(t: TestContext) {
-  const dir = mkdtempSync(join(tmpdir(), 'workers-rollout-'));
+test('Wrangler receipt is unique and specific to the Worker and operation', () => {
+  const line = JSON.stringify(receipt);
+  assert.equal(uploadReceipt(line + '\n', worker.name), version);
+  assert.throws(() => uploadReceipt(line, worker.name, 'expected'), /Worker tag/);
+  assert.equal(uploadReceipt(JSON.stringify({ ...receipt, worker_tag: 'expected' }), worker.name, 'expected'), version);
+  for (const invalid of ['', 'truncated', line + '\n' + line, '{"type":"error"}\n' + line,
+    ...[{ type: 'deploy' }, { worker_name_overridden: true }, { worker_name: 'civilopedia' }, { version_id: null }, { version_id: 'bad' }]
+      .map(fields => JSON.stringify({ ...receipt, ...fields }))])
+    assert.throws(() => uploadReceipt(invalid, worker.name));
+});
+
+test('a killed inner CLI, a false zero and stale reports cannot pass the upload gate', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'worker-rollout-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  // Use an isolated PATH. The fake pnpm waits for all three games at a barrier.
-  symlinkSync(process.execPath, join(dir, 'node'));
-  writeFileSync(join(dir, 'pnpm'), `#!/usr/bin/env node
-const { existsSync, writeFileSync } = require('node:fs');
-const { basename, dirname, join } = require('node:path');
-const args = process.argv.slice(2);
-const id = basename(dirname(args[4]));
-const file = name => join(__dirname, name);
-writeFileSync(file(id), JSON.stringify({ args, env: process.env }));
-if (id === 'core') {
-  if (process.env.FAIL === 'core') process.exit(2);
-  writeFileSync(file('ready'), '');
-} else {
-  if (!existsSync(file('ready'))) process.exit(3);
-  const timeout = setTimeout(() => process.exit(4), 5000);
-  const check = setInterval(() => {
-    if (!['civ5', 'civ6', 'civ7'].every(game => existsSync(file(game)))) return;
-    clearInterval(check);
-    clearTimeout(timeout);
-    if (process.env.FAIL === 'games') {
-      if (id === 'civ5') process.exit(5);
-      if (id === 'civ6') process.kill(process.pid, 'SIGTERM');
-      if (id === 'civ7') setTimeout(() => writeFileSync(file('finished'), ''), 100);
-    }
-  }, 10);
-}
-`, { mode: 0o755 });
-  return { dir, env: { PATH: dir, ...identity } };
-}
-
-test('dry run starts games together after Core and isolates its CI identity', async t => {
-  const { dir, env } = fixture(t);
-  await rollout('dry-run', dir, env);
-  for (const id of ['core', 'civ5', 'civ6', 'civ7']) {
-    const invocation = JSON.parse(readFileSync(join(dir, id), 'utf8'));
-    assert.deepEqual(invocation.args, ['exec', 'wrangler', 'deploy', '--config', join(dir, id, 'wrangler.json'), '--dry-run']);
-    assert.equal(invocation.env.WRANGLER_SEND_METRICS, 'false');
-    for (const [key, value] of Object.entries(identity)) assert.equal(invocation.env[key], id === 'core' ? value : undefined);
+  const fake = join(dir, 'cli.cjs');
+  const report = join(dir, 'report.ndjson');
+  const env = { WRANGLER_OUTPUT_FILE_PATH: report, WRANGLER_CI_OVERRIDE_NAME: worker.name, WORKERS_CI: '1' };
+  const run = () => runUpload(dir, worker, message, env, fake);
+  await assert.rejects(runUpload(dir, partitions[0], message, env, fake), /Worker mismatch/);
+  assert.ok(!existsSync(report));
+  writeFileSync(report, JSON.stringify(receipt) + '\n');
+  for (const signal of ['SIGKILL', 'SIGTERM']) {
+    writeFileSync(fake, `process.kill(process.pid, '${signal}')`);
+    await assert.rejects(run(), new RegExp(signal));
   }
+  writeFileSync(fake, 'process.exit(4)');
+  await assert.rejects(run(), /exit code 4/);
+  writeFileSync(fake, 'process.exit(0)');
+  await assert.rejects(run(), /ENOENT/);
+  writeFileSync(fake, `const {writeFileSync}=require('node:fs');
+    const assert = require('node:assert/strict');
+    assert.deepEqual(process.argv.slice(2,4), ['versions','upload']);
+    assert.ok(process.argv.includes('--keep-vars'));
+    assert.equal(process.env.WRANGLER_CI_OVERRIDE_NAME, '${worker.name}');
+    assert.equal(process.argv.at(-1), '${message}');
+    writeFileSync(process.env.WRANGLER_OUTPUT_FILE_PATH, JSON.stringify(${JSON.stringify(receipt)})+'\\n');`);
+  assert.equal(await run(), version);
+  assert.equal(readFileSync(report,'utf8'), (JSON.stringify(receipt) + '\n').repeat(2));
 });
 
-test('invalid CI identity or failed Core blocks the game deployments', async t => {
-  const { dir, env } = fixture(t);
-  await assert.rejects(rollout('deploy', dir, { ...env, WRANGLER_CI_OVERRIDE_NAME: 'other' }), /Connect Workers Builds/);
-  assert.ok(!existsSync(join(dir, 'core')));
-  await assert.rejects(rollout('deploy', dir, { ...env, FAIL: 'core' }), /civilopedia failed with exit code 2/);
-  for (const id of ['civ5', 'civ6', 'civ7']) assert.ok(!existsSync(join(dir, id)));
-});
-
-test('deployment waits for remaining games and reports all failed Workers', async t => {
-  const { dir, env } = fixture(t);
-  await assert.rejects(rollout('deploy', dir, { ...env, FAIL: 'games' }), (error: AggregateError) => {
-    assert.match(error.message, /civilopedia-civ5, civilopedia-civ6/);
-    assert.match(error.errors[0].message, /exit code 5/);
-    assert.match(error.errors[1].message, /SIGTERM/);
-    return true;
-  });
-  assert.ok(existsSync(join(dir, 'finished')));
-  for (const id of ['core', 'civ5', 'civ6', 'civ7']) {
-    const { args } = JSON.parse(readFileSync(join(dir, id), 'utf8'));
-    assert.deepEqual(args, ['exec', 'wrangler', 'deploy', '--config', join(dir, id, 'wrangler.json')]);
+test('the retired multi-Worker deploy path, local uploads and stale or preview jobs are blocked', () => {
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  function fails(args: string[], env: NodeJS.ProcessEnv, expected: RegExp) {
+    const child = spawnSync(process.execPath, args, { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' });
+    assert.equal(child.status, 1);
+    assert.match(child.stderr, expected);
   }
+  const upload = ['tools/deploy/worker.ts', 'upload', 'civ5'];
+  fails(['tools/deploy/assets.ts', 'deploy', head], {}, /Usage:/);
+  fails(upload, {}, /require Workers Builds/);
+  fails(upload, { WORKERS_CI: '1', WORKERS_CI_COMMIT_SHA: 'stale' }, /commit mismatch/);
+  fails(upload, { WORKERS_CI: '1', WORKERS_CI_COMMIT_SHA: head, WORKERS_CI_BRANCH: 'preview' }, /production branch/);
 });

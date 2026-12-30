@@ -3,6 +3,7 @@ import { chromium, type Locator } from 'playwright-core';
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { paths } from '../build/target.ts';
+import { libraryPath } from '../../src/app/page-data.ts';
 import { editionStartHref, href, parseRoute, plain, pwaShortcutHref, pwaStartHref, thirdPartyNotices, type Catalog, type Image, type Library, type Page } from '../../src/app/model.ts';
 import type { InstalledPack } from '../../src/offline/packs.ts';
 import { checkNavigationRecovery, checkOfflineNavigationDoesNotBlock } from './navigation-recovery.ts';
@@ -827,6 +828,23 @@ async function checkLocalizedInterfaces(tab: import('playwright-core').Page) {
 }
 try {
   await checkStaticEditionLinks();
+  for (const unavailable of [false, true]) {
+    const tab = await context.browser()!.newPage({ serviceWorkers: 'block' });
+    try {
+      observe(tab);
+      const url = libraryPath(library, game);
+      const requests: string[] = [];
+      tab.on('request', request => {
+        const path = new URL(request.url()).pathname;
+        if (path === '/library.json' || path.startsWith('/page-libraries/')) requests.push(path);
+      });
+      if (unavailable) await tab.route(origin + url, route => route.fulfill({ status: 503 }));
+      await tab.goto(origin + warrior);
+      await tab.locator('.app[data-hydrated="true"][data-release="' + library.version + '"]').waitFor();
+      assert.deepEqual(requests, unavailable ? [url, '/library.json'] : [url]);
+    } finally { await tab.close(); }
+  }
+  checks.push('Game pages reuse one library preload and can start with the compatible combined library if it fails');
   if (paths.target === 'all' || game === '5') {
     await checkMobileRailArtwork(context.browser()!, origin);
     checks.push('Civ V skips desktop-only rail artwork on mobile and displays the portraits after resizing');

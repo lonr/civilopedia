@@ -28,7 +28,7 @@ export type Catalog = {
 export type NativeUi = { brand?: string; ruleset?: string };
 export type Profile = { id: string; name: string; articles: number; firstArticle?: string; locales: { id: string; name: string; profileName?: string; shortProfileName?: string; firstArticle?: string; ui?: NativeUi }[]; status: 'verified' | 'pilot' };
 export type DownloadSummary = { files: number; bytes: number };
-export type Library = { downloads: Record<string, DownloadSummary>; version: string; site: string | null; noindex: boolean; games: { id: Game; name: string; names?: Record<string, string>; profiles: Profile[] }[] };
+export type Library = { gameVersions?: Partial<Record<Game, string>>; downloads: Record<string, DownloadSummary>; version: string; site: string | null; noindex: boolean; games: { id: Game; name: string; names?: Record<string, string>; profiles: Profile[] }[] };
 /** Readable chapter landing data: the native introduction and a short lead for each entry. */
 export type ChapterOverview = {
   intro?: { path: string; title: string; paragraphs: string[]; icons: Record<string, Image> };

@@ -1,5 +1,3 @@
 {
-  // Workers Builds discovers the connected Worker here. The packaging step
-  // writes the four deployable configs alongside their verified asset roots.
   "name": "civilopedia"
 }

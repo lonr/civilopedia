@@ -9,7 +9,11 @@ export function retentionUnion(current: Entry[], other: Entry[]) {
   const files = new Map(current.map(entry => [entry.path, entry]));
   const retained = [];
   for (const entry of other) {
-    if (!immutable.test(entry.path)) continue;
+    // A shared game key can refer to either generation of the combined
+    // library. Prefer the stable Core's copy whenever both are compatible.
+    if (/^page-libraries\/[567]\/[0-9a-f]{16}\.json$/.test(entry.path)) {
+      if (files.has(entry.path)) continue;
+    } else if (!immutable.test(entry.path)) continue;
     const shared = files.get(entry.path);
     if (shared) assert.deepEqual(shared, entry, 'Immutable collision: ' + entry.path);
     else {

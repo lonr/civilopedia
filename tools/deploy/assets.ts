@@ -3,19 +3,16 @@ import { execFileSync } from 'node:child_process';
 import { constants, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { unstable_readConfig } from 'wrangler';
-import { paths } from '../build/target.ts';
+import { paths, workerId } from '../build/target.ts';
 import { renderHeaders } from '../build/release.ts';
 import { capacity, configFor, distribution, games, host, partitions, redirectsFor, replicated, routesFor, scan, sha256, verifyTree } from './partitions.ts';
-import { rollout } from './rollout.ts';
+import { dryRun } from './rollout.ts';
 
-const usage = 'Usage: pnpm workers <package|verify|dry-run|deploy> <combined-build-source-commit>';
+const usage = 'Usage: pnpm workers <package|verify|dry-run> <combined-build-source-commit>';
+assert.ok(!workerId, 'Cannot package a partial Worker build as a release');
 assert.equal(paths.target, 'all', 'Worker packaging requires a combined build (BUILD_GAME=all)');
 const [action, source, ...extra] = process.argv.slice(2);
-assert.ok(['package', 'verify', 'dry-run', 'deploy'].includes(action) && /^[a-f0-9]{40}$/.test(source ?? '') && !extra.length, usage);
-if (action === 'deploy') {
-  assert.equal(process.env.WORKERS_CI, '1', 'Live deployment runs in Cloudflare Workers Builds');
-  assert.equal(process.env.WORKERS_CI_COMMIT_SHA, source, 'Deployment must use the current Workers Builds commit');
-}
+assert.ok(['package', 'verify', 'dry-run'].includes(action) && /^[a-f0-9]{40}$/.test(source ?? '') && !extra.length, usage);
 const revision = execFileSync('git', ['rev-parse', '--verify', source + '^{commit}'], { encoding: 'utf8' }).trim();
 const library = JSON.parse(readFileSync(join(paths.client, 'library.json'), 'utf8'));
 assert.deepEqual(library.games.map((g: { id: string }) => g.id).sort(), ['5', '6', '7']);
@@ -99,9 +96,8 @@ if (action === 'package') {
     rmSync(staging, { recursive: true, force: true });
   }
 } else {
-  // The Builds package step already ran the logical verifier in this container.
-  if (action !== 'deploy') verifyBuild(paths.client);
+  verifyBuild(paths.client);
   verify(release, inventory(paths.client));
-  if (action === 'deploy' || action === 'dry-run') await rollout(action, release);
+  if (action === 'dry-run') await dryRun(release);
 }
 console.log(action, basename(release), release);

@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [
     dataPlugin(),
     clientInventory(),
-    solid({ ssr: true, start: { serverRenderSetup: './src/server.ts', renderMode: 'async' } }),
+    solid({ ssr: true, start: { clientSetup: './src/client-setup.ts', serverRenderSetup: './src/server.ts', renderMode: 'async' } }),
     // Start Mode supplies its output defaults in a config hook. Apply target
     // directories afterwards so it cannot overwrite the scoped environments.
     { name: 'civilopedia-target-output', config: { order: 'post', handler: () => ({

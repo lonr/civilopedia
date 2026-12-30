@@ -87,3 +87,53 @@ test('serialized release journal recovers uploads and rollback across process de
   write('plan.json', old);
   assert.match(run('rollback', undefined, {}, 1), /does not own the release head/);
 });
+
+test('production adopts only a complete, matching four-Worker build before staging or selecting anything', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'worker-builds-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  function run(command: string, failure?: RegExp, evidence?: object) {
+    const result = spawnSync('python3', ['tests/tooling/release_driver.py', dir, command,
+      ...(evidence ? [JSON.stringify(evidence)] : [])], { encoding: 'utf8' });
+    assert.equal(result.status, failure ? 1 : 0, result.stderr || result.stdout);
+    if (failure) assert.match(result.stderr, failure);
+    else if (result.stdout.trim()) return JSON.parse(result.stdout);
+  }
+  const read = (name: string) => JSON.parse(readFileSync(join(dir, name), 'utf8'));
+  const write = (name: string, data: unknown) => writeFileSync(join(dir, name), JSON.stringify(data));
+  run('setup');
+  const plan = { ...read('plan.json'), host: 'civilopedia.app' };
+  write('plan.json', plan);
+  const remote = read('remote.json');
+  run('begin', /Pin all four/);
+  for (const id of Object.keys(plan.workers)) {
+    run('candidates', /Missing, mismatched or ambiguous/);
+    remote.versions[id] = [{ id: randomUUID(), annotations: { 'workers/message': 'verified-' + id } }];
+    write('remote.json', remote);
+  }
+  const { builds } = run('candidates');
+  write('plan.json', { ...plan, builds: { ...builds, civ5: builds.civ6 } });
+  run('begin', /Pin all four/);
+  write('plan.json', { ...plan, builds });
+  const stale = structuredClone(remote);
+  stale.versions.civ5[0].annotations['workers/message'] = 'wrong-commit';
+  write('remote.json', stale);
+  run('begin', /mismatched.*civ5/);
+  assert.ok(!existsSync(join(dir, 'ledger.json')));
+  remote.versions.civ6.push({ ...remote.versions.civ6[0], id: randomUUID() });
+  write('remote.json', remote);
+  run('candidates', /ambiguous.*civ6/);
+  assert.deepEqual(run('begin').versions, builds);
+  run('activate', /Stage all versions/);
+  const staged = run('upload');
+  assert.equal(Object.keys(staged).length, 6);
+  const after = read('remote.json');
+  assert.deepEqual(after.state, remote.state);
+  assert.equal(after.versions.core.length, 3);
+  for (const id of ['civ5', 'civ6', 'civ7']) assert.deepEqual(after.versions[id], remote.versions[id]);
+  const receipt = { challenge: run('status').challenges.activate, report: 'baseline probes' };
+  write('remote.json', { ...after, versions: { ...after.versions, civ5: [] } });
+  run('activate', /mismatched.*civ5/, receipt);
+  assert.deepEqual(read('remote.json').selections, []);
+  write('remote.json', after);
+  assert.deepEqual(run('activate', undefined, receipt).selected, ['core', staged.bridge]);
+});

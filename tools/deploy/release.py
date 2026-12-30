@@ -39,7 +39,7 @@ def targets(plan):
     return {o: prefix + ('' if o == 'core' else '-' + o) for o in OWNERS}
 
 
-def validate(plan, inspect=False):
+def validate(plan, inspect=False, discover=False):
     targets(plan)
     for key in ('account', 'zone'):
         require(re.fullmatch(HEX, plan[key]), key)
@@ -56,6 +56,10 @@ def validate(plan, inspect=False):
         for key in ('deployment', 'version'):
             require(re.fullmatch(UUID, worker[key]), 'Invalid baseline ' + key)
     require(len(tags) == 4, 'Duplicated script tag')
+    if plan['host'] == 'civilopedia.app' and not discover:
+        builds = plan.get('builds', {})
+        require(set(builds) == set(OWNERS) and all(re.fullmatch(UUID, v) for v in builds.values())
+                and len(set(builds.values())) == 4, 'Pin all four Workers Builds version IDs')
 
 
 def artifacts(plan):
@@ -84,7 +88,7 @@ def wrangler(plan, artifact, marker=None):
     env = {k: os.environ[k] for k in ('PATH', 'HOME', 'TMPDIR') if k in os.environ}
     env.update(WRANGLER_SEND_METRICS='false', CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV='false',
                WRANGLER_LOAD_DOT_ENV='false', CI='true')
-    args = ['versions', 'upload']
+    args = ['versions', 'upload', '--keep-vars']
     if marker:
         env['CLOUDFLARE_API_TOKEN'] = os.environ['CLOUDFLARE_API_TOKEN']
         args += ['--message', marker]
@@ -94,8 +98,17 @@ def wrangler(plan, artifact, marker=None):
         env['WRANGLER_LOG_PATH'] = temp
         path = Path(temp) / 'wrangler.json'
         path.write_text(json.dumps(config))
-        subprocess.run(['node', ROOT / 'node_modules/wrangler/bin/wrangler.js', *args, '--config', path],
-                       cwd=temp, env=env, check=True)
+        output = Path(temp) / 'result.ndjson'
+        env['WRANGLER_OUTPUT_FILE_PATH'] = str(output)
+        subprocess.run(['node', '--no-warnings', ROOT / 'node_modules/wrangler/wrangler-dist/cli.js',
+                        *args, '--config', path], cwd=temp, env=env, check=True, stdout=sys.stderr)
+        if marker:
+            entries = [json.loads(line) for line in output.read_text().splitlines() if line.strip()]
+            uploads = [row for row in entries if row['type'] == 'version-upload']
+            require(not any(row['type'] == 'error' for row in entries) and len(uploads) == 1
+                    and uploads[0]['worker_name'] == config['name'] and re.fullmatch(UUID, uploads[0]['version_id']),
+                    'Invalid Wrangler version receipt')
+            return uploads[0]['version_id']
 
 
 class Cloud:
@@ -141,7 +154,7 @@ class Cloud:
         return self.api(self.account + '/scripts/' + self.names[owner] + '/versions?deployable=true')['items']
 
     def upload(self, artifact, marker):
-        wrangler(self.plan, artifact, marker)
+        return wrangler(self.plan, artifact, marker)
 
     def select(self, owner, version, marker):
         require(any(v['id'] == version for v in self.versions(owner)), 'Version unavailable at intended Worker')
@@ -177,6 +190,21 @@ def identities(state):
     return {o: {k: row[k] for k in ('tag', 'deployment', 'version')} for o, row in state.items()}
 
 
+def candidates(inputs, cloud, pins=None):
+    # Verify the exact Worker, commit, release, configuration and asset digest.
+    # Discovery refuses ambiguous retries. A reviewed plan can pin one retry.
+    versions = {}
+    for owner in OWNERS:
+        matches = [row['id'] for row in cloud.versions(owner)
+                   if row.get('annotations', {}).get('workers/message') == inputs['markers'][owner]
+                   and (pins is None or row['id'] == pins[owner])]
+        require(len(matches) == 1 and re.fullmatch(UUID, matches[0]),
+                'Missing, mismatched or ambiguous build for ' + owner)
+        versions[owner] = matches[0]
+    require(len(set(versions.values())) == 4, 'Duplicate Worker version IDs')
+    return versions
+
+
 def reconcile(record, cloud, save):
     routing, state = cloud.observe()
     require(routing == record['routing'], 'Routing changed')
@@ -198,6 +226,8 @@ def reconcile(record, cloud, save):
                    if v.get('annotations', {}).get('workers/message') == p['marker']]
         require(len(matches) <= 1, 'Ambiguous upload receipt')
         if matches:
+            require(re.fullmatch(UUID, matches[0]) and matches[0] == p.get('receipt', matches[0]),
+                    'Cloudflare version differs from upload receipt')
             record['versions'][p['key']] = matches[0]
             record['pending'] = None
     save()
@@ -250,14 +280,19 @@ def next_selection(r, action):
 
 def perform(p, r, cloud):
     if p['kind'] == 'upload':
-        cloud.upload(r['inputs']['artifacts'][p['key']], p['marker'])
+        p['receipt'] = cloud.upload(r['inputs']['artifacts'][p['key']], p['marker'])
+        require(re.fullmatch(UUID, p['receipt']), 'Missing upload receipt')
     else:
         cloud.select(p['owner'], p['version'], p['marker'])
 
 
 def run(action, plan, directory, cloud, evidence=None, verify=artifacts):
-    validate(plan, inspect=action == 'inspect')
+    validate(plan, inspect=action == 'inspect', discover=action == 'candidates')
     check_environment(plan)
+    production = plan['host'] == 'civilopedia.app'
+    if action == 'candidates':
+        require(production, 'Connected builds are for production')
+        return dict(builds=candidates(verify(plan), cloud))
     if action in ('verify', 'dry-run'):
         inputs = verify(plan)
         if action == 'dry-run':
@@ -279,9 +314,10 @@ def run(action, plan, directory, cloud, evidence=None, verify=artifacts):
             inputs = verify(plan)
             routing, state = cloud.observe()
             require(digest(routing) == plan['routing'] and identities(state) == plan['workers'], 'Baseline mismatch')
+            versions = candidates(inputs, cloud, plan['builds']) if production else {}
             ledger['head'] = job
             ledger['jobs'][job] = dict(plan=plan, routing=routing, inputs=inputs, active=identities(state),
-                                       pending=None, mode='forward', versions={}, receipts=[], steps=[], closed=False)
+                                       pending=None, mode='forward', versions=versions, receipts=[], steps=[], closed=False)
             save()
         require(ledger['head'] == job, 'This job does not own the release head')
         r = ledger['jobs'][job]
@@ -298,6 +334,7 @@ def run(action, plan, directory, cloud, evidence=None, verify=artifacts):
                     require(verify(plan) == r['inputs'], 'Artifact drift')
                 save()
                 perform(r['pending'], r, cloud)
+                save()
                 reconcile(r, cloud, save)
                 require(not r['pending'], 'Remote outcome pending')
             return 'Reconciled. Use status before continuing.'
@@ -305,6 +342,9 @@ def run(action, plan, directory, cloud, evidence=None, verify=artifacts):
         if action == 'upload':
             require(r['mode'] == 'forward', 'Release already reversing or retiring')
             require(verify(plan) == r['inputs'], 'Artifact drift')
+            if production:
+                require(candidates(r['inputs'], cloud, plan['builds']) == {o: r['versions'][o] for o in OWNERS},
+                        'Build receipts changed')
             for key in UPLOADS:
                 if key in r['versions']:
                     continue
@@ -313,6 +353,7 @@ def run(action, plan, directory, cloud, evidence=None, verify=artifacts):
                                     marker='civilopedia/' + job + '/' + key)
                 save()
                 perform(r['pending'], r, cloud)
+                save()
                 reconcile(r, cloud, save)
                 require(not r['pending'], 'Uploaded version is not visible yet')
             return r['versions']
@@ -325,6 +366,8 @@ def run(action, plan, directory, cloud, evidence=None, verify=artifacts):
             r.update(mode='reverse', survivor='previous', closed=action == 'close')
             save()
             return {'selected': None, 'closed': r['closed']}
+        if production and action == 'activate':
+            candidates(r['inputs'], cloud, plan['builds'])
         selection = next_selection(r, action)
         receipt(r, action, evidence)
         if action == 'rollback':
@@ -347,12 +390,12 @@ def run(action, plan, directory, cloud, evidence=None, verify=artifacts):
 
 
 def main():
-    usage = 'pnpm release <verify|dry-run|inspect|begin|upload|status|activate|resume|rollback|close> PLAN.json [EVIDENCE.json]'
+    usage = 'pnpm release <verify|dry-run|inspect|candidates|begin|upload|status|activate|resume|rollback|close> PLAN.json [EVIDENCE.json]'
     require(3 <= len(sys.argv) <= 4, usage)
     action, file = sys.argv[1:3]
     plan = read(file)
     directory = None
-    if action not in ('verify', 'dry-run', 'inspect'):
+    if action not in ('verify', 'dry-run', 'inspect', 'candidates'):
         directory = Path(os.environ['CIVILOPEDIA_RELEASE_STATE']).resolve(strict=True)
         require(directory.is_dir() and all(not directory.is_relative_to(Path(plan[k]['root']).resolve())
                 for k in ('a', 'b', 'transition')), 'Use a permanent state directory outside artifact roots')

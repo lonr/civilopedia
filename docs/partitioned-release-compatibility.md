@@ -1,6 +1,6 @@
 # Serialized releases and rollback
 
-Use this procedure when a release needs to keep two versions of shared assets available while the game Workers change. For routine deployments, see [Cloudflare builds](cloudflare-builds.md). **Disconnect automatic deployments and wait for running jobs to finish before handing control to the release runner.**
+The four [Workers Builds jobs](cloudflare-builds.md#four-workers-builds-connections) upload versions only. This runner owns production activation and rollback. Stop any legacy deploy jobs and wait for them to finish before the first switch.
 
 A is the current verified release and B is the candidate. Each canonical package has four Workers. A+ serves A's stable Core files with both releases' immutable assets. B+ serves B's stable files with the same two sets. Each game Worker uses its own canonical package throughout.
 
@@ -15,7 +15,7 @@ node tools/deploy/retention.ts "$A" "$A_SHA256" "$B" "$B_SHA256" "$TRANSITION"
 node tools/verify/partition-transition.ts "$A" "$B" "$TRANSITION"
 ```
 
-[Retention](../tools/deploy/retention.ts) verifies both archives, including the service workers' pinned shell hashes. It adds only missing peer files under `/assets/`, `/content/` and `/media/`. Shared paths must match in size and SHA-256. Each Worker must fit the [configured file budget](cloudflare-builds.md#prepare-a-release-locally). Keep the transition inventory and its independently recorded SHA-256. Never use a transitional Core as the input for another pair.
+[Retention](../tools/deploy/retention.ts) verifies both archives, including the service workers' pinned shell hashes. It retains missing peer files under `/assets/`, `/content/` and `/media/`. Shared immutable paths must match in size and SHA-256. It also retains missing game libraries under `/page-libraries/`. A shared game key uses the stable Core's compatible library. Each Worker must fit the [configured file budget](cloudflare-builds.md#prepare-a-release-locally). Keep the transition inventory and its independently recorded SHA-256. Never use a transitional Core as the input for another pair.
 
 The [local transition test](../tools/verify/partition-transition.ts) exercises mixed versions, rollback and offline recovery. An install that crosses a stable shell change can fail its integrity check. Existing offline editions remain available. Retry setup after the stable Core converges.
 
@@ -51,6 +51,14 @@ Review all zone routes, including wildcards. Compare the domain, tags, deploymen
 | `parent` | Last closed job UUID, or JSON `null` for the first job |
 | `a`, `b`, `transition` | Each an object with absolute `root` and trusted inventory `sha256` |
 
+For production, find matching uploads using the plan above and the verified combined archive from the same commit.
+
+```sh
+pnpm release candidates plan.json
+```
+
+Add the returned `builds` object to the plan. It maps `core`, `civ5`, `civ6` and `civ7` to four distinct version UUIDs. Discovery is read-only. It checks each Worker's deployable versions against the markers recomputed from B. If a version is missing, wait for its job or retry it at that revision. If retries created duplicate matches, compare the successful upload receipts and pin the reviewed UUIDs explicitly. Staging uses direct runner uploads and omits `builds`.
+
 Keep this plan unchanged through recovery. The next job must inherit the closed job's surviving archive and active deployments.
 
 ## Verify and stage
@@ -63,11 +71,11 @@ pnpm release upload plan.json
 pnpm release status plan.json
 ```
 
-Verification recomputes both asset sets and checks the staged files and capacity. Dry run invokes Wrangler for six uploads without credentials. `begin` claims the job after comparing live state with the plan. `upload` stages A+, B+, all three B game versions and B's canonical Core without changing routes or traffic. Check for all six receipts before activation.
+Verification recomputes both asset sets and checks the staged files and capacity. Dry run invokes Wrangler for six packages without credentials. In production, `begin` checks the live baseline and verifies all four pinned versions before claiming the job. `upload` rechecks them and stages only A+ and B+. It cannot replace a missing build with a local upload. Staging uploads all six packages. Neither action changes traffic. Check for all six receipts before activation.
 
 ## Probe and switch traffic
 
-Before each selection, confirm the current deployment with `status`. Probe the public origin from multiple locations using ordinary and cold cache keys. Check the stable library, service worker and offline HTML against the active Core inventory. Check body hashes and immutable cache headers for release-specific JavaScript, versioned content and retained media. Probe each changed game page and the other owners. After selecting A+ and until retirement, check both immutable sets. Hold the current step on any failed or inconsistent probe.
+Before each selection, confirm the current deployment with `status`. Probe the public origin from multiple locations using ordinary and cold cache keys. Check the stable library, service worker and offline HTML against the active Core inventory. Check body hashes and immutable cache headers for release-specific JavaScript, versioned content and retained media. Check that each game page's preloaded library returns the expected game key and the page hydrates. Probe each changed game page and the other owners. After selecting A+ and until retirement, check both immutable sets. Hold the current step on any failed or inconsistent probe.
 
 Archive each probe report. Supply a fresh receipt for the intended action, for example `{"challenge":"<status.challenges.activate>","report":"<private report reference>"}`. The controller validates the challenge against the current job and state. The operator reviews the actual probe results.
 

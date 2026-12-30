@@ -35,3 +35,10 @@ test('prior bytes must match the independently selected inventory pin', t => {
   writeFileSync(join(root, 'civ6/assets/404.html'), 'modified');
   assert.throws(() => readRelease(root, sha256(bytes)), /Unexpected artifact entry/);
 });
+
+test('retained game pages resolve both libraries and shared game keys follow the stable Core', () => {
+  const path = 'page-libraries/5/1234567890abcdef.json';
+  const retained = 'page-libraries/7/abcdef1234567890.json';
+  const { entries } = retentionUnion([file(path)], [file(path, 'other'), file(retained, 'other'), file('page-libraries/other')]);
+  assert.deepEqual(entries, [file(path), file(retained, 'other')]);
+});

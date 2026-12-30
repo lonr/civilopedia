@@ -928,7 +928,7 @@ export default function App() {
       mobileArticles={(browseOnly, onSearch) => <ArticleNavigator navigating={busy()} interactive mobile browseOnly={browseOnly()} onSearch={onSearch}
         route={route()!} catalog={page().catalog} navigation={navigation} labels={searchLabels()} />} />
   );
-  return <div class="app" data-game={route()?.game} data-section={route()?.section || undefined} data-release={library().version} data-hydrated={hydrated() ? 'true' : 'false'}>
+  return <div class="app" data-game={route()?.game} data-section={route()?.section || undefined} data-release={hydrated() || !initial.route ? library().version : undefined} data-hydrated={hydrated() ? 'true' : 'false'}>
     <a class="skip" href="#article-title">{ui('skipArticle')}</a>
     <Show when={page().catalog?.sections.some(section => section.id === route()?.section)}><a class="skip skip-chapter" href="#breadcrumb-chapter" onClick={skipToChapter}>{ui('skipChapter')}</a></Show>
     <header class="masthead"><div class="brand-group"><a class="brand-seal" href={homeLink()} data-library-home="" aria-label={ui('home')}><img class="seal" src="/icons/icon-192.png" width="144" height="144" alt="" /></a><div class="brand-copy"><a class="brand" href={homeLink()} data-library-home="">{ui('brand')}</a><Show when={route()} fallback={<small class="brand-subtitle">{ui('homeSubtitle')}</small>}><Show when={hydrated()} fallback={<div class="header-selectors header-context"><span class="header-select header-select-static">{displayGame()}</span><Show when={profile()}><span class="header-select header-select-static">{selectorEditionName(profile()!)}</span></Show></div>}><div class="header-selectors">

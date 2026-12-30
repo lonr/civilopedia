@@ -7,22 +7,35 @@ import { parseRoute, profileFor, href, catalogVariantPath, packId, pageLocale, p
 import { pageMetadata } from '../../src/app/page-metadata.ts';
 import { chapterFiles } from '../../src/app/chapter-files.ts';
 import { downloadRoutes } from '../../src/offline/packs.ts';
-import { paths } from '../build/target.ts';
+import { libraryPath, restorePage } from '../../src/app/page-data.ts';
+import { paths, workerId, renderedRoutes } from '../build/target.ts';
 import { assertInlineIcons } from '../data/inline-icons.ts';
 const [artifact = paths.client, ...extra] = process.argv.slice(2);
 assert.equal(extra.length, 0, 'Expected at most one client artifact directory');
 const root = resolve(artifact);
 const library: Library = JSON.parse(readFileSync(`${paths.public}/library.json`, 'utf8'));
 const siteMessages: Record<string, UiStrings> = JSON.parse(readFileSync(resolve(root, '.' + siteMessagesPath(library.version)), 'utf8'));
-const routes: string[] = JSON.parse(readFileSync(`${paths.generated}/routes.json`, 'utf8'));
+const inventory: string[] = JSON.parse(readFileSync(`${paths.generated}/routes.json`, 'utf8'));
+const routes = renderedRoutes(inventory);
 assert.ok(library.games.length > 0);
+if (workerId) {
+  assert.equal(artifact, paths.client);
+  assert.deepEqual(library.games.map(game => game.id).sort(), ['5', '6', '7']);
+  assert.equal(library.site, 'https://civilopedia.app');
+  assert.equal(library.noindex, false);
+  assert.ok(routes.length && (workerId === 'core' || routes.some(path => parseRoute(path))), 'Empty Worker');
+}
+if (library.gameVersions) {
+  for (const game of library.games)
+    assert.deepEqual(JSON.parse(readFileSync(root + libraryPath(library, game.id), 'utf8')), library, 'Incorrect page library');
+}
 const headers = readFileSync(resolve(root, '_headers'), 'utf8');
 const globalHeaders = headers.split(/^\/(?!\*)/m)[0];
 assert.equal(/^  X-Robots-Tag: noindex$/m.test(globalHeaders), library.noindex);
 
 assert.ok(paths.target === 'all' || library.games.length === 1 && library.games[0].id === paths.target, 'Wrong build target');
 assert.deepEqual(JSON.parse(readFileSync(resolve(root, 'library.json'), 'utf8')), library);
-const expected = new Set(routes);
+const expected = new Set(inventory);
 const deployedFiles = new Set<string>();
 function walk(path: string) {
   for (const entry of readdirSync(path, { withFileTypes: true })) {
@@ -78,7 +91,12 @@ for (const path of routes) {
   const text = readFileSync(resolve(root, '.' + path, 'index.html'), 'utf8');
   largestHTMLBytes = Math.max(largestHTMLBytes, Buffer.byteLength(text)); htmlBytes += Buffer.byteLength(text);
   const serialized = text.match(/<script[^>]*id="page-data"[^>]*>([\s\S]*?)<\/script>/)?.[1]; assert.ok(serialized, path);
-  const page: Page = JSON.parse(serialized);
+  const data = JSON.parse(serialized);
+  const page: Page = data.route ? restorePage(data, library) : data;
+  if (page.route) {
+    assert.ok(!data.library && !text.includes(library.version), 'Embedded global release in ' + path);
+    assert.ok(text.includes('as="fetch" href="' + data.libraryPath + '"'), 'Missing library preload in ' + path);
+  }
   if (page.article) assertInlineIcons(page.article, path);
   assert.doesNotMatch(text, /<span\b[^>]*\bdata-missing-icon=/, `Rendered missing icon: ${path}`);
   assert.equal(page.library.version, library.version, path); assert.equal(page.status, 200);
@@ -225,7 +243,7 @@ for (const file of files) {
 }
 const inventories = Object.fromEntries(library.games.flatMap(game => game.profiles.map(profile => [`${game.id}/${profile.id}`, profile.articles])));
 const report = {
-  target: paths.target, version: library.version, inventories, htmlPages: html.length, files: files.length,
+  target: paths.target, workerId, version: library.version, inventories, htmlPages: html.length, files: files.length,
   contentJSON: files.filter(file => file.includes('/content/') && file.endsWith('.json')).length,
   mediaFiles: files.filter(file => file.includes('/media/')).length,
   offlinePacks: packs.length, htmlBytes, totalBytes, largestHTMLBytes, largestFileBytes,

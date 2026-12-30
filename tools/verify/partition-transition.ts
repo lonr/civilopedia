@@ -43,7 +43,9 @@ const releases = await Promise.all([a, b].map(async (root, i) => {
   const retained = await previewResponse('', { core: bridge, civ5: root, civ6: root, civ7: root });
   return { releaseId, dataPath, title, entry, digests, original, retained };
 }));
-assert.notEqual(releases[0].title, releases[1].title);
+// Real adjacent releases often keep the same article title. Check the
+// versioned request and cached bytes on restart, even when the text matches.
+assert.notEqual(releases[0].dataPath, releases[1].dataPath);
 assert.notEqual(releases[0].digests.get(releases[0].entry.slice(1)), releases[1].digests.get(releases[1].entry.slice(1)));
 type Release = typeof releases[number];
 type Serve = Release['original'];
@@ -211,9 +213,13 @@ async function exercise(source: Release, target: Release, bridgeAlreadyActive: b
     context = await launch();
     await context.setOffline(true);
     const restart = await context.newPage();
+    const savedChapter = restart.waitForResponse(response => response.url() === origin + source.dataPath);
     await restart.goto(origin + article);
     await hydrated(restart, target);
     await restart.getByRole('heading', { level: 1, name: source.title, exact: true }).waitFor();
+    const chapter = await savedChapter;
+    assert.ok(chapter.fromServiceWorker());
+    assert.equal(sha256(await chapter.body()), source.digests.get(documentFile(source.dataPath)));
     console.log(JSON.stringify({ from: source.releaseId, to: target.releaseId, browser: cold.version(), offlineShell: target.releaseId, installed, origin }));
   } finally {
     shellResume.open(); packResume.open(); intercept = undefined;

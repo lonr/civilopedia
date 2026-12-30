@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { capacity, configFor, partitions, sha256, verifyTree } from './partitions.ts';
+import { marker } from './rollout.ts';
 import { readRelease, retentionUnion } from './retention.ts';
 
 type Pin = { root: string; sha256: string };
@@ -35,4 +36,6 @@ for (const [index, release] of [a, b].entries()) {
   }
 }
 console.log(JSON.stringify({ previous: a.releaseId, candidate: b.releaseId, revisions: [a.revision, b.revision], artifacts,
+  markers: Object.fromEntries(partitions.map(worker => [worker.id, marker({ revision: b.revision, releaseId: b.releaseId,
+    worker: { ...worker, digest: artifacts[worker.id].digest } })])),
   previousDigests: Object.fromEntries(a.workers.map(worker => [worker.id, worker.digest])) }));

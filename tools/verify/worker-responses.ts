@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createTestHarness } from 'wrangler';
 import { editionStartHref, type Library } from '../../src/app/model.ts';
+import { libraryPath } from '../../src/app/page-data.ts';
 import { games, partitions, sha256 } from '../deploy/partitions.ts';
 
 const [directory] = process.argv.slice(2);
@@ -42,6 +43,10 @@ for (const partition of partitions) {
       await check('/sw.js', 200, 'sw.js', 'no-cache');
       await check('/social-preview.png', 200, 'social-preview.png', 'public, max-age=86400');
       await check('/library.json', 200, 'library.json', undefined, 'noindex');
+      for (const game of library.games) {
+        const path = libraryPath(library, game.id);
+        await check(path, 200, path.slice(1), 'no-cache', 'noindex');
+      }
       await check('/third-party-notices.txt', 200, 'third-party-notices.txt', undefined, 'noindex');
       await checkRedirect('/en-US/?a=1', '/?a=1');
       await checkRedirect('/civilization/?a=1', '/?a=1');

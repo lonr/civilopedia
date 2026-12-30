@@ -3,12 +3,12 @@ import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { parseRoute, profileFor, siteMessagesPath, thirdPartyNotices, type Library } from '../../src/app/model.ts';
-import { paths } from './target.ts';
+import { parseRoute, siteMessagesPath, thirdPartyNotices, type Library } from '../../src/app/model.ts';
+import { paths, renderedRoutes, workerId } from './target.ts';
 import { renderServiceWorker } from './release.ts';
 const { handleRequest } = await import(pathToFileURL(resolve(paths.server, 'server.js')).href);
 const inventory: string[] = JSON.parse(readFileSync(`${paths.generated}/routes.json`, 'utf8'));
-const routes = process.env.PRERENDER_SAMPLE === '1' ? inventory.filter(path => path.split('/').filter(Boolean).length <= 5 || /unit-warrior|unit-settler|unit-alim|civilization-abbasid|unit-caravan|unit-archaeologist/.test(path)) : inventory;
+const routes = process.env.PRERENDER_SAMPLE === '1' ? inventory.filter(path => path.split('/').filter(Boolean).length <= 5 || /unit-warrior|unit-settler|unit-alim|civilization-abbasid|unit-caravan|unit-archaeologist/.test(path)) : renderedRoutes(inventory);
 const library: Library = JSON.parse(readFileSync(`${paths.public}/library.json`, 'utf8'));
 const start = performance.now(); let cursor = 0;
 const selfCanonical = new Set<string>();
@@ -46,10 +46,9 @@ const lastmodByScope: Record<string, string> = {
   '7': '2026-12-27',
 };
 if (library.site && !library.noindex) {
-  const sitemapPaths = routes.filter(path => {
-    const route = parseRoute(path);
-    return selfCanonical.has(path) && (!route || profileFor(library, route)?.status !== 'pilot');
-  });
+  const indexable: string[] = JSON.parse(readFileSync(`${paths.generated}/indexable.json`, 'utf8'));
+  const sitemapPaths = process.env.PRERENDER_SAMPLE === '1' ? routes.filter(path => selfCanonical.has(path)) : indexable;
+  assert.deepEqual(new Set(renderedRoutes(sitemapPaths)), selfCanonical, 'Sitemap and rendered canonical URLs differ');
   const maps: string[] = [];
   for (let offset = 0; offset < sitemapPaths.length; offset += 45000) {
     const name = `/sitemap-${maps.length + 1}.xml`; maps.push(name); shellFiles.push(name);
@@ -65,5 +64,5 @@ if (library.site && !library.noindex) {
 } else writeFileSync(`${paths.client}/robots.txt`, 'User-agent: *\nDisallow: /\n');
 writeFileSync(`${paths.generated}/shell-files.json`, JSON.stringify(shellFiles));
 mkdirSync(paths.reports, { recursive: true });
-const report = { target: paths.target, htmlRoutes: routes.length, durationSeconds: (performance.now() - start) / 1000, maxRSSMiB: process.resourceUsage().maxRSS / 1024, concurrency: 4 };
+const report = { target: paths.target, workerId, htmlRoutes: routes.length, durationSeconds: (performance.now() - start) / 1000, maxRSSMiB: process.resourceUsage().maxRSS / 1024, concurrency: 4 };
 writeFileSync(`${paths.reports}/prerender-report.json`, JSON.stringify(report, null, 2) + '\n'); console.log(report);

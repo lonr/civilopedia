@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Library, Pack } from '../../src/app/model.ts';
 import type { BuildTarget } from './target.ts';
 
 export function readReleaseIcons(directory = 'public/images/icons') {
@@ -14,6 +15,7 @@ export function renderHeaders(noindex: boolean) {
     '/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n' +
     '/media/*\n  Cache-Control: public, max-age=31536000, immutable\n' +
     `/content/*\n  Cache-Control: public, max-age=31536000, immutable\n${robotRule}` +
+    `/page-libraries/*\n  Cache-Control: no-cache\n${robotRule}` +
     '/icons/*\n  Cache-Control: public, max-age=86400\n' +
     '/social-preview.png\n  Cache-Control: public, max-age=86400\n' +
     (noindex ? '' : '/library.json\n  X-Robots-Tag: noindex\n/third-party-notices.txt\n  X-Robots-Tag: noindex\n') +
@@ -46,4 +48,18 @@ export function renderServiceWorker(version: string, integrity: Record<string, s
     .replace('__RELEASE__', version)
     .replace('/*__SHELL_ASSETS__*/ []', JSON.stringify(Object.keys(integrity)))
     .replace('/*__SHELL_INTEGRITY__*/ {}', JSON.stringify(integrity));
+}
+
+// Version the contents of one game, ignoring the site-wide prefix on pack
+// URLs. Identical game pages can then use the current compatible library
+// even when a different game changes the combined offline release ID.
+export function gameVersion(shared: string, game: Library['games'][number], packs: Pack[]) {
+  const hash = createHash('sha256').update(shared).update(JSON.stringify(game));
+  for (const pack of packs) {
+    if (!pack.id.startsWith(game.id + '/')) continue;
+    hash.update(pack.id);
+    for (const asset of pack.assets)
+      hash.update(asset.url.replace('/content/' + pack.version + '/', '/content/')).update(asset.sha256);
+  }
+  return hash.digest('hex').slice(0, 16);
 }

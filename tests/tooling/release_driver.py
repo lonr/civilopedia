@@ -55,6 +55,7 @@ class Controlled:
             raise ConnectionRefusedError('request never sent')
         data['versions'][artifact['owner']].append(dict(id=uid(), annotations={'workers/message': marker}))
         self.completed(artifact['key'])
+        return data['versions'][artifact['owner']][-1]['id']
 
     def select(self, o, version, marker):
         require_owner = [plan['workers'][o]['version']] + [v['id'] for v in self.versions(o)]
@@ -68,7 +69,8 @@ def verify(_):
     if os.environ.get('HOLD'):
         (directory / 'locked').touch()
         time.sleep(2)
-    return dict(artifacts={key: dict(key=key, owner=key if key in owners else 'core') for key in release.UPLOADS})
+    return dict(markers={o: 'verified-' + o for o in owners},
+                artifacts={key: dict(key=key, owner=key if key in owners else 'core') for key in release.UPLOADS})
 
 
 if command == 'transport':

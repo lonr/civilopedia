@@ -7,6 +7,7 @@ import requiredLocales from '../../src/lib/required-locales.json' with { type: '
 import { paths } from '../build/target.ts';
 import { civ5PageRoute } from '../data/civ5/adapter.ts';
 import type { Image, Page } from '../../src/app/model.ts';
+import { restorePage } from '../../src/app/page-data.ts';
 import { canonicalPathFor } from '../../src/app/page-metadata.ts';
 import type { Artwork } from '../../src/lib/game-data.ts';
 
@@ -95,7 +96,7 @@ async function verifyCrops() {
 let articles = 0, chapters = 0, artwork = 0, homePages = 0, fallbackPages = 0, nativePanels = 0;
 for (const path of civ5Routes) {
   const html = readFileSync(resolve(paths.client, '.' + path, 'index.html'), 'utf8');
-  const page: Page = JSON.parse(html.match(/<script[^>]*id="page-data"[^>]*>([\s\S]*?)<\/script>/)![1]);
+  const page: Page = restorePage(JSON.parse(html.match(/<script[^>]*id="page-data"[^>]*>([\s\S]*?)<\/script>/)![1]), library);
   assert.equal(/<meta\b[^>]*name="robots"[^>]*content="noindex"/.test(html), library.noindex, path);
   if (!library.noindex && canonicalPathFor(page) === path) canonicalUrls.push(library.site + path);
   if (!page.article) continue;

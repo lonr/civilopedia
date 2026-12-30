@@ -1,5 +1,7 @@
 # Cloudflare builds and deployment
 
+Workers Builds uploads four inactive versions. The [release controller](partitioned-release-compatibility.md) verifies all four and switches traffic separately. A green build alone never changes production.
+
 Production serves one combined, indexable release on `https://civilopedia.app`. Four assets-only Workers share a single origin and root-scoped service worker. [Single-game builds](../tools/README.md#build-targets) are for local development and verification.
 
 | Worker | Public paths |
@@ -48,23 +50,48 @@ BUILD_GAME=all PROTOTYPE_ORIGIN=http://127.0.0.1:4461 pnpm test:browser
 
 For an upgrade test, also set `BROWSER_ALTERNATE_ORIGIN` to a separately served, compatible release. To replay a recorded combined preview, run `node tools/verify/preview-baseline.ts http://127.0.0.1:4461 baseline.jsonl` with a capture from the same release. Check actual route precedence, redirects, caching and propagation on staging.
 
-## Automatic deployment with Workers Builds
+## Four Workers Builds connections
 
-Connect only the Core Worker to the repository. All four Workers must be in the same account with the ownership shown above. Keep the game Workers disconnected from Git so they cannot start independent deployments.
+Connect the four existing Workers to `lonr/civilopedia` on `main`, with previews off. The [monorepo integration](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/) finds the matching `wrangler.jsonc` at each root. Set `SKIP_DEPENDENCY_INSTALL=1` and use the [build image variables](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/) `NODE_VERSION` and `PNPM_VERSION` from `.node-version` and `package.json`. Each job installs the frozen lockfile at the repository root.
 
-| Setting | Value |
-| --- | --- |
-| Repository and production branch | `lonr/civilopedia` on `main` |
-| Root directory | Repository root |
-| Build command | `pnpm build:workers` |
-| Deploy command | `pnpm deploy:all` |
-| Preview builds | Off |
-| Build credentials | Workers Builds token with access to the four scripts and zone routes |
+| Worker | Root | Build command | Deploy command |
+| --- | --- | --- | --- |
+| civilopedia | / | `pnpm install --frozen-lockfile && pnpm build:worker core` | `pnpm upload:worker core` |
+| civilopedia-civ5 | workers/civ5 | `cd ../.. && pnpm install --frozen-lockfile && pnpm build:worker civ5` | `cd ../.. && pnpm upload:worker civ5` |
+| civilopedia-civ6 | workers/civ6 | `cd ../.. && pnpm install --frozen-lockfile && pnpm build:worker civ6` | `cd ../.. && pnpm upload:worker civ6` |
+| civilopedia-civ7 | workers/civ7 | `cd ../.. && pnpm install --frozen-lockfile && pnpm build:worker civ7` | `cd ../.. && pnpm upload:worker civ7` |
 
-The root [Wrangler configuration](../wrangler.jsonc) identifies the connected Worker. The deploy step uses the four generated configurations. It requires `WORKERS_CI=1` and a `WORKERS_CI_COMMIT_SHA` matching the checkout. Only Core retains the connected Worker identity and reporting settings. See [Workers Builds configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/).
+Use the same [watch paths](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/) on every connection. Include `*` and exclude `docs/*`, `design/*`, `tests/*`, `README.md` and `AGENTS.md`. Shared inputs affect release identity. Four receipts must refer to the same revision, even when some uploads can reuse all their game pages.
 
-Configure a permanent redirect from `www.civilopedia.app` to `https://civilopedia.app` at the zone level. Protect `staging.civilopedia.app` with Cloudflare Access or an edge `X-Robots-Tag: noindex` rule.
+### Switch the existing Git connection
 
-**Core deploys first.** Once Core succeeds, V, VI and VII deploy in parallel so the large game uploads share the remaining build time. A Core failure blocks all game deployments. A game failure lets the other uploads finish, then fails the command and lists every failed Worker. The local dry run follows the same order.
+Wait for previous deployments to finish. Replace the old Core commands before the first push to `main`. A checkout with the previous scripts cannot run the new commands. During the switch, avoid unrelated pushes and retry any early runs against the intended revision. The former `pnpm deploy:all` command has been removed.
 
-Deployment can leave a mix of releases. Old pages can request assets that Core has already replaced. If the job fails or times out, check each Worker's `Current Version ID` in the labeled log output and confirm any missing results in Cloudflare before retrying the intended commit. For a rollout that keeps both releases' assets available through a rollback window, use [serialized releases](partitioned-release-compatibility.md) with automatic deployment disconnected.
+The [configuration utility](../tools/deploy/builds.ts) prints the exact settings without credentials. For API access set `CLOUDFLARE_ACCOUNT_ID` and supply `CLOUDFLARE_BUILDS_API_TOKEN` privately. Use a [user API token](https://developers.cloudflare.com/workers/ci-cd/builds/api-reference/) with account **Workers Builds Configuration · Edit** and **Workers Scripts · Read**. Keep this separate from the application build token and release runner credentials.
+
+```sh
+node tools/deploy/builds.ts
+node tools/deploy/builds.ts --check
+node tools/deploy/builds.ts --apply
+node tools/deploy/builds.ts --check
+```
+
+Only `--apply` writes settings. It checks the four identities and existing repository bindings first, updates Core first, connects missing jobs with Core's build token reference, and reads back each change. Existing connections retain their own tokens. An interruption can leave some settings changed. Check again and rerun the update to finish. Confirm that all four Workers report `ready`. The utility never selects Worker versions or changes DNS or routes.
+
+### What each job does
+
+- The [job](../tools/deploy/worker.ts) prepares the combined library, all validated packs and shared client. It prerenders the small common shell and only the HTML owned by that Worker. Core derives the combined sitemap from the normalized routes. The full build checks it against every rendered canonical URL.
+- Each job uses private directories under `generated/workers/`, `dist/workers/` and `artifacts/solid/workers/`. After scoped verification the package takes ownership of the output by rename. It does not copy the entire site. The deploy step rechecks configuration, tree hashes and capacity before calling the pinned [Wrangler versions upload](https://developers.cloudflare.com/workers/ci-cd/builds/) command. Logs include elapsed seconds, process peak RSS, filesystem space and the job memory peak where cgroup v2 exposes it.
+- The upload must exit cleanly and write one fresh, matching version UUID. Its message binds the revision, combined release, Worker configuration and asset digest. If a job fails or times out, retry just that Worker at the same revision. Keep the active deployment unchanged. Review any duplicate versions from retries before pinning one.
+- Game HTML preloads a small library URL keyed to that game's data and shared application code. Other games' content updates can reuse the same HTML. Core revalidates these URLs. The offline shell still embeds the combined library, and saved editions retain their own versioned content.
+
+For local parity checks, run these commands on the same checkout as the verified combined build. No Cloudflare credentials are required.
+
+```sh
+for worker in core civ5 civ6 civ7; do
+  pnpm build:worker "$worker" && pnpm dry-run:worker "$worker" || exit 1
+done
+node tools/verify/worker-builds.ts
+```
+
+The comparison checks every packaged file against the full production build. Follow the [serialized release procedure](partitioned-release-compatibility.md) before activating traffic. Keep the permanent redirect from `www.civilopedia.app` to `https://civilopedia.app` at the zone level. Protect staging with Cloudflare Access or an edge `X-Robots-Tag: noindex` rule.
