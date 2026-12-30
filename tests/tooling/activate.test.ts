@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { partitions, releaseJob } from '../../tools/deploy/config.ts';
-import { coordinate } from '../../tools/deploy/coordinator.ts';
+import { partitions } from '../../tools/deploy/config.ts';
+import { activate } from '../../tools/deploy/activate.ts';
 import { buildTag, marker } from '../../tools/deploy/rollout.ts';
 
 function fixture() {
-  const run = { revision: 'a'.repeat(40), account: '1'.repeat(32), build: randomUUID() };
-  const checks = [...partitions, releaseJob].map(({ name, id }) => {
-    const build = id === 'release' ? run.build : randomUUID();
+  const run = { revision: 'a'.repeat(40), account: '1'.repeat(32) };
+  const checks = partitions.map(({ name }) => {
+    const build = randomUUID();
     return { app: { id: 85455, slug: 'cloudflare-workers-and-pages' }, head_sha: run.revision,
-      name: 'Workers Builds: ' + name, external_id: build, started_at: new Date().toISOString(),
+      name: 'Workers Builds: ' + name, external_id: build,
       details_url: 'https://dash.cloudflare.com/' + run.account + '/workers/services/view/' + name + '/production/builds/' + build,
-      status: id === 'release' ? 'in_progress' : 'completed', conclusion: id === 'release' ? null : 'success' };
+      status: 'completed', conclusion: 'success' };
   });
   function upload(i: number, releaseId = 'c'.repeat(16), build = checks[i].external_id) {
     const message = marker({ revision: run.revision, releaseId, worker: { ...partitions[i], digest: 'f'.repeat(64) } });
@@ -27,7 +28,6 @@ function fixture() {
   const client = {
     checks: async () => structuredClone(checks),
     main: () => run.revision,
-    wait: async () => { throw new Error('still waiting'); },
     async api(path: string, body?: any) {
       const i = partitions.findIndex(p => path.startsWith('/workers/scripts/' + p.name + '/'));
       assert.ok(i >= 0);
@@ -42,16 +42,36 @@ function fixture() {
       return live[i];
     },
   };
-  return { run, checks, versions, upload, live, writes, original, desired, current, client, start: () => coordinate(run, client) };
+  return { run, checks, versions, upload, live, writes, original, desired, current, client, start: () => activate(run, client) };
 }
+
+test('local activation refuses CI and unknown options before accessing credentials', () => {
+  for (const env of [{ CI: 'true' }, { WORKERS_CI: '1' }, { WRANGLER_CI_OVERRIDE_NAME: 'civilopedia' }]) {
+    const result = spawnSync(process.execPath, ['tools/deploy/activate.ts'], { env, encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /locally only/);
+  }
+  const unknown = spawnSync(process.execPath, ['tools/deploy/activate.ts', '--wrong'], { env: {}, encoding: 'utf8' });
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stderr, /Use pnpm deploy/);
+});
+
+test('check mode validates the release without changing traffic', async () => {
+  const f = fixture();
+  const run = { ...f.run, checkOnly: true };
+  assert.equal(await activate(run, f.client), 'Ready to deploy');
+  f.versions[1].shift();
+  await assert.rejects(activate(run, f.client), /No matching deployable version/);
+  assert.deepEqual(f.writes, []);
+});
 
 test('all four successful jobs select their own verified attempt, Core first, and a retry is a no-op', async () => {
   const f = fixture();
   f.versions[2].reverse();
-  await f.start();
+  assert.equal(await f.start(), 'Verified all four active versions');
   assert.deepEqual(f.writes, [0, 1, 2, 3]);
   assert.deepEqual(f.current(), f.desired);
-  await f.start();
+  assert.equal(await f.start(), 'Already live');
   assert.equal(f.writes.length, 4);
 });
 
@@ -59,12 +79,9 @@ test('staged versions alone cannot change traffic before the last check passes',
   const f = fixture();
   const pending = f.checks[1];
   pending.status = 'in_progress';
-  pending.conclusion = null;
-  f.client.wait = async () => {
-    assert.deepEqual(f.writes, []);
-    pending.status = 'completed';
-    pending.conclusion = 'success';
-  };
+  await assert.rejects(f.start(), /still building/);
+  assert.deepEqual(f.writes, []);
+  pending.status = 'completed';
   await f.start();
   assert.deepEqual(f.current(), f.desired);
 });
@@ -74,7 +91,11 @@ test('a retry starting during final verification invalidates the release', async
   const api = f.client.api;
   f.client.api = async (path, body) => {
     const result = await api(path, body);
-    if (path.endsWith('/deployments')) f.checks[1].status = 'in_progress';
+    if (path.endsWith('/deployments')) {
+      const row = f.checks[1], retry = randomUUID();
+      row.details_url = row.details_url.replace(row.external_id, retry);
+      row.external_id = retry;
+    }
     return result;
   };
   await assert.rejects(f.start(), /Build changed/);
@@ -90,8 +111,6 @@ test('rejects stale, failed, ambiguous or incomplete evidence before the first w
     ['different app', f => f.checks[0].app.id++],
     ['different account', f => f.checks[2].details_url = 'https://example.org/'],
     ['duplicate check', f => f.checks.push(f.checks[0])],
-    ['release retry', f => f.run.build = randomUUID()],
-    ['time limit', f => f.checks[4].started_at = new Date(0).toISOString()],
     ['main advanced', f => f.client.main = () => 'b'.repeat(40)],
     ['missing upload', f => f.versions[1].shift()],
     ['duplicate upload', f => f.versions[2].push(f.upload(2))],

@@ -3,19 +3,17 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkProject } from './output.ts';
-import { partitions, releaseJob } from './config.ts';
+import { partitions } from './config.ts';
 
 const node = readFileSync('.node-version', 'utf8').trim();
 const pnpm = JSON.parse(readFileSync('package.json', 'utf8')).packageManager.split('@')[1];
-const connections = [...partitions, releaseJob];
-export function settings({ id }: typeof connections[number]) {
+export function settings({ id }: typeof partitions[number]) {
   const root = id === 'core' ? '/' : 'workers/' + id;
   const cd = id === 'core' ? '' : 'cd ../.. && ';
   return {
     root_directory: root,
-    build_command: cd + 'pnpm install --frozen-lockfile && ' + (id === 'release'
-      ? 'node --test tests/tooling/coordinator.test.ts' : 'pnpm build:worker ' + id),
-    deploy_command: cd + (id === 'release' ? 'node tools/deploy/coordinator.ts' : 'pnpm upload:worker ' + id),
+    build_command: cd + 'pnpm install --frozen-lockfile && pnpm build:worker ' + id,
+    deploy_command: cd + 'pnpm upload:worker ' + id,
     path_includes: ['*'],
     path_excludes: ['docs/*', 'design/*', 'tests/*', 'README.md', 'AGENTS.md'],
     environment_variables: {
@@ -36,7 +34,7 @@ export async function configure(api: Api, apply: boolean) {
   // Check all bindings first. Reuse the existing build token reference only,
   // without copying secret values or unrelated build variables.
   const jobs = [];
-  for (const worker of connections) {
+  for (const worker of partitions) {
     await checkProject(worker);
     const service = await api('/workers/services/' + worker.name);
     const tag = service.default_environment.script.tag;
@@ -50,7 +48,7 @@ export async function configure(api: Api, apply: boolean) {
     }
     jobs.push({ worker, tag, path, current, desired: settings(worker) });
   }
-  assert.equal(new Set(jobs.map(job => job.tag)).size, connections.length);
+  assert.equal(new Set(jobs.map(job => job.tag)).size, partitions.length);
   const core = jobs[0].current;
   assert.ok(core?.production_settings.build_token_uuid, 'Core needs an existing Git connection and build token');
   const { provider_type, provider_account_name, provider_account_id, repo_name, repo_id, branch } = core.git_repository;
@@ -88,7 +86,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   const [action, ...extra] = process.argv.slice(2);
   assert.ok(!extra.length && (!action || ['--check', '--apply'].includes(action)), 'Expected --check or --apply');
   if (!action) {
-    for (const worker of connections) console.log(worker.name, JSON.stringify(settings(worker), null, 2));
+    for (const worker of partitions) console.log(worker.name, JSON.stringify(settings(worker), null, 2));
   } else {
     const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_BUILDS_API_TOKEN: token } = process.env;
     assert.ok(account && /^[a-f0-9]{32}$/.test(account) && token, 'Supply CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_BUILDS_API_TOKEN');

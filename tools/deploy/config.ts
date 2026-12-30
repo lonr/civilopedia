@@ -1,11 +1,6 @@
 import type { WorkerConfig } from '@cloudflare/config';
 
 export const host = 'civilopedia.app';
-// A separate Workers Builds connection. It owns no site routes or assets.
-export const releaseJob = { id: 'release', name: 'civilopedia-release' } as const;
-export const releaseProject = {
-  worker: { name: releaseJob.name, compatibilityDate: '2026-10-19', workersDev: false, previewUrls: false },
-};
 export const partitions = [
   { id: 'core', name: 'civilopedia', prefix: '/' },
   ...['5', '6', '7'].map(game => ({ id: 'civ' + game, name: 'civilopedia-civ' + game, prefix: '/civilization/' + game + '/' })),

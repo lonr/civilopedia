@@ -16,6 +16,8 @@
     "build:worker": "node tools/deploy/worker.ts build",
     "upload:worker": "node tools/deploy/worker.ts upload",
     "dry-run:worker": "node tools/deploy/worker.ts dry-run",
+    "deploy": "node tools/deploy/activate.ts",
+    "deploy:check": "node tools/deploy/activate.ts --check",
     "preview": "node tools/dev/preview.ts",
     "test": "node --test tests/app/*.test.ts tests/data/*.test.ts tests/tooling/*.test.ts",
     "test:browser": "node tools/verify/browser.ts",

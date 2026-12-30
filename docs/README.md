@@ -9,7 +9,7 @@ Start with the [project README](../README.md) to run the site locally. All comma
 | Find the source for a build step or select a game | [Tooling and build targets](../tools/README.md) |
 | Run automated checks, review accessibility or locate reports | [Testing and verification](../tests/README.md) |
 | Check chapter, entry and Facts ordering across languages | [Civilopedia ordering](civilopedia-order.md) |
-| Configure automatic releases, retry a build or preview the four Workers | [Cloudflare builds](cloudflare-builds.md) |
+| Configure automatic builds, activate locally or preview the four Workers | [Cloudflare builds](cloudflare-builds.md) |
 | Stage two releases and manage a coordinated rollback | [Serialized releases](partitioned-release-compatibility.md) |
 
 ## Data and artwork

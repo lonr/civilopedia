@@ -1,6 +1,6 @@
 # Cloudflare builds and deployment
 
-Every watched push to `main` starts four builds that verify and upload inactive versions. A fifth Cloudflare build, [civilopedia-release](../tools/deploy/coordinator.ts), waits for all four to pass and switches traffic automatically. It serves no requests and does not build the site again.
+Every watched push to `main` starts four Cloudflare builds. Each verifies its files and uploads an inactive version. Run [`pnpm deploy`](#local-activation) locally to put all four versions into production.
 
 Production serves one combined, indexable release on `https://civilopedia.app`. Four assets-only Workers share a single origin and root-scoped service worker. [Single-game builds](../tools/README.md#build-targets) are for local development and verification.
 
@@ -52,7 +52,7 @@ For an upgrade test, also set `BROWSER_ALTERNATE_ORIGIN` to a separately served,
 
 ## Workers Builds connections
 
-Connect the four site Workers and a route-free Worker named `civilopedia-release` to `lonr/civilopedia` on `main`, with previews off. The latter only provides a separate build connection. Disable its workers.dev URL and preview URLs, keep its bindings empty and have its fetch handler return 404. Each [project root](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/) has a `cloudflare.config.ts` that selects its Worker. Set `SKIP_DEPENDENCY_INSTALL=1` and use the [build image variables](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/) `NODE_VERSION` and `PNPM_VERSION` from `.node-version` and `package.json`. Each job installs the frozen lockfile at the repository root.
+Connect the four site Workers to `lonr/civilopedia` on `main`, with automatic builds on and previews off. Each [project root](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/) has a `cloudflare.config.ts` that selects its Worker. Set `SKIP_DEPENDENCY_INSTALL=1` and use the [build image variables](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/) `NODE_VERSION` and `PNPM_VERSION` from `.node-version` and `package.json`. Each job installs the frozen lockfile at the repository root.
 
 | Worker | Root | Build command | Deploy command |
 | --- | --- | --- | --- |
@@ -60,25 +60,32 @@ Connect the four site Workers and a route-free Worker named `civilopedia-release
 | civilopedia-civ5 | workers/civ5 | `cd ../.. && pnpm install --frozen-lockfile && pnpm build:worker civ5` | `cd ../.. && pnpm upload:worker civ5` |
 | civilopedia-civ6 | workers/civ6 | `cd ../.. && pnpm install --frozen-lockfile && pnpm build:worker civ6` | `cd ../.. && pnpm upload:worker civ6` |
 | civilopedia-civ7 | workers/civ7 | `cd ../.. && pnpm install --frozen-lockfile && pnpm build:worker civ7` | `cd ../.. && pnpm upload:worker civ7` |
-| civilopedia-release | workers/release | `cd ../.. && pnpm install --frozen-lockfile && node --test tests/tooling/coordinator.test.ts` | `cd ../.. && node tools/deploy/coordinator.ts` |
 
 Use the same [watch paths](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/) on every connection. Include `*` and exclude `docs/*`, `design/*`, `tests/*`, `README.md` and `AGENTS.md`. Shared inputs affect release identity. Four receipts must refer to the same revision, even when some uploads can reuse all their game pages.
 
-### Automatic activation
+### Local activation
 
-The coordinator uses the Cloudflare-managed build credential for Workers Scripts read and write access. It reads the [public GitHub checks](https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference) that Cloudflare posts for this repository. It needs no GitHub token, public webhook, database or external runner. The repository must remain readable from the build environment. Keep write access to `main` restricted to trusted maintainers.
+The [activation script](../tools/deploy/activate.ts) uses the local checkout's commit and Cloudflare's [checks on GitHub](https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference). It makes no uploads. Run it from the repository root with `HEAD` at the current tip of GitHub `main`. The four automatic builds must all have succeeded for this exact commit.
 
-1. Each upload adds a version tag derived from the exact Git SHA, [Workers Builds UUID](https://developers.cloudflare.com/changelog/post/2025-06-10-default-env-vars/) and verified package message. The message binds the Worker, configuration, release ID and file inventory. A retry has a new build UUID.
-2. The coordinator requires four successful checks from the Cloudflare GitHub App for that SHA and account. It matches each check's build UUID to exactly one deployable version, checks that all release IDs agree and records the four current 100% versions in the build log. It checks the builds again and verifies that the commit is still the tip of `main` before writing.
-3. It selects Core at 100%, reads it back, then selects the three games in parallel. It verifies all four live versions. Retrying an already active set makes no deployment writes.
+Use a local `CLOUDFLARE_API_TOKEN` with Workers Scripts read and write access or an existing standalone Wrangler login. The script can read a refreshed credential from [wrangler auth token](https://developers.cloudflare.com/workers/wrangler/commands/general/#auth-token) in memory. Set `CLOUDFLARE_ACCOUNT_ID` if the token cannot list accounts or can access more than one. Keep credentials out of the repository. The upload jobs continue to use the pinned `cf` CLI.
 
-Cloudflare switches each Worker separately. During propagation, an older page may briefly reference a missing file. This path does not keep both sets of assets online. For releases that require an extended overlap, pause automatic activation and use the [serialized release procedure](partitioned-release-compatibility.md).
+```sh
+pnpm deploy:check
+pnpm deploy
+```
 
-### Recovery and pause
+The first command is an optional read-only preview. Both commands exit immediately on missing, pending or failed checks. The second command repeats the checks and switches traffic. Run only one activation at a time and keep the terminal open until it finishes.
 
-- If a site build fails, retry that build at the same SHA. If the coordinator already stopped, retry `civilopedia-release` once the other four are green. A missing or ambiguous version, failed check, unavailable API or superseded commit blocks activation. The coordinator reserves the last three minutes of the [20-minute build limit](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/) for writes and recovery. If an excluded change advanced `main` during a release, run all five builds on the new head.
-- If activation fails, the coordinator waits for all outstanding writes and attempts to restore its own changed games before restoring Core. It stops if it sees an unexpected deployment. After a hard interruption or incomplete recovery, compare **all four** live versions with the `from` and `to` IDs in the log. Retry the release job to finish a verified current commit. To revert a completed release, revert its changes on `main` and let the pipeline build a consistent set.
-- To pause activation, turn off automatic builds for `civilopedia-release` and let any running activation finish. Leave the four upload jobs connected. Re-enable the release build to resume. Do not run two release mechanisms at once.
+1. Each upload tags its version using the exact Git SHA, [Workers Builds UUID](https://developers.cloudflare.com/changelog/post/2025-06-10-default-env-vars/) and a message binding the Worker, configuration, release ID and file inventory. A retry gets a new build UUID.
+2. The script matches each successful check to exactly one deployable version in the correct account, requires a common release ID and prints the current and proposed version IDs. It rechecks the builds and remote `main` before writing.
+3. It selects Core at 100%, reads it back, then activates the three games in parallel. It verifies all four live versions. Repeating the command on an already active set makes no deployment writes.
+
+Cloudflare switches each Worker separately. An older page may briefly reference a missing file during propagation. For releases that need both sets of assets available during the switch, use the [serialized release procedure](partitioned-release-compatibility.md) exclusively.
+
+### Recovery
+
+- Retry a failed build at the same SHA, then run `pnpm deploy` again. If an excluded change advanced `main`, start all four builds at the new head before deploying.
+- If activation fails, the script waits for outstanding writes and attempts to restore its own changed games before restoring Core. It refuses to overwrite an unexpected deployment. After an interruption or incomplete recovery, compare all four live versions with the printed `from` and `to` IDs. Rerun `pnpm deploy` to finish the verified current commit. To revert a completed release, revert the changes on `main`, let all four builds finish and activate that commit locally.
 
 ### Configure the connections
 
@@ -91,12 +98,12 @@ node tools/deploy/builds.ts --apply
 node tools/deploy/builds.ts --check
 ```
 
-Only `--apply` writes settings. It checks the five identities and existing repository bindings first, updates Core first, connects missing jobs with Core's build token reference, and reads back each change. Existing connections retain their own tokens. An interruption can leave some settings changed. Check again and rerun the update to finish. Confirm that all five connections report `ready` and that automatic builds are enabled in Cloudflare. The utility never selects Worker versions or changes DNS or routes.
+Only `--apply` writes settings. It checks all four identities and existing repository bindings first, updates Core first, connects missing jobs with Core's build token reference, and reads back each change. Existing connections retain their own tokens. Check again after an interruption and rerun the update to finish. Confirm that all four connections report `ready` and automatic builds are enabled in Cloudflare. The utility never selects Worker versions or changes DNS or routes.
 
 ### What each job does
 
 - The [job](../tools/deploy/worker.ts) prepares the combined library, all validated packs and shared client. It prerenders the small common shell and only the HTML owned by that Worker. Core derives the combined sitemap from the normalized routes. The full build checks it against every rendered canonical URL.
-- Each job uses private directories under `generated/workers/`, `dist/workers/` and `artifacts/solid/workers/`. After verification, the job moves its files into the assets-only Cloudflare Build Output directory. This keeps the Solid build in control of prerendering and avoids a second copy. The deploy step checks configuration, tree hashes and capacity, then runs the pinned [`cf workers versions create --prebuilt`](https://developers.cloudflare.com/api/tooling/workers/versions/create/) command. Running `cf deploy` directly would bypass the release controller. Logs include elapsed seconds, process peak RSS, filesystem space and the job memory peak where cgroup v2 exposes it.
+- Each job uses private directories under `generated/workers/`, `dist/workers/` and `artifacts/solid/workers/`. After verification, the job moves its files into the assets-only Cloudflare Build Output directory. This keeps the Solid build in control of prerendering and avoids a second copy. The deploy step checks configuration, tree hashes and capacity, then runs the pinned [`cf workers versions create --prebuilt`](https://developers.cloudflare.com/api/tooling/workers/versions/create/) command. Running `cf deploy` directly would bypass local activation checks. Logs include elapsed seconds, process peak RSS, filesystem space and the job memory peak where cgroup v2 exposes it.
 - The upload must exit cleanly and write one fresh, matching version UUID. Workers Builds and `cf` still use `WRANGLER_OUTPUT_FILE_*` for the receipt. The job checks both current and legacy Worker identity variables when supplied.
 - Game HTML preloads a small library URL keyed to that game's data and shared application code. Other games' content updates can reuse the same HTML. Core revalidates these URLs. The offline shell still embeds the combined library, and saved editions retain their own versioned content.
 

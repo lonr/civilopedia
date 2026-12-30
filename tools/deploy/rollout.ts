@@ -41,7 +41,7 @@ export const cli = resolve('node_modules/cf/bin/cf');
 const nameKeys = ['CLOUDFLARE_CI_OVERRIDE_WORKER_NAME', 'WRANGLER_CI_OVERRIDE_NAME'];
 const tagKeys = ['CLOUDFLARE_CI_MATCH_WORKER_TAG', 'WRANGLER_CI_MATCH_TAG'];
 
-export function connectedIdentity(env: NodeJS.ProcessEnv, name: string) {
+function connectedIdentity(env: NodeJS.ProcessEnv, name: string) {
   const names = nameKeys.map(key => env[key]).filter(Boolean);
   const tags = tagKeys.map(key => env[key]).filter(Boolean);
   assert.ok(names.length || tags.length, 'Missing connected Worker identity');

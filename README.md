@@ -38,7 +38,7 @@ Offline downloads include the catalog, chapter data and referenced artwork. V an
 
 - [Run tests and verify a build](tests/README.md), including Chrome offline checks.
 - [Edit interface translations, Wikipedia links or game data](data/README.md).
-- [Prepare and check a production release](docs/cloudflare-builds.md).
+- Cloudflare builds and stages four Workers on pushes to `main`. Run [`pnpm deploy`](docs/cloudflare-builds.md#local-activation) locally to activate the verified versions.
 - [Browse all guides and audit references](docs/README.md).
 
 ## Copyright and license
