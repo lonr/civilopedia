@@ -15,13 +15,13 @@ node tools/deploy/retention.ts "$A" "$A_SHA256" "$B" "$B_SHA256" "$TRANSITION"
 node tools/verify/partition-transition.ts "$A" "$B" "$TRANSITION"
 ```
 
-[Retention](../tools/deploy/retention.ts) verifies both archives, including the service workers' pinned shell hashes. It retains missing peer files under `/assets/`, `/content/` and `/media/`. Shared immutable paths must match in size and SHA-256. It also retains missing game libraries under `/page-libraries/`. A shared game key uses the stable Core's compatible library. Each Worker must fit the [configured file budget](cloudflare-builds.md#prepare-a-release-locally). Keep the transition inventory and its independently recorded SHA-256. Never use a transitional Core as the input for another pair.
+[Retention](../tools/deploy/retention.ts) verifies both archives, including the service workers' pinned shell hashes. The first transition after migrating to `cf` can use a pinned pre-migration release as the previous archive. Its config is verified as data and all new packages use `worker.config.json`. Retention keeps missing peer files under `/assets/`, `/content/` and `/media/`. Shared immutable paths must match in size and SHA-256. It also retains missing game libraries under `/page-libraries/`. A shared game key uses the stable Core's compatible library. Each Worker must fit the [configured file budget](cloudflare-builds.md#prepare-a-release-locally). Keep the transition inventory and its independently recorded SHA-256. Never use a transitional Core as the input for another pair.
 
 The [local transition test](../tools/verify/partition-transition.ts) exercises mixed versions, rollback and offline recovery. An install that crosses a stable shell change can fail its integrity check. Existing offline editions remain available. Retry setup after the stable Core converges.
 
 ## Establish the runner and baseline
 
-Run the [controller](../tools/deploy/release.py) on one persistent POSIX runner per target with the project's Node and pnpm versions, Python 3.9+, Git and dependencies installed with `pnpm install --frozen-lockfile`. Use `BUILD_GAME=all`. The controller rejects `WRANGLER_CI_OVERRIDE_NAME` and `WRANGLER_CI_MATCH_TAG`.
+Run the [controller](../tools/deploy/release.py) on one persistent POSIX runner per target with the project's Node and pnpm versions, Python 3.9+, Git and dependencies installed with `pnpm install --frozen-lockfile`. Use `BUILD_GAME=all`. The controller rejects runners bound to a single Worker through `CLOUDFLARE_CI_OVERRIDE_WORKER_NAME`, `CLOUDFLARE_CI_MATCH_WORKER_TAG` or their `WRANGLER_CI_*` equivalents.
 
 Set `CIVILOPEDIA_RELEASE_STATE` to an existing private directory outside all archive roots on a filesystem with locking and atomic rename. Use one checkout and credential source. The controller locks each command and preserves job ownership in `ledger.json` between commands. Prevent other deployments and route edits throughout the release. Back up the journal, pins, plans and probe evidence after each transition. For recovery, stop the old runner before restoring state and checking live deployments. Never start with an empty ledger to bypass a pending job.
 
@@ -71,7 +71,7 @@ pnpm release upload plan.json
 pnpm release status plan.json
 ```
 
-Verification recomputes both asset sets and checks the staged files and capacity. Dry run invokes Wrangler for six packages without credentials. In production, `begin` checks the live baseline and verifies all four pinned versions before claiming the job. `upload` rechecks them and stages only A+ and B+. It cannot replace a missing build with a local upload. Staging uploads all six packages. Neither action changes traffic. Check for all six receipts before activation.
+Verification recomputes both asset sets and checks the staged files and capacity. Dry run assembles a temporary assets-only build output and invokes `cf workers versions create --prebuilt --dry-run` for each of the six packages without credentials. In production, `begin` checks the live baseline and verifies all four pinned versions before claiming the job. `upload` rechecks them and stages only A+ and B+. It cannot replace a missing build with a local upload. Staging uploads all six packages. Neither action changes traffic. Check for all six receipts before activation.
 
 ## Probe and switch traffic
 

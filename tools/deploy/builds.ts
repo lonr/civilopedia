@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { checkProject } from './output.ts';
 import { partitions } from './partitions.ts';
 
 const node = readFileSync('.node-version', 'utf8').trim();
 const pnpm = JSON.parse(readFileSync('package.json', 'utf8')).packageManager.split('@')[1];
-export function settings({ id, name }: typeof partitions[number]) {
+export function settings({ id }: typeof partitions[number]) {
   const root = id === 'core' ? '/' : 'workers/' + id;
-  assert.equal(JSON.parse(readFileSync(join(root === '/' ? '.' : root, 'wrangler.jsonc'), 'utf8')).name, name);
   const cd = id === 'core' ? '' : 'cd ../.. && ';
   return {
     root_directory: root,
@@ -35,6 +35,7 @@ export async function configure(api: Api, apply: boolean) {
   // without copying secret values or unrelated build variables.
   const jobs = [];
   for (const worker of partitions) {
+    await checkProject(worker);
     const service = await api('/workers/services/' + worker.name);
     const tag = service.default_environment.script.tag;
     assert.match(tag, /^[0-9a-f]{32}$/);
@@ -73,8 +74,9 @@ export async function configure(api: Api, apply: boolean) {
     if (current) {
       await api(path, 'PATCH', { previews_enabled: false, production_settings: desired });
     } else {
-      await api(endpoint, 'POST', { script_tag: tag, git_repository, previews_enabled: false,
-        production_settings: { ...desired, build_token_uuid: core.production_settings.build_token_uuid } });
+      const production_settings = { ...desired, build_token_uuid: core.production_settings.build_token_uuid };
+      await api(endpoint, 'POST', { script_tag: tag, git_repository, previews_enabled: false, production_settings,
+        previews_base_config: { ...production_settings, deploy_command: 'echo Previews disabled' } });
     }
     assert.ok(matches(await api(path), desired), 'Configuration verification failed for ' + worker.name);
   }

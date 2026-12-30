@@ -115,6 +115,6 @@ if command == 'transport':
     sys.exit()
 
 if command == 'dry-run':
-    release.wrangler = lambda plan, artifact: print(artifact['key'], file=sys.stderr)
+    release.upload_version = lambda plan, artifact: print(artifact['key'], file=sys.stderr)
 evidence = json.loads(sys.argv[3]) if len(sys.argv) > 3 else None
 print(json.dumps(release.run(command, plan, directory, Controlled(), evidence, verify)))

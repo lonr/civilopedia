@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { capacity, configFor, partitions, sha256, verifyTree } from './partitions.ts';
+import { checkConfig } from './output.ts';
+import { capacity, partitions, sha256, verifyTree } from './partitions.ts';
 import { marker } from './rollout.ts';
 import { readRelease, retentionUnion } from './retention.ts';
 
@@ -9,6 +10,7 @@ type Pin = { root: string; sha256: string };
 const plan: { a: Pin; b: Pin; transition: Pin } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const [a, b] = [plan.a, plan.b].map(pin => readRelease(pin.root, pin.sha256));
 assert.notEqual(a.releaseId, b.releaseId);
+assert.equal(b.format, 'cf', 'Only the previous archive may predate cf');
 const bytes = readFileSync(join(plan.transition.root, 'inventory.json'));
 assert.equal(sha256(bytes), plan.transition.sha256);
 const { cores } = JSON.parse(bytes.toString());
@@ -27,7 +29,7 @@ for (const [index, release] of [a, b].entries()) {
   assert.deepEqual(core.entries, entries);
   capacity(entries, limit);
   const directory = join(plan.transition.root, release.releaseId, 'core');
-  assert.deepEqual(JSON.parse(readFileSync(join(directory, 'wrangler.json'), 'utf8')), configFor(partitions[0]));
+  checkConfig(directory, partitions[0]);
   verifyTree(join(directory, 'assets'), entries);
   artifacts[index ? 'destination' : 'bridge'] = {owner: 'core', directory, digest};
   for (const worker of release.workers) {

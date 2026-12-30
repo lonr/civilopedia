@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { createTestHarness } from 'wrangler';
+import { Miniflare } from 'miniflare';
+import { checkConfig } from '../deploy/output.ts';
 import { editionStartHref, type Library } from '../../src/app/model.ts';
 import { libraryPath } from '../../src/app/page-data.ts';
 import { games, partitions, sha256 } from '../deploy/partitions.ts';
@@ -14,12 +15,19 @@ const manifest = JSON.parse(readFileSync(join(release, 'inventory.json'), 'utf8'
 const library: Library = JSON.parse(readFileSync(join(release, 'core', 'assets', 'library.json'), 'utf8'));
 for (const partition of partitions) {
   const dir = join(release, partition.id);
-  const server = createTestHarness({ workers: [{ configPath: join(dir, 'wrangler.json') }] });
+  const { name, compatibilityDate, compatibilityFlags, assets } = checkConfig(dir, partition);
+  // Miniflare needs a module even in assets-only mode. Fail the probe if
+  // the static asset router ever delegates to it. This never ships.
+  const server = new Miniflare({ logRequests: false, workers: [{ config: { name, compatibilityDate, compatibilityFlags,
+    manifest: { modulesRoot: dir, mainModule: 'unexpected.js', modules: {
+      'unexpected.js': { type: 'esm', contents: 'export default {fetch(){throw Error("Unexpected Worker fallback")}}' },
+    } },
+    assets: { ...assets, directory: join(dir, 'assets'), hasUserWorker: false } } }] });
   try {
-    await server.listen();
+    const origin = await server.ready;
     // Use the HTTP entry point to include the runtime’s static asset router.
     async function check(path: string, status: number, file: string, cache?: string, robots?: string) {
-      const response = await server.fetch(path, { redirect: 'manual' });
+      const response = await fetch(new URL(path, origin), { redirect: 'manual' });
       assert.equal(response.status, status, path);
       console.log(partition.name, status, path, Object.fromEntries(response.headers));
       assert.equal(sha256(Buffer.from(await response.arrayBuffer())), sha256(readFileSync(join(dir, 'assets', file))), path);
@@ -29,7 +37,7 @@ for (const partition of partitions) {
       if (robots) assert.equal(response.headers.get('X-Robots-Tag'), robots, path);
     }
     async function checkRedirect(path: string, target: string) {
-      const response = await server.fetch(path, { redirect: 'manual' });
+      const response = await fetch(new URL(path, origin), { redirect: 'manual' });
       assert.equal(response.status, 308, path);
       const location = new URL(response.headers.get('location')!, 'http://localhost');
       assert.equal(location.pathname + location.search, target, path);
@@ -72,6 +80,6 @@ for (const partition of partitions) {
       await check('/' + file.slice(0, -'index.html'.length), 200, file);
     }
   } finally {
-    await server.close();
+    await server.dispose();
   }
 }

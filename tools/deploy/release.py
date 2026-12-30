@@ -73,41 +73,32 @@ def artifacts(plan):
 
 def check_environment(plan):
     require(os.environ.get('BUILD_GAME', 'all') == 'all', 'Worker release requires a combined build')
-    for key in ('WRANGLER_CI_OVERRIDE_NAME', 'WRANGLER_CI_MATCH_TAG'):
+    for key in ('WRANGLER_CI_OVERRIDE_NAME', 'WRANGLER_CI_MATCH_TAG',
+                'CLOUDFLARE_CI_OVERRIDE_WORKER_NAME', 'CLOUDFLARE_CI_MATCH_WORKER_TAG'):
         require(key not in os.environ, key + ' binds this runner to one Worker')
     require(os.environ.get('CLOUDFLARE_ACCOUNT_ID', plan['account']) == plan['account'], 'Account mismatch')
 
 
-def wrangler(plan, artifact, marker=None):
+def upload_version(plan, artifact, marker=None):
     check_environment(plan)
-    directory = Path(artifact['directory'])
-    config = read(directory / 'wrangler.json')
-    config.update(name=targets(plan)[artifact['owner']], account_id=plan['account'])
-    del config['routes']
-    config['assets']['directory'] = str(directory / 'assets')
+    owner = artifact['owner']
+    name = targets(plan)[owner]
     env = {k: os.environ[k] for k in ('PATH', 'HOME', 'TMPDIR') if k in os.environ}
-    env.update(WRANGLER_SEND_METRICS='false', CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV='false',
-               WRANGLER_LOAD_DOT_ENV='false', CI='true')
-    args = ['versions', 'upload', '--keep-vars']
+    env.update(CLOUDFLARE_ACCOUNT_ID=plan['account'], CI='true')
+    args = ['node', '--no-warnings', ROOT / 'tools/deploy/rollout.ts', artifact['directory'], owner, name]
     if marker:
         env['CLOUDFLARE_API_TOKEN'] = os.environ['CLOUDFLARE_API_TOKEN']
-        args += ['--message', marker]
-    else:
-        args += ['--dry-run']
+        args.append(marker)
     with tempfile.TemporaryDirectory() as temp:
-        env['WRANGLER_LOG_PATH'] = temp
-        path = Path(temp) / 'wrangler.json'
-        path.write_text(json.dumps(config))
         output = Path(temp) / 'result.ndjson'
         env['WRANGLER_OUTPUT_FILE_PATH'] = str(output)
-        subprocess.run(['node', '--no-warnings', ROOT / 'node_modules/wrangler/wrangler-dist/cli.js',
-                        *args, '--config', path], cwd=temp, env=env, check=True, stdout=sys.stderr)
+        subprocess.run(args, cwd=ROOT, env=env, check=True, stdout=sys.stderr)
         if marker:
             entries = [json.loads(line) for line in output.read_text().splitlines() if line.strip()]
             uploads = [row for row in entries if row['type'] == 'version-upload']
             require(not any(row['type'] == 'error' for row in entries) and len(uploads) == 1
-                    and uploads[0]['worker_name'] == config['name'] and re.fullmatch(UUID, uploads[0]['version_id']),
-                    'Invalid Wrangler version receipt')
+                    and uploads[0]['worker_name'] == name and re.fullmatch(UUID, uploads[0]['version_id']),
+                    'Invalid cf version receipt')
             return uploads[0]['version_id']
 
 
@@ -154,7 +145,7 @@ class Cloud:
         return self.api(self.account + '/scripts/' + self.names[owner] + '/versions?deployable=true')['items']
 
     def upload(self, artifact, marker):
-        return wrangler(self.plan, artifact, marker)
+        return upload_version(self.plan, artifact, marker)
 
     def select(self, owner, version, marker):
         require(any(v['id'] == version for v in self.versions(owner)), 'Version unavailable at intended Worker')
@@ -297,7 +288,7 @@ def run(action, plan, directory, cloud, evidence=None, verify=artifacts):
         inputs = verify(plan)
         if action == 'dry-run':
             for item in inputs['artifacts'].values():
-                wrangler(plan, item)
+                upload_version(plan, item)
         return inputs
     if action == 'inspect':
         routes, live = cloud.observe()

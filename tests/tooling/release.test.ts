@@ -27,7 +27,7 @@ test('serialized release journal recovers uploads and rollback across process de
   run('dry-run');
   assert.deepEqual(read('remote.json'), baseline);
   assert.ok(!existsSync(join(dir, 'ledger.json')));
-  for (const key of ['WRANGLER_CI_MATCH_TAG', 'WRANGLER_CI_OVERRIDE_NAME'])
+  for (const key of ['WRANGLER_CI_MATCH_TAG', 'WRANGLER_CI_OVERRIDE_NAME', 'CLOUDFLARE_CI_OVERRIDE_WORKER_NAME', 'CLOUDFLARE_CI_MATCH_WORKER_TAG'])
     assert.match(run('begin', undefined, {[key]: 'another-worker'}, 1), /binds this runner/);
 
   const first = spawn('python3', [...args, 'begin'], {env: {...process.env, HOLD: '1'}});

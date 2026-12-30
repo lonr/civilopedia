@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { capacity, distribution, owner, redirects, redirectsFor, scan, verifyTree } from '../../tools/deploy/partitions.ts';
+import { capacity, configFor, distribution, owner, partitions, redirects, redirectsFor, scan, verifyTree } from '../../tools/deploy/partitions.ts';
 import type { Library } from '../../src/app/model.ts';
 
 test('only the three slash-bounded native routes override Core', () => {
@@ -15,7 +15,7 @@ test('only the three slash-bounded native routes override Core', () => {
   }
 });
 
-test('per-partition redirects resolve upper prefix hierarchies and wrangler template locks down duplicate hosts', () => {
+test('per-partition redirects resolve upper prefix hierarchies and cf config locks down duplicate hosts', () => {
   const library = {
     version: 'test', site: 'https://civilopedia.app', noindex: false, downloads: {},
     games: [
@@ -29,10 +29,15 @@ test('per-partition redirects resolve upper prefix hierarchies and wrangler temp
   const civ6Rules = redirectsFor('civ6', library);
   assert.ok(civ6Rules.includes('/civilization/6/ /civilization/6/gathering-storm/en-US/concepts/intro/ 308\n'));
   assert.ok(civ6Rules.includes('/civilization/6/gathering-storm/fr-FR /civilization/6/gathering-storm/fr-FR/concepts/intro/ 308\n'));
-  const template = JSON.parse(readFileSync('tools/deploy/wrangler-template.json', 'utf8'));
-  assert.equal(template.workers_dev, false);
-  assert.equal(template.preview_urls, false);
-  assert.equal(template.observability?.traces?.enabled, true);
+  for (const worker of partitions) {
+    const config = configFor(worker);
+    assert.equal(config.workersDev, false);
+    assert.equal(config.previewUrls, false);
+    assert.equal(config.observability.traces.enabled, true);
+    assert.equal(config.assets.notFoundHandling, '404-page');
+    if (worker.id === 'core') assert.deepEqual(config.domains, ['civilopedia.app']);
+    else assert.deepEqual(config.triggers, [{ type: 'fetch', pattern: 'civilopedia.app' + worker.prefix + '*', zone: 'civilopedia.app' }]);
+  }
 });
 
 test('combined inventories can exceed Paid capacity while every artifact fits', () => {

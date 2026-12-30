@@ -1,21 +1,19 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import test from 'node:test';
 import { libraryPath, restorePage, serialize, snapshot } from '../../src/app/page-data.ts';
 import { gameVersion } from '../../tools/build/release.ts';
 import { renderedRoutes, targetPaths, workerPaths } from '../../tools/build/target.ts';
 import { partitions } from '../../tools/deploy/partitions.ts';
+import { checkProject } from '../../tools/deploy/output.ts';
 import { marker } from '../../tools/deploy/rollout.ts';
 
-test('each connected job owns one route group and keeps the common shell and combined release target', () => {
+test('each connected job owns one route group and keeps the common shell and combined release target', async () => {
   const shared = ['/', '/fr-FR/', '/offline/'];
   const routes = [...shared, ...partitions.slice(1).map(w => w.prefix + 'test/')];
   const clients = new Set([targetPaths('all').client]);
   for (const worker of partitions) {
     const { id } = worker;
-    const root = id === 'core' ? '.' : 'workers/' + id;
-    assert.equal(JSON.parse(readFileSync(join(root, 'wrangler.jsonc'), 'utf8')).name, worker.name);
+    await checkProject(worker);
     assert.equal(workerPaths(id).target, 'all');
     clients.add(workerPaths(id).client);
     assert.deepEqual(renderedRoutes(routes, id), id === 'core' ? shared : [...shared, worker.prefix + 'test/']);
@@ -76,6 +74,7 @@ test('Builds migration preflights all owners, preserves unrelated settings and i
       assert.equal(url, endpoint);
       assert.deepEqual(body.git_repository, repo);
       assert.equal(body.production_settings.build_token_uuid, 'token-reference');
+      assert.deepEqual(body.previews_base_config, { ...body.production_settings, deploy_command: 'echo Previews disabled' });
       state.set(endpoint + '/' + body.script_tag, body);
     } else {
       assert.equal(url, path(0));

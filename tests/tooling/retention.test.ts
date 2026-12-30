@@ -3,7 +3,8 @@ import test from 'node:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { configFor, partitions, scan, sha256 } from '../../tools/deploy/partitions.ts';
+import { writeConfig } from '../../tools/deploy/output.ts';
+import { partitions, scan, sha256 } from '../../tools/deploy/partitions.ts';
 import { readRelease, retentionUnion } from '../../tools/deploy/retention.ts';
 const file = (path: string, sha256 = 'current') => ({ path, bytes: 1, sha256 });
 
@@ -24,12 +25,12 @@ test('prior bytes must match the independently selected inventory pin', t => {
     const { id } = partition;
     const directory = join(root, id, 'assets');
     mkdirSync(directory, { recursive: true });
-    writeFileSync(join(root, id, 'wrangler.json'), JSON.stringify(configFor(partition)));
+    writeConfig(join(root, id), partition);
     writeFileSync(join(directory, '404.html'), 'original');
     const entries = scan(directory);
     return { id, entries, digest: sha256(JSON.stringify(entries)) };
   });
-  const bytes = JSON.stringify({ releaseId: 'a'.repeat(16), workers });
+  const bytes = JSON.stringify({ format: 'cf', releaseId: 'a'.repeat(16), workers });
   writeFileSync(join(root, 'inventory.json'), bytes);
   assert.throws(() => readRelease(root, sha256(bytes + ' ')), /Untrusted release inventory/);
   writeFileSync(join(root, 'civ6/assets/404.html'), 'modified');

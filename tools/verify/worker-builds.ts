@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { paths, workerId, workerPaths } from '../build/target.ts';
 import { configFor, distribution, partitions, scan, sha256, verifyTree } from '../deploy/partitions.ts';
+import { checkOutput } from '../deploy/output.ts';
 import { marker } from '../deploy/rollout.ts';
 
 assert.ok(!workerId && paths.target === 'all', 'Use a combined build');
@@ -18,9 +19,9 @@ for (const worker of partitions) {
   const files = groups[worker.id];
   assert.equal(job.releaseId, library.version);
   assert.deepEqual(job.worker, { ...worker, digest: sha256(JSON.stringify(files)) });
-  assert.deepEqual(read(join(dir, 'wrangler.json')), configFor(worker));
+  const assets = await checkOutput(dir, configFor(worker));
   assert.deepEqual(job.entries, files);
-  verifyTree(join(dir, 'assets'), files);
+  verifyTree(assets, files);
   console.log(worker.name, files.length, 'files match', marker(job));
 }
 assert.equal(revisions.size, 1, 'Mixed job revisions');

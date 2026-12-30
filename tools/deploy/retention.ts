@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { capacity, comparePaths, configFor, partitions, sha256, verifyTree, type Entry } from './partitions.ts';
+import { checkConfig, writeConfig } from './output.ts';
+import { capacity, comparePaths, configFor, partitions, routesFor, sha256, verifyTree, type Entry } from './partitions.ts';
 
 const immutable = /^(assets|content|media)\//;
 export function retentionUnion(current: Entry[], other: Entry[]) {
@@ -27,12 +28,23 @@ export function retentionUnion(current: Entry[], other: Entry[]) {
 export function readRelease(root: string, checksum: string) {
   const bytes = readFileSync(join(root, 'inventory.json'));
   assert.equal(sha256(bytes), checksum, 'Untrusted release inventory: ' + root);
-  const inventory: { revision: string; releaseId: string; workers: { id: string; digest: string; entries: Entry[] }[] } = JSON.parse(bytes.toString());
+  const inventory: { format?: string; revision: string; releaseId: string; workers: { id: string; digest: string; entries: Entry[] }[] } = JSON.parse(bytes.toString());
   assert.deepEqual(inventory.workers.map(worker => worker.id), partitions.map(partition => partition.id));
   assert.match(inventory.releaseId, /^[a-f0-9]{16}$/);
   for (const [index, worker] of inventory.workers.entries()) {
-    const config = JSON.parse(readFileSync(join(root, worker.id, 'wrangler.json'), 'utf8'));
-    assert.deepEqual(config, configFor(partitions[index]), 'Unexpected canonical Worker config');
+    const partition = partitions[index];
+    if (inventory.format === undefined) {
+      // Read-only verification of the pinned pre-cf release for the first transition.
+      const config = configFor(partition);
+      assert.deepEqual(JSON.parse(readFileSync(join(root, worker.id, 'wrangler.json'), 'utf8')), {
+        name: config.name, compatibility_date: config.compatibilityDate, compatibility_flags: config.compatibilityFlags,
+        workers_dev: config.workersDev, preview_urls: config.previewUrls, previews: {}, observability: config.observability,
+        routes: routesFor(partition), assets: { directory: './assets', not_found_handling: config.assets.notFoundHandling },
+      }, 'Unexpected previous Worker config');
+    } else {
+      assert.equal(inventory.format, 'cf');
+      checkConfig(join(root, worker.id), partition);
+    }
     assert.equal(sha256(JSON.stringify(worker.entries)), worker.digest);
     verifyTree(join(root, worker.id, 'assets'), worker.entries);
   }
@@ -74,7 +86,7 @@ export function buildTransition(a: ReturnType<typeof readRelease>, b: ReturnType
         }
       }
       verifyTree(join(directory, 'assets'), entries);
-      writeFileSync(join(directory, 'wrangler.json'), JSON.stringify(configFor(partitions[0]), null, 2) + '\n');
+      writeConfig(directory, partitions[0]);
       return { stable: release.releaseId, inventory: release.checksum, retainedFrom: other.releaseId, ...budget,
         retainedFiles: retained.length, retainedBytes: retained.reduce((sum, file) => sum + file.bytes, 0),
         digest: sha256(JSON.stringify(entries)), entries,

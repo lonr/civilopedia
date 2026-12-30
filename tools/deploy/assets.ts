@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { constants, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { unstable_readConfig } from 'wrangler';
+import { checkConfig, checkProject, writeConfig } from './output.ts';
 import { paths, workerId } from '../build/target.ts';
 import { renderHeaders } from '../build/release.ts';
-import { capacity, configFor, distribution, games, host, partitions, redirectsFor, replicated, routesFor, scan, sha256, verifyTree } from './partitions.ts';
+import { capacity, distribution, games, host, partitions, redirectsFor, replicated, routesFor, scan, sha256, verifyTree } from './partitions.ts';
 import { dryRun } from './rollout.ts';
 
 const usage = 'Usage: pnpm workers <package|verify|dry-run> <combined-build-source-commit>';
@@ -19,6 +19,7 @@ assert.deepEqual(library.games.map((g: { id: string }) => g.id).sort(), ['5', '6
 assert.equal(library.site, 'https://' + host);
 assert.equal(library.noindex, false);
 assert.match(library.version, /^[0-9a-f]{16}$/);
+for (const worker of partitions) await checkProject(worker);
 const releases = resolve(paths.reports, 'worker-releases');
 const release = join(releases, library.version);
 const limit = Number(process.env.ASSET_FILE_LIMIT ?? 100000);
@@ -36,6 +37,7 @@ function inventory(combined: string) {
   const fallback = read(join(combined, '404.html')).match(/<script[^>]*id="page-data"[^>]*>([\s\S]*?)<\/script>/)?.[1];
   assert.ok(fallback && JSON.parse(fallback).status === 404, 'Invalid rendered 404');
   return {
+    format: 'cf',
     revision,
     releaseId: library.version,
     combinedDigest: sha256(JSON.stringify(entries)),
@@ -52,14 +54,7 @@ function verify(root: string, manifest: ReturnType<typeof inventory>) {
   assert.equal(read(join(root, 'inventory.json')), JSON.stringify(manifest) + '\n', 'Release inventory differs');
   for (const worker of manifest.workers) {
     const dir = join(root, worker.id);
-    const file = join(dir, 'wrangler.json');
-    assert.deepEqual(JSON.parse(read(file)), configFor(worker));
-    const config = unstable_readConfig({ config: file });
-    assert.equal(config.name, worker.name);
-    assert.deepEqual(config.routes, worker.routes);
-    assert.equal(config.main, undefined);
-    assert.equal(config.assets?.not_found_handling, '404-page');
-    assert.equal(resolve(dir, config.assets!.directory!), join(dir, 'assets'));
+    checkConfig(dir, worker);
     verifyTree(join(dir, 'assets'), worker.entries);
     console.log(worker.name, worker.files, worker.bytes, worker.digest);
   }
@@ -86,7 +81,7 @@ if (action === 'package') {
     for (const worker of partitions) {
       const rules = redirectsFor(worker.id, library);
       if (rules) writeFileSync(join(staging, worker.id, 'assets', '_redirects'), rules);
-      writeFileSync(join(staging, worker.id, 'wrangler.json'), JSON.stringify(configFor(worker), null, 2) + '\n');
+      writeConfig(join(staging, worker.id), worker);
     }
     writeFileSync(join(staging, 'inventory.json'), JSON.stringify(manifest) + '\n');
     verify(staging, manifest);

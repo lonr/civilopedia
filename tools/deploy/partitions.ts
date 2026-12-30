@@ -3,12 +3,9 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { editionStartHref, type Library } from '../../src/app/model.ts';
+import { host, partitions } from './config.ts';
 
-export const host = 'civilopedia.app';
-export const partitions = [
-  { id: 'core', name: 'civilopedia', prefix: '/' },
-  ...['5', '6', '7'].map(game => ({ id: 'civ' + game, name: 'civilopedia-civ' + game, prefix: '/civilization/' + game + '/' })),
-];
+export { configFor, host, partitions } from './config.ts';
 export const games = partitions.slice(1);
 export function owner(pathname: string) {
   return games.find(game => pathname.startsWith(game.prefix)) ?? partitions[0];
@@ -45,10 +42,6 @@ export function redirectsFor(partitionId: string, library?: Library): string {
 export const replicated = ['_headers', '404.html'];
 export function routesFor(partition: typeof partitions[number]) {
   return partition.id === 'core' ? [{ pattern: host, custom_domain: true }] : [{ pattern: host + partition.prefix + '*', zone_name: host }];
-}
-export function configFor(worker: typeof partitions[number]) {
-  const template = JSON.parse(readFileSync(new URL('./wrangler-template.json', import.meta.url), 'utf8'));
-  return { ...template, name: worker.name, routes: routesFor(worker), assets: { directory: './assets', not_found_handling: '404-page' } };
 }
 export function sha256(bytes: string | Buffer) {
   return createHash('sha256').update(bytes).digest('hex');

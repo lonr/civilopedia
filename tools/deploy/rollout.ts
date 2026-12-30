@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, constants, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { pathToFileURL } from 'node:url';
+import type { Worker } from './config.ts';
+import { checkConfig, checkOutput, writeOutput } from './output.ts';
 import { configFor, partitions, sha256 } from './partitions.ts';
 
-type Worker = typeof partitions[number];
 export type Candidate = { revision: string; releaseId: string; worker: Worker & { digest: string } };
 
 // Also checked by the serialized controller against the verified combined archive.
@@ -22,7 +24,7 @@ export function marker({ revision, releaseId, worker }: Candidate) {
 
 export function uploadReceipt(text: string, name: string, tag?: string) {
   const entries = text.split('\n').filter(line => line.trim()).map(line => JSON.parse(line));
-  assert.ok(!entries.some(entry => entry.type === 'error'), 'Wrangler reported an error');
+  assert.ok(!entries.some(entry => entry.type === 'error'), 'cf reported an error');
   const uploads = entries.filter(entry => entry.type === 'version-upload');
   assert.equal(uploads.length, 1, 'Expected exactly one version-upload receipt for ' + name);
   const [entry] = uploads;
@@ -33,31 +35,48 @@ export function uploadReceipt(text: string, name: string, tag?: string) {
   return entry.version_id as string;
 }
 
-// Wrangler 4.152.0's bin/wrangler.js maps a signalled grandchild to exit 0.
-// Invoke the pinned CLI directly, and require independent evidence of an upload.
-export const cli = resolve('node_modules/wrangler/wrangler-dist/cli.js');
+// Workers Builds still consumes the NDJSON report through WRANGLER_OUTPUT_FILE_*.
+// Run the pinned CLI directly so a signal or missing receipt always fails the job.
+export const cli = resolve('node_modules/cf/bin/cf');
+const nameKeys = ['CLOUDFLARE_CI_OVERRIDE_WORKER_NAME', 'WRANGLER_CI_OVERRIDE_NAME'];
+const tagKeys = ['CLOUDFLARE_CI_MATCH_WORKER_TAG', 'WRANGLER_CI_MATCH_TAG'];
+
+function connectedIdentity(env: NodeJS.ProcessEnv, name: string) {
+  const names = nameKeys.map(key => env[key]).filter(Boolean);
+  const tags = tagKeys.map(key => env[key]).filter(Boolean);
+  assert.ok(names.length || tags.length, 'Missing connected Worker identity');
+  assert.ok(names.every(item => item === name), 'Connected Worker mismatch');
+  assert.ok(new Set(tags).size <= 1, 'Conflicting Worker tags');
+  return tags[0];
+}
+
 export async function runUpload(directory: string, worker: Worker, message?: string,
   environment = process.env, executable = cli) {
-  const { name } = worker;
-  const temp = mkdtempSync(join(tmpdir(), 'civilopedia-wrangler-'));
+  let tag;
+  if (message) {
+    assert.equal(environment.WORKERS_CI, '1', 'Live uploads require Workers Builds');
+    tag = connectedIdentity(environment, worker.name);
+  }
+  await checkOutput(directory, configFor(worker));
+  return invoke(directory, worker.name, environment, executable, message, tag);
+}
+
+async function invoke(directory: string, name: string, environment: NodeJS.ProcessEnv, executable: string,
+  message?: string, tag?: string) {
+  const temp = mkdtempSync(join(tmpdir(), 'civilopedia-cf-'));
   const output = join(temp, 'result.ndjson');
   try {
-    const env: NodeJS.ProcessEnv = { ...environment, WRANGLER_SEND_METRICS: 'false', WRANGLER_OUTPUT_FILE_PATH: output };
+    const env: NodeJS.ProcessEnv = { ...environment, CF_SEND_TELEMETRY: 'false', WRANGLER_SEND_METRICS: 'false',
+      WRANGLER_OUTPUT_FILE_PATH: output };
     delete env.WRANGLER_OUTPUT_FILE_DIRECTORY;
-    if (message) {
-      assert.equal(env.WORKERS_CI, '1', 'Live uploads require Workers Builds');
-      // Builds can supply the connected identity by name or by script tag.
-      // Leave Wrangler's account and tag checks enabled in either case.
-      if (env.WRANGLER_CI_OVERRIDE_NAME) assert.equal(env.WRANGLER_CI_OVERRIDE_NAME, name, 'Connected Worker mismatch');
-      else assert.ok(env.WRANGLER_CI_MATCH_TAG, 'Missing connected Worker identity');
-    } else {
-      for (const key of ['WRANGLER_CI_MATCH_TAG', 'WRANGLER_CI_OVERRIDE_NAME', 'CLOUDFLARE_API_TOKEN']) delete env[key];
+    if (!message) {
+      for (const key of [...nameKeys, ...tagKeys, 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_API_KEY']) delete env[key];
     }
     const metrics = executable === cli ? ['--import', resolve('tools/build/metrics.ts')] : [];
     env.CIVILOPEDIA_STAGE = message ? 'upload' : 'dry-run';
-    const args = ['--no-warnings', ...metrics, executable, 'versions', 'upload', '--keep-vars', '--config', resolve(directory, 'wrangler.json'),
+    const args = ['--no-warnings', ...metrics, executable, 'workers', 'versions', 'create', '--prebuilt',
       ...(message ? ['--message', message] : ['--dry-run'])];
-    const child = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, args, { cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] });
     const closed = once(child, 'close');
     createInterface({ input: child.stdout }).on('line', line => console.log(`[${name}] ${line}`));
     createInterface({ input: child.stderr }).on('line', line => console.error(`[${name}] ${line}`));
@@ -65,7 +84,7 @@ export async function runUpload(directory: string, worker: Worker, message?: str
     if (signal !== null || code !== 0) throw new Error(`${name} failed with ${signal ?? 'exit code ' + code}`);
     if (!message) return;
     const text = readFileSync(output, 'utf8');
-    const version = uploadReceipt(text, name, env.WRANGLER_CI_MATCH_TAG);
+    const version = uploadReceipt(text, name, tag);
     // Forward the validated result to the connected Worker's reporting channel.
     const report = environment.WRANGLER_OUTPUT_FILE_PATH || (environment.WRANGLER_OUTPUT_FILE_DIRECTORY &&
       join(environment.WRANGLER_OUTPUT_FILE_DIRECTORY, 'wrangler-output-' + crypto.randomUUID() + '.json'));
@@ -80,6 +99,36 @@ export async function runUpload(directory: string, worker: Worker, message?: str
   }
 }
 
+// The controller can stage the two retained Cores and the isolated staging site.
+// Build a temporary, route-free tree without mutating either pinned archive.
+async function archiveUpload(directory: string, worker: Worker, name: string, message?: string) {
+  assert.ok(name === worker.name || name === worker.name.replace('civilopedia', 'civilopedia-staging'));
+  const { domains, triggers, ...config } = checkConfig(directory, worker);
+  const root = mkdtempSync(join(tmpdir(), 'civilopedia-archive-'));
+  try {
+    const target = { ...config, name };
+    const assets = await writeOutput(root, target);
+    cpSync(join(directory, 'assets'), assets, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
+    await checkOutput(root, target);
+    return await invoke(root, name, process.env, cli, message);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
 export async function dryRun(release: string) {
-  for (const worker of partitions) await runUpload(join(release, worker.id), worker);
+  for (const worker of partitions) await archiveUpload(join(release, worker.id), worker, worker.name);
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  const [directory, id, name, message, ...extra] = process.argv.slice(2);
+  const worker = partitions.find(item => item.id === id);
+  assert.ok(worker && name && !extra.length && !process.env.WORKERS_CI);
+  assert.match(process.env.CLOUDFLARE_ACCOUNT_ID ?? '', /^[0-9a-f]{32}$/);
+  if (message) {
+    assert.ok(process.env.CLOUDFLARE_API_TOKEN && process.env.WRANGLER_OUTPUT_FILE_PATH);
+    if (name === worker.name)
+      assert.ok(worker.id === 'core' && /\/(bridge|destination)$/.test(message), 'Production packages require Workers Builds');
+  }
+  await archiveUpload(directory, worker, name, message);
 }

@@ -25,15 +25,15 @@ pnpm workers dry-run "$revision"
 
 `pnpm build:workers` sets `SITE_URL=https://civilopedia.app` and `SITE_NOINDEX=0`. It defers the full static check to packaging, which runs the verifier on a private copy of `dist/client/` before splitting the game directories. The command leaves the combined client intact. To package an existing combined production build, use `pnpm workers package "$revision"` with its original 40-character commit and matching `generated/` inventories.
 
-[Packaging](../tools/deploy/assets.ts) writes `artifacts/solid/worker-releases/<release>/`. The release ID comes from `dist/client/library.json`. Each of `core/`, `civ5/`, `civ6/` and `civ7/` contains `wrangler.json` and an `assets/` upload directory. The [partition rules](../tools/deploy/partitions.ts) replicate `_headers` and `404.html` and generate redirects for each owner. Only upload the packaged assets. Keep server code, inventories, source maps, raw translation dictionaries and databases out of the upload.
+[Packaging](../tools/deploy/assets.ts) writes `artifacts/solid/worker-releases/<release>/`. The release ID comes from `dist/client/library.json`. Each of `core/`, `civ5/`, `civ6/` and `civ7/` contains `worker.config.json` and an `assets/` upload directory. The [partition rules](../tools/deploy/partitions.ts) replicate `_headers` and `404.html` and generate redirects for each owner. Only upload the packaged assets. Keep server code, inventories, source maps, raw translation dictionaries and databases out of the upload.
 
 The release's `inventory.json` records the revision, path hashes, tree digests, sizes and remaining capacity per Worker. Packaging enforces a default of 100,000 files per Worker, or 20,000 with `ASSET_FILE_LIMIT=20000`, and a 25 MiB per-file maximum. It warns above 90% of the file count. Use the same budget for packaging and verification. Check [Cloudflare limits](https://developers.cloudflare.com/workers/platform/limits/) for the target account.
 
-`verify` compares all four packages with the combined build and effective Wrangler configurations. `dry-run` repeats verification and runs the locked Wrangler locally for each Worker. Repackaging an existing release ID requires an identical inventory and matching files.
+`verify` compares all four packages with the combined build and the [shared cf configuration](../tools/deploy/config.ts). `dry-run` repeats verification and runs the pinned `cf workers versions create --prebuilt --dry-run` locally for each Worker. Repackaging an existing release ID requires an identical inventory and matching files.
 
 ## Test the packaged release
 
-Use the matching combined build for browser expectations. Resolve the package path, probe all four configurations with the local Workers runtime and serve the partitions on one origin.
+Use the matching combined build for browser expectations. Resolve the package path, probe all four configurations with the pinned Miniflare runtime and serve the partitions on one origin.
 
 ```sh
 release=$(node -p "require('./dist/client/library.json').version")
@@ -52,7 +52,7 @@ For an upgrade test, also set `BROWSER_ALTERNATE_ORIGIN` to a separately served,
 
 ## Four Workers Builds connections
 
-Connect the four existing Workers to `lonr/civilopedia` on `main`, with previews off. The [monorepo integration](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/) finds the matching `wrangler.jsonc` at each root. Set `SKIP_DEPENDENCY_INSTALL=1` and use the [build image variables](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/) `NODE_VERSION` and `PNPM_VERSION` from `.node-version` and `package.json`. Each job installs the frozen lockfile at the repository root.
+Connect the four existing Workers to `lonr/civilopedia` on `main`, with previews off. Each [project root](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/) has a `cloudflare.config.ts` that selects its Worker. The build checks this configuration against the package owner. Set `SKIP_DEPENDENCY_INSTALL=1` and use the [build image variables](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/) `NODE_VERSION` and `PNPM_VERSION` from `.node-version` and `package.json`. Each job installs the frozen lockfile at the repository root.
 
 | Worker | Root | Build command | Deploy command |
 | --- | --- | --- | --- |
@@ -81,8 +81,8 @@ Only `--apply` writes settings. It checks the four identities and existing repos
 ### What each job does
 
 - The [job](../tools/deploy/worker.ts) prepares the combined library, all validated packs and shared client. It prerenders the small common shell and only the HTML owned by that Worker. Core derives the combined sitemap from the normalized routes. The full build checks it against every rendered canonical URL.
-- Each job uses private directories under `generated/workers/`, `dist/workers/` and `artifacts/solid/workers/`. After scoped verification the package takes ownership of the output by rename. It does not copy the entire site. The deploy step rechecks configuration, tree hashes and capacity before calling the pinned [Wrangler versions upload](https://developers.cloudflare.com/workers/ci-cd/builds/) command. Logs include elapsed seconds, process peak RSS, filesystem space and the job memory peak where cgroup v2 exposes it.
-- The upload must exit cleanly and write one fresh, matching version UUID. Its message binds the revision, combined release, Worker configuration and asset digest. If a job fails or times out, retry just that Worker at the same revision. Keep the active deployment unchanged. Review any duplicate versions from retries before pinning one.
+- Each job uses private directories under `generated/workers/`, `dist/workers/` and `artifacts/solid/workers/`. After verification, the job moves its files into the assets-only Cloudflare Build Output directory. This keeps the Solid build in control of prerendering and avoids a second copy. The deploy step checks configuration, tree hashes and capacity, then runs the pinned [`cf workers versions create --prebuilt`](https://developers.cloudflare.com/api/tooling/workers/versions/create/) command. Running `cf deploy` directly would bypass the release controller. Logs include elapsed seconds, process peak RSS, filesystem space and the job memory peak where cgroup v2 exposes it.
+- The upload must exit cleanly and write one fresh, matching version UUID. Workers Builds and `cf` still use `WRANGLER_OUTPUT_FILE_*` for the receipt. The job checks both current and legacy Worker identity variables when supplied. Its message binds the revision, combined release, Worker configuration and asset digest. If a job fails or times out, retry just that Worker at the same revision. Keep the active deployment unchanged. Review any duplicate versions from retries before pinning one.
 - Game HTML preloads a small library URL keyed to that game's data and shared application code. Other games' content updates can reuse the same HTML. Core revalidates these URLs. The offline shell still embeds the combined library, and saved editions retain their own versioned content.
 
 For local parity checks, run these commands on the same checkout as the verified combined build. No Cloudflare credentials are required.

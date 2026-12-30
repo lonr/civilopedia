@@ -46,7 +46,12 @@ const releases = await Promise.all([a, b].map(async (root, i) => {
 // Real adjacent releases often keep the same article title. Check the
 // versioned request and cached bytes on restart, even when the text matches.
 assert.notEqual(releases[0].dataPath, releases[1].dataPath);
-assert.notEqual(releases[0].digests.get(releases[0].entry.slice(1)), releases[1].digests.get(releases[1].entry.slice(1)));
+// A tooling-only release can legitimately reuse a content-addressed client.
+for (const { entry, digests } of releases) assert.ok(digests.has(documentFile(entry)));
+if (releases[0].entry === releases[1].entry) {
+  const file = documentFile(releases[0].entry);
+  assert.equal(releases[0].digests.get(file), releases[1].digests.get(file));
+}
 type Release = typeof releases[number];
 type Serve = Release['original'];
 const trees = new Map<string, Serve>();
@@ -203,7 +208,8 @@ async function exercise(source: Release, target: Release, bridgeAlreadyActive: b
     trees.set('core', target.original);
     await state(target, ids.map(() => target), [target]);
     assert.equal((await fetch(origin + source.dataPath)).status, 404);
-    assert.equal((await fetch(origin + source.entry)).status, 404);
+    if (target.digests.has(documentFile(source.entry))) await probe(source.entry, source);
+    else assert.equal((await fetch(origin + source.entry)).status, 404);
     await unsaved.locator('.chapter-nav a[href*="/technologies/"]').click();
     await unsaved.getByRole('button', { name: 'Diese Seite neu laden', exact: true }).click();
     await hydrated(unsaved, target);
