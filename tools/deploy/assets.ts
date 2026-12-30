@@ -6,6 +6,7 @@ import { unstable_readConfig } from 'wrangler';
 import { paths } from '../build/target.ts';
 import { renderHeaders } from '../build/release.ts';
 import { capacity, configFor, distribution, games, host, partitions, redirectsFor, replicated, routesFor, scan, sha256, verifyTree } from './partitions.ts';
+import { rollout } from './rollout.ts';
 
 const usage = 'Usage: pnpm workers <package|verify|dry-run|deploy> <combined-build-source-commit>';
 assert.equal(paths.target, 'all', 'Worker packaging requires a combined build (BUILD_GAME=all)');
@@ -26,8 +27,8 @@ const release = join(releases, library.version);
 const limit = Number(process.env.ASSET_FILE_LIMIT ?? 100000);
 const copyMode = constants.COPYFILE_FICLONE;
 function read(path: string) { return readFileSync(path, 'utf8'); }
-function run(command: string, args: string[], env = process.env) {
-  execFileSync(command, args, { stdio: 'inherit', env: { ...env, WRANGLER_SEND_METRICS: 'false' } });
+function verifyBuild(combined: string) {
+  execFileSync(process.execPath, ['tools/verify/build.ts', combined], { stdio: 'inherit' });
 }
 
 function inventory(combined: string) {
@@ -76,7 +77,7 @@ if (action === 'package') {
     const start = performance.now();
     cpSync(paths.client, combined, { recursive: true, verbatimSymlinks: true, mode: copyMode });
     console.log('Client snapshot copy seconds:', ((performance.now() - start) / 1000).toFixed(2));
-    run(process.execPath, ['tools/verify/build.ts', combined]);
+    verifyBuild(combined);
     const manifest = inventory(combined);
     for (const game of games) {
       const root = join(staging, game.id, 'assets');
@@ -99,25 +100,8 @@ if (action === 'package') {
   }
 } else {
   // The Builds package step already ran the logical verifier in this container.
-  if (action !== 'deploy') run(process.execPath, ['tools/verify/build.ts']);
+  if (action !== 'deploy') verifyBuild(paths.client);
   verify(release, inventory(paths.client));
-  if (action === 'deploy' || action === 'dry-run') {
-    const override = process.env.WRANGLER_CI_OVERRIDE_NAME;
-    assert.ok(override === undefined || override === partitions[0].name, 'Connect Workers Builds to civilopedia');
-    for (const worker of partitions) {
-      const env = { ...process.env };
-      if (worker.id !== 'core') {
-        // Both identity checks and the deployment report belong to the connected Worker.
-        delete env.WRANGLER_CI_OVERRIDE_NAME;
-        delete env.WRANGLER_CI_MATCH_TAG;
-        delete env.WRANGLER_OUTPUT_FILE_DIRECTORY;
-        delete env.WRANGLER_OUTPUT_FILE_PATH;
-      }
-      const args = ['exec', 'wrangler', 'deploy', '--config', join(release, worker.id, 'wrangler.json')];
-      if (action === 'dry-run') args.push('--dry-run');
-      console.log(`${action}: ${worker.name}`);
-      run('pnpm', args, env);
-    }
-  }
+  if (action === 'deploy' || action === 'dry-run') await rollout(action, release);
 }
 console.log(action, basename(release), release);

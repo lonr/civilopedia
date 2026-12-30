@@ -65,4 +65,6 @@ The root [Wrangler configuration](../wrangler.jsonc) identifies the connected Wo
 
 Configure a permanent redirect from `www.civilopedia.app` to `https://civilopedia.app` at the zone level. Protect `staging.civilopedia.app` with Cloudflare Access or an edge `X-Robots-Tag: noindex` rule.
 
-**Rollout is sequential.** Deployment updates Core, V, VI and VII in order and stops at the first failure. Old pages can request assets that Core has already replaced. Check all four deployment IDs in the log before retrying the intended commit. For a rollout that keeps both releases' assets available through a rollback window, use [serialized releases](partitioned-release-compatibility.md) with automatic deployment disconnected.
+**Core deploys first.** Once Core succeeds, V, VI and VII deploy in parallel so the large game uploads share the remaining build time. A Core failure blocks all game deployments. A game failure lets the other uploads finish, then fails the command and lists every failed Worker. The local dry run follows the same order.
+
+Deployment can leave a mix of releases. Old pages can request assets that Core has already replaced. If the job fails or times out, check each Worker's `Current Version ID` in the labeled log output and confirm any missing results in Cloudflare before retrying the intended commit. For a rollout that keeps both releases' assets available through a rollback window, use [serialized releases](partitioned-release-compatibility.md) with automatic deployment disconnected.
