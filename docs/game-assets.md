@@ -25,4 +25,12 @@ The [VI BLP decoder](blp-extraction.md) and [native texture inventory](reference
 
 Each profile's `artwork.json` maps `chapters`, `icons` (small and large variants) and `portraits`. A sprite uses a dataset-relative `src` with `cell`, `x`, `y`, `width` and `height` for atlas cells. The shared validator checks references and bounds.
 
-Preparation copies registered WebP files to `/media/<game>/<sha256>.webp` without re-encoding. Offline packs list the artwork used by their catalogs and chapters. The client receives resolved text, sprite coordinates and optimized images. Source dictionaries, provenance, raw archives, fonts and databases stay out of the upload.
+[Portrait preparation](../tools/data/portrait-sheets.ts) derives thumbnail sheets of up to 12 cells from validated images. It resizes each crop separately to avoid mixing neighboring artwork. The normalized datasets remain unchanged.
+
+- In V and VI, navigation, search, overview cards and small article references share thumbnails. Each cell is 80 pixels in V and 64 in VI. The most complete profile's English catalog establishes the initial grouping order.
+- V and VI articles and rotating home portraits retain the native cell resolution. Preparation repacks multi-cell sheets larger than 32 KiB into sheets of up to four portraits. It groups these by chapter, cell size and edition availability. Individual portraits and smaller sheets keep their original bytes.
+- In VII, only Buildings, Wonders and Improvements use 64-pixel thumbnails in navigation, search and overview cards. English catalog order starting with Antiquity determines the groups. The three Ages share matching crops. Articles, inline artwork and all other chapters keep their original images, even when a chapter shares a portrait with one of the three.
+
+Translations reuse the same crops. New sheets use WebP quality 80 for thumbnails and 85 for full-size portraits, with lossless alpha. Shared chapter icons and unrelated inline sheets keep their existing files.
+
+The build publishes both original and derived assets by their final content hash at `/media/<game>/<sha256>.webp`. Offline packs include references from both catalogs and article groups. Source dictionaries, provenance, raw archives, fonts and databases stay out of the upload.

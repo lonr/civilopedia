@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import type { StartServerRenderSetup } from '@solidjs/vite-plugin';
 import { httpStatus } from '@solidjs/web';
 import { paths } from '../tools/build/target.ts';
-import { adjacentEntries, libraryLocales, pageLocale, parseHomeLocale, parseRoute, profileFor, siteMessagesPath, type Library, type Catalog, type Article, type Page, type UiStrings } from './app/model';
+import { adjacentEntries, articlePath, libraryLocales, pageLocale, parseHomeLocale, parseRoute, profileFor, siteMessagesPath, type Library, type Catalog, type Article, type Page, type UiStrings } from './app/model';
+import { articleFile, chapterFiles } from './app/chapter-files';
 import { chapterOverview } from './app/chapter-overview';
 const library: Library = JSON.parse(readFileSync(resolve(paths.public, 'library.json'), 'utf8'));
 const homeLocales = libraryLocales(library);
@@ -37,11 +38,20 @@ const setup: StartServerRenderSetup = event => {
     else {
       const prefix = `content/${library.version}/${route.game}/${route.profile}/${route.locale}`;
       const full: Catalog = read(prefix + '/catalog.json');
-      if (route.section && !full.sections.some(section => section.id === route.section)) page.status = 404;
-      else if (route.id) { page.article = (read(prefix + '/' + route.section + '.json') as Record<string, Article>)[route.section + '/' + route.id] ?? null; if (!page.article) page.status = 404; }
-      else page.overview = chapterOverview(full.sections.find(section => section.id === route.section)!, read(prefix + '/' + route.section + '.json'));
+      const section = full.sections.find(section => section.id === route.section);
+      const activePath = route.id ? articlePath(route) : '';
+      const readArticles = (file: string): Record<string, Article> => read(prefix + '/' + file);
+      if (!section) page.status = 404;
+      else if (route.id) {
+        const file = articleFile(section, activePath);
+        page.article = file ? readArticles(file)[activePath] ?? null : null;
+        if (!page.article) page.status = 404;
+      } else page.overview = chapterOverview(section, Object.assign({}, ...chapterFiles(section).map(readArticles)));
       if (page.article) page.adjacent = adjacentEntries(full, route);
-      page.catalog = { ...full, full: false, sections: full.sections.map(section => ({ ...section, items: section.id === route.section ? sliceSectionItems(section.items, route.id ? route.section + '/' + route.id : '') : section.items.slice(0, 1) })) };
+      // Only the full catalog has the item positions used to resolve article groups.
+      page.catalog = { ...full, full: false, sections: full.sections.map(({ groupSize, items, ...entry }) => ({
+        ...entry, items: entry.id === route.section ? sliceSectionItems(items, activePath) : items.slice(0, 1),
+      })) };
     }
   }
   const locale = pageLocale(page);

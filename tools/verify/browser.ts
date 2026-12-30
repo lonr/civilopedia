@@ -8,8 +8,10 @@ import type { InstalledPack } from '../../src/offline/packs.ts';
 import { checkNavigationRecovery, checkOfflineNavigationDoesNotBlock } from './navigation-recovery.ts';
 import { checkStaticNavigation } from './static-navigation.ts';
 import { checkInterruptedBrowser, checkOfflineRecovery, checkReleaseTransitions, checkUnavailableOfflineStorage, openPreviewGateway } from './offline-recovery.ts';
-import { checkPortraitNavigation } from './portrait-navigation.ts';
+import { checkArtworkReuse, checkPortraitNavigation } from './portrait-navigation.ts';
 import { checkLanguageNavigation } from './language-navigation.ts';
+import { checkMobileRailArtwork, checkSearchLoading } from './search-loading.ts';
+import { checkArticlePriority, checkChapterLoading } from './chapter-loading.ts';
 const previewOrigin = process.env.PROTOTYPE_ORIGIN ?? 'http://127.0.0.1:4421';
 const gateway = await openPreviewGateway(previewOrigin);
 const { origin } = gateway;
@@ -140,11 +142,13 @@ async function checkClosedGroupArtwork() {
       };
     });
     assert.equal(initial.hasIcon, false, 'Native disclosure reveals the label before artwork is mounted');
+    await link.scrollIntoViewIfNeeded();
     await icon.waitFor();
     assert.equal(await link.locator('.entry-label-text').evaluate(element => element.getBoundingClientRect().x), initial.labelX, 'Mounting the portrait keeps the label aligned');
     await group.locator('summary').press('Space');
     await icon.waitFor({ state: 'detached' });
     await group.locator('summary').press('Enter');
+    await link.scrollIntoViewIfNeeded();
     await icon.waitFor();
     await tab.keyboard.press('Tab');
     assert.equal(await group.locator('a').first().evaluate(element => element === document.activeElement), true);
@@ -157,6 +161,7 @@ async function checkClosedGroupArtwork() {
   try {
     const staticPage = await scriptless.newPage();
     await staticPage.goto(origin + edition + 'units/unit-warrior/');
+    await staticPage.locator('#article-results a[aria-current="page"] .breadcrumb-icon').waitFor();
     const group = staticPage.locator('#article-results details[data-entry-group="Air Combat"]');
     const link = group.locator('a').first();
     assert.equal(await link.isVisible(), false);
@@ -371,7 +376,7 @@ async function checkChapterResume() {
     let release!: () => void, intercepted!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     const started = new Promise<void>(resolve => { intercepted = resolve; });
-    await tab.route('**/technologies.json', async request => {
+    await tab.route('**/content/**/technologies*.json', async request => {
       intercepted();
       await held;
       await request.continue();
@@ -822,12 +827,24 @@ async function checkLocalizedInterfaces(tab: import('playwright-core').Page) {
 }
 try {
   await checkStaticEditionLinks();
+  if (paths.target === 'all' || game === '5') {
+    await checkMobileRailArtwork(context.browser()!, origin);
+    checks.push('Civ V skips desktop-only rail artwork on mobile and displays the portraits after resizing');
+  }
   if (paths.target === 'all' || game === '6') {
     await checkReadingLabels();
     checks.push('Continue and adjacent links distinguish VI introductions by their destination group');
     await checkStaticNavigation(context.browser()!, origin);
     checks.push('Before hydration, chapter links reach the static index, controls match their capabilities, and the enhanced picker preserves focus and Back');
     await checkClosedGroupArtwork();
+    await checkSearchLoading(context.browser()!, origin);
+    checks.push('Search waits for the full edition, cancels superseded selections and reveals more results by scrolling and keyboard');
+    await checkArtworkReuse(context.browser()!, origin);
+    checks.push('Current-entry clicks preserve history and artwork, shared portraits and fact icons update in place');
+    await checkChapterLoading(context.browser()!, origin);
+    checks.push('Chapter switches reuse the initial article and load groups on demand. Hover and focus respect chapter memory, retry and Data Saver');
+    await checkArticlePriority(context.browser()!, origin);
+    checks.push('The sidebar limits artwork to three simultaneous requests, pauses during navigation and resumes when the article opens');
     await checkOfflineNavigationDoesNotBlock(context.browser()!, origin);
     checks.push('An unavailable offline edition closes the active dialog and leaves Retry and other page links accessible');
     await checkNavigationRecovery(context.browser()!, origin);
@@ -921,8 +938,18 @@ try {
     await tab.locator('[data-hydrated="true"]').waitFor();
     await tab.setViewportSize({ width: 1440, height: 1000 });
     const initial: Page = await tab.locator('#page-data').evaluate(node => JSON.parse(node.textContent!));
-    const portrait = initial.article?.portrait;
-    assert.ok(portrait);
+    const article = initial.article!;
+    const portrait = initial.catalog!.sections.find(section => section.id === initial.route!.section)!
+      .items.find(item => item.path === article.path)!.portrait;
+    assert.ok(portrait && article.portrait);
+    if (portraitGame !== '7') {
+      assert.notEqual(portrait.src, article.portrait.src, 'Navigation uses a separate thumbnail sheet');
+      assert.ok(portrait.cell && portrait.cell < article.portrait.cell!);
+      assert.equal(await tab.locator('.article-portrait image').getAttribute('href'), article.portrait.src);
+    } else {
+      assert.deepEqual(portrait, article.portrait, 'VII Units reuse native artwork in navigation');
+      assert.equal(await tab.locator('.article-portrait img').getAttribute('src'), portrait.src);
+    }
     const browse = tab.locator('#article-results a[aria-current="page"]');
     await checkEntryIcon(browse, portrait);
     await tab.locator('#search').fill('Warrior');
@@ -1259,14 +1286,19 @@ try {
   let releaseResume!: () => void;
   const resumeGate = new Promise<void>(resolve => { releaseResume = resolve; });
   const resumeCatalog = `/content/${library.version}/${frenchGame.id}/${frenchEdition.id}/fr-FR/catalog.json`;
-  const resumeHandler = async (route: any) => { await resumeGate; await route.continue(); };
-  await tab.route('**' + resumeCatalog, resumeHandler);
-  const pwaGoto = tab.goto(origin + webManifest.start_url, { waitUntil: 'domcontentloaded' });
-  await pwaGoto;
-  assert.equal(await tab.evaluate(() => document.documentElement.hasAttribute('data-pwa-launch')), true, 'PWA launch guard hides Home before hydration');
-  assert.equal(await tab.locator('.game-grid').isVisible(), false, 'Home grid stays hidden during PWA article resume');
-  releaseResume();
-  await tab.unroute('**' + resumeCatalog, resumeHandler);
+  // The active service worker can issue this fetch outside the page's route handlers.
+  gateway.state.intercept = async path => { if (path === resumeCatalog) await resumeGate; };
+  try {
+    await Promise.all([
+      tab.waitForRequest(origin + resumeCatalog),
+      tab.goto(origin + webManifest.start_url, { waitUntil: 'domcontentloaded' }),
+    ]);
+    assert.equal(await tab.evaluate(() => document.documentElement.hasAttribute('data-pwa-launch')), true, 'PWA launch guard hides Home before hydration');
+    assert.equal(await tab.locator('.game-grid').isVisible(), false, 'Home grid stays hidden during PWA article resume');
+  } finally {
+    releaseResume();
+    gateway.state.intercept = undefined;
+  }
   await tab.waitForURL(lastURL);
   await tab.locator('.article-body').waitFor();
   await tab.waitForFunction(() => !document.documentElement.hasAttribute('data-pwa-launch'));
@@ -1364,6 +1396,23 @@ try {
     const art = JSON.parse(readFileSync('data/civ7/profiles/antiquity/artwork.json', 'utf8'));
     const inlineSrc = '/media/7/' + art.icons.YIELD_GOLD.small.src.slice('images/'.length);
     assert.ok(await tab.locator(`.facts svg.inline-icon image[href="${inlineSrc}"]`).count() >= 2, 'VII cost and maintenance use native yield icons');
+    const exploration = `${origin}/civilization/7/exploration/en-US/`;
+    for (const chapter of ['buildings', 'wonders', 'improvements']) {
+      const { path, portrait } = catalog.sections.find(section => section.id === chapter)!.items.find(item => item.portrait)!;
+      assert.ok(portrait && portrait.cell === 64);
+      await tab.goto(exploration + chapter + '/');
+      await tab.locator('[data-hydrated="true"]').waitFor();
+      const card = tab.locator(`.chapter-card[href$="/${path}/"]`);
+      assert.equal(await card.locator('.chapter-card-image').getAttribute('viewBox'), `${portrait.x} ${portrait.y} 64 64`);
+      assert.equal(await card.locator('.chapter-card-image image').getAttribute('href'), portrait.src);
+      await card.click();
+      await tab.waitForURL(exploration + path + '/');
+      await checkEntryIcon(tab.locator('#article-results a[aria-current="page"]'), portrait);
+      const detail = tab.locator('.article-portrait img');
+      assert.notEqual(await detail.getAttribute('src'), portrait.src);
+      assert.ok(await detail.evaluate(async (image: HTMLImageElement) => { await image.decode(); return image.naturalWidth >= 256; }));
+    }
+    checks.push('VII Buildings, Wonders and Improvements share 64px thumbnails across cards and sidebar while articles decode full-size portraits');
     await tab.goto(origin + '/civilization/7/antiquity/en-US/buildings/building-ancient-bridge/');
     await tab.locator('[data-hydrated="true"]').waitFor();
     const gold = tab.locator('.article-copy svg.inline-icon').first();
@@ -1907,7 +1956,7 @@ try {
   if (paths.target === 'all' || game === '5') {
     const viewport = tab.viewportSize()!;
     await checkPortraitNavigation(context.browser()!, origin);
-    checks.push('V cross-sheet portrait navigation replaces the old SVG while the destination sheet is pending');
+    checks.push('V search uses thumbnails and navigation replaces the old SVG while the new full-size portrait is pending');
     await tab.goto(origin + '/civilization/5/brave-new-world/en-US/buildings/building-castle/');
     await tab.locator('[data-hydrated="true"]').waitFor();
     const castle: Page = await tab.locator('#page-data').evaluate(node => JSON.parse(node.textContent!));
@@ -1942,7 +1991,10 @@ try {
       assert.ok(introductions.every(path => path!.endsWith('/intro/') || path!.endsWith('/home/home/')));
       const chapterIds = (links: (string | null)[]) => links.map(link => link?.split('/')[5]);
       assert.deepEqual(chapterIds(introductions), chapterIds(await tab.locator('.chapter-nav a').evaluateAll(links => links.map(link => link.getAttribute('href')))), 'V Home lists each chapter introduction in native chapter order');
-      await tab.locator('.article-list a[href$="/units/intro/"]').click();
+      await tab.locator('#article-results a[aria-current="page"] .breadcrumb-icon').waitFor();
+      const unitsIntro = tab.locator('#article-results a[href$="/units/intro/"]');
+      await unitsIntro.locator('.breadcrumb-icon').waitFor();
+      await unitsIntro.click();
       await tab.waitForURL(origin + edition + 'units/intro/');
       await tab.locator('.article-list a[aria-current][href$="/units/intro/"]').waitFor();
       assert.ok(await tab.locator('.article-body section').count() > 0, 'V introductions include native explanatory text');
@@ -2192,11 +2244,22 @@ try {
   assert.equal(await previousEntry.getAttribute('href'), new URL(lastInFirstURL).pathname);
   await previousEntry.click();
   await tab.waitForURL(lastInFirstURL);
-  checks.push('Previous and Next entry links work within and across chapters after an offline browser restart');
+  const grouped = offlineCatalog.sections.find(chapter => chapter.groupSize);
+  assert.ok(grouped?.groupSize && grouped.groupSize < grouped.items.length);
+  const boundary = grouped.groupSize;
+  await tab.goto(`${origin}${editionPath}/${grouped.items[boundary - 1].path}/`);
+  await nextEntry.click();
+  await tab.waitForURL(`${origin}${editionPath}/${grouped.items[boundary].path}/`);
+  await tab.locator('.article-body').waitFor();
+  checks.push('Previous and Next entry links work across article groups and chapters after an offline browser restart');
   await tab.locator('#search').fill('Settler'); await tab.locator('.article-list a[href$="/units/unit-settler/"]').click(); await tab.waitForURL(/unit-settler\/$/);
   if (game === '7') {
     await tab.goto(origin + '/civilization/7/antiquity/en-US/buildings/building-ancient-bridge/');
     await tab.getByRole('heading', { level: 1, name: 'Ancient Bridge', exact: true }).waitFor();
+    await tab.locator('#article-results a[aria-current="page"] .breadcrumb-icon image').evaluate(async element => {
+      const image = new Image(); image.src = element.getAttribute('href')!; await image.decode();
+    });
+    await tab.locator('.article-portrait img').evaluate((image: HTMLImageElement) => image.decode());
     await tab.locator('.article-copy svg.inline-icon image').evaluateAll(async elements => {
       if (!elements.length) throw new Error('Missing offline VII inline artwork');
       for (const element of elements) {
@@ -2204,7 +2267,7 @@ try {
       }
     });
     assert.equal(await tab.locator('article .glyph').count(), 0);
-    checks.push('VII native inline artwork decodes after offline browser restart');
+    checks.push('VII sidebar thumbnails, detail portraits and native inline artwork decode after offline browser restart');
     for (const age of ['antiquity', 'exploration', 'modern']) {
       await tab.goto(origin + firstEditionPath('7', age));
       await tab.locator('.article-body').waitFor();
@@ -2356,9 +2419,10 @@ try {
   await tab.waitForFunction(position => scrollY === position, beforeSearchSelection.scroll);
   assert.equal(await searchPanel.isVisible(), false, 'Back keeps mobile search closed');
   await tab.locator('.breadcrumb-search').click();
-  await mobileResults.locator(`a[href="${warrior}"][aria-current="page"]`).waitFor();
+  await mobileResults.waitFor();
   assert.equal(await tab.locator('#mobile-search').inputValue(), 'a', 'Reopening after selection restores the query');
   assert.equal(await mobileResults.evaluate(results => results.scrollTop), resultScroll, 'Reopening after selection restores the results scroll position');
+  await tab.locator('#mobile-search').fill('Warrior');
   const beforeCurrentSearch = await pagePosition();
   await mobileResults.locator(`a[href="${warrior}"][aria-current="page"]`).press('Enter');
   await searchPanel.waitFor({ state: 'hidden' });

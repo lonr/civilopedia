@@ -1,10 +1,13 @@
 import { createHash } from 'node:crypto';
 import { writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
-import { loadDatasets, media } from '../data/load.ts';
+import { gzipSync } from 'node:zlib';
+import { loadDatasets, media as nativeMedia } from '../data/load.ts';
+import { preparePortraits } from '../data/portrait-sheets.ts';
 import { downloadRoutes } from '../../src/offline/packs.ts';
 import { homeHref, href, libraryLocales, packId, pwaShortcutHref, pwaStartHref, siteMessagesPath, type Library, type Route, type Asset, type Pack } from '../../src/app/model.ts';
 import { gameName, profileName } from '../../src/app/localization.ts';
+import { chapterFiles, chapterGroupSize } from '../../src/app/chapter-files.ts';
 import { siteLocales, siteLocaleSources } from '../data/site-locales.ts';
 import { paths, removeDirectory } from './target.ts';
 import { readReleaseIcons, releaseVersion, renderHeaders } from './release.ts';
@@ -13,6 +16,7 @@ const start = performance.now();
 const staging = process.argv.includes('--staging');
 const root = resolve(staging ? `${paths.generated}/.next` : paths.public);
 const datasets = await loadDatasets(paths.target);
+const media = await preparePortraits(datasets, nativeMedia);
 const icons = readReleaseIcons();
 const site = process.env.SITE_URL ? new URL(process.env.SITE_URL) : null;
 if (site && (site.pathname !== '/' || site.search || site.hash || site.username || site.password || !['http:', 'https:'].includes(site.protocol))) throw new Error('SITE_URL must be an HTTP(S) origin');
@@ -43,10 +47,11 @@ const library: Library = { downloads: {}, version, site: site?.origin ?? null, n
   }) }];
 }) };
 removeDirectory(root); mkdirSync(root, { recursive: true });
-function json(path: string, value: unknown): Asset {
-  const bytes = Buffer.from(JSON.stringify(value)); const file = resolve(root, '.' + path); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes);
+function writeJson(path: string, text: string): Asset {
+  const bytes = Buffer.from(text); const file = resolve(root, '.' + path); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes);
   return { url: path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
 }
+const json = (path: string, value: unknown) => writeJson(path, JSON.stringify(value));
 json(siteMessagesPath(version), Object.fromEntries([...siteLocales].map(([locale, source]) => [locale, source.messages])));
 const homeRoutes = ['/', ...[...libraryLocales(library).keys()].filter(id => id !== 'en-US').map(homeHref)];
 const routes = [...homeRoutes, '/offline/'];
@@ -55,18 +60,24 @@ for (const dataset of datasets) {
   for (const [index, catalog] of dataset.catalogs.entries()) {
     const route: Route = { game: dataset.game, profile: dataset.profile.id, locale: catalog.locale, section: '', id: '' };
     const prefix = `/content/${version}/${route.game}/${route.profile}/${route.locale}`;
-    const assets: Asset[] = [json(prefix + '/catalog.json', catalog)];
+    const assets: Asset[] = [];
     const images = new Set<string>();
     for (const section of catalog.sections) if (section.icon) images.add(section.icon.src);
     for (const section of catalog.sections) {
+      for (const item of section.items) if (item.portrait) images.add(item.portrait.src);
       routes.push(href({ ...route, section: section.id }));
-      const articles = Object.fromEntries(section.items.map(item => [item.path, dataset.articles[index].get(item.path)!]));
-      assets.push(json(prefix + '/' + section.id + '.json', articles));
-      for (const article of Object.values(articles)) {
-        routes.push(href({ ...route, section: section.id, id: article.path.split('/')[1] }));
-        for (const match of JSON.stringify(article).matchAll(/"src":"([^"\s]+)"/g)) images.add(match[1]);
+      const entries = section.items.map(item => [item.path, dataset.articles[index].get(item.path)!] as const);
+      const chapter = JSON.stringify(Object.fromEntries(entries));
+      const stride = chapterGroupSize(entries.length, gzipSync(chapter, { level: 6 }).length);
+      if (stride) section.groupSize = stride;
+      for (const [group, file] of chapterFiles(section).entries()) {
+        const text = stride ? JSON.stringify(Object.fromEntries(entries.slice(group * stride, (group + 1) * stride))) : chapter;
+        assets.push(writeJson(prefix + '/' + file, text));
       }
+      for (const [path] of entries) routes.push(href({ ...route, section: section.id, id: path.split('/')[1] }));
+      for (const match of chapter.matchAll(/"src":"([^"\s]+)"/g)) images.add(match[1]);
     }
+    assets.unshift(json(prefix + '/catalog.json', catalog));
     for (const url of images) { const file = media.get(url); if (!file) throw new Error('Unknown artwork: ' + url); assets.push({ url, bytes: file.bytes, sha256: file.sha256 }); }
     const game = library.games.find(game => game.id === route.game)!;
     const title = `${profileName(dataset.profile, route.locale)} · ${route.locale} · ${gameName(game, route.locale)}`;
@@ -86,7 +97,12 @@ for (const dataset of datasets) for (const locale of dataset.profile.locales) {
 }
 json('/library.json', library);
 if (new Set(routes).size !== routes.length) throw new Error('Duplicate generated routes');
-for (const file of media.values()) { const output = resolve(root, '.' + file.url); mkdirSync(dirname(output), { recursive: true }); copyFileSync(file.source, output); }
+for (const file of media.values()) {
+  const output = resolve(root, '.' + file.url);
+  mkdirSync(dirname(output), { recursive: true });
+  if ('source' in file) copyFileSync(file.source, output);
+  else writeFileSync(output, file.data);
+}
 mkdirSync(resolve(root, 'icons'), { recursive: true });
 for (const icon of icons) writeFileSync(resolve(root, '.' + icon.url), icon.bytes);
 copyFileSync('public/social-preview.png', resolve(root, 'social-preview.png'));

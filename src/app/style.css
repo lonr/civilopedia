@@ -188,15 +188,15 @@ html[data-pwa-launch] .app { visibility: hidden; }
 :is(.article-list, .breadcrumb-picker, .mobile-picker) a { display: flex; flex-direction: column; min-block-size: 0; padding-block: 0.4em; padding-inline: 17px 18px; border-inline-start: 2px solid transparent; font-size: 21px; overflow-wrap: anywhere; }
 :is(.chapter-picker a, .mobile-picker a, .entry-label) { display: flex; flex-direction: row; align-items: center; gap: 12px; }
 .entry-label-text { min-inline-size: 0; }
-/* Reserve the portrait column before native disclosure triggers artwork rendering. */
-.entry-group .entry-label[data-portrait] {
+/* Reserve the portrait column before disclosure or scrolling reveals the artwork. */
+:is(.entry-group, .article-list) .entry-label[data-portrait] {
   display: grid;
   grid-template-columns: var(--entry-icon-base-size) minmax(0, max-content);
   min-block-size: var(--entry-icon-base-size);
 }
-.entry-group .entry-label[data-portrait] > .entry-label-text { grid-area: 1 / 2; }
-.entry-group .entry-label[data-portrait] > :is(.breadcrumb-icon, noscript) { grid-area: 1 / 1; }
-.entry-group .entry-label[data-portrait] > noscript .breadcrumb-icon { display: block; }
+:is(.entry-group, .article-list) .entry-label[data-portrait] > .entry-label-text { grid-area: 1 / 2; }
+:is(.entry-group, .article-list) .entry-label[data-portrait] > :is(.breadcrumb-icon, noscript) { grid-area: 1 / 1; }
+:is(.entry-group, .article-list) .entry-label[data-portrait] > noscript .breadcrumb-icon { display: block; }
 .article-list small { display: none; }
 main { padding: 0 33px 0 28px; }
 .breadcrumb { margin-inline: -28px -10px; padding: 18px 28px 15px; min-block-size: 62px; align-items: center; gap: 16px; font-size: 23px; color: #f4efe7; background: linear-gradient(90deg var(--gradient-space), #10364e1a, transparent 75%); border-radius: 15px 0 0 15px; border-bottom: 1px solid #a5977318; }

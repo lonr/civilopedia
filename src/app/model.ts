@@ -23,7 +23,7 @@ export type UiStrings = typeof english.messages;
 export type Catalog = {
   game: Game; profile: string; locale: string; full: boolean;
   messages?: UiStrings;
-  sections: { id: string; name: string; canonical?: true | string; alternateLocales?: string[]; icon?: Image; count: number; items: Item[] }[];
+  sections: { id: string; name: string; canonical?: true | string; alternateLocales?: string[]; icon?: Image; count: number; groupSize?: number; items: Item[] }[];
 };
 export type NativeUi = { brand?: string; ruleset?: string };
 export type Profile = { id: string; name: string; articles: number; firstArticle?: string; locales: { id: string; name: string; profileName?: string; shortProfileName?: string; firstArticle?: string; ui?: NativeUi }[]; status: 'verified' | 'pilot' };

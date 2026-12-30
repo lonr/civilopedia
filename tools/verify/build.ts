@@ -5,6 +5,7 @@ import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { parseRoute, profileFor, href, catalogVariantPath, packId, pageLocale, parseHomeLocale, siteMessagesPath, thirdPartyNotices, type Article, type Page, type Pack, type Library, type Catalog, type UiStrings } from '../../src/app/model.ts';
 import { pageMetadata } from '../../src/app/page-metadata.ts';
+import { chapterFiles } from '../../src/app/chapter-files.ts';
 import { downloadRoutes } from '../../src/offline/packs.ts';
 import { paths } from '../build/target.ts';
 import { assertInlineIcons } from '../data/inline-icons.ts';
@@ -89,6 +90,7 @@ for (const path of routes) {
   assert.doesNotMatch(text.match(/<title[^>]*>([\s\S]*?)<\/title>/)?.[1] ?? '', /<!--/);
   assert.equal(text.match(/<html\b[^>]*lang="([^"]+)"/)?.[1], pageLocale(page));
   if (page.route?.id) { assert.equal(page.article?.path, page.route.section + '/' + page.route.id); assert.ok(page.article?.title); }
+  else if (page.route?.section) assert.ok(page.overview?.summaries, `Missing chapter overview: ${path}`);
   const noindex = library.noindex || page.offline === true || (page.route && profileFor(library, page.route)?.status === 'pilot') || false;
   assert.equal(/<meta\b[^>]*name="robots"[^>]*content="noindex"/.test(text), noindex, path);
   if (page.article && page.route) for (const box of page.article.facts) for (const row of box.rows) {
@@ -125,6 +127,7 @@ if (library.site && !library.noindex) {
   }
 }
 const checked = new Map<string, { bytes: number; sha256: string }>();
+const thumbnails = new Map<string, string>();
 for (const pack of packs) {
   assert.equal(pack.version, library.version); let bytes = 0;
   const assetUrls = new Set<string>();
@@ -137,7 +140,13 @@ for (const pack of packs) {
   }
   assert.equal(bytes, pack.bytes);
   const [game, profile, locale] = pack.id.split('/');
-  const catalog: Catalog = JSON.parse(readFileSync(resolve(root, `content/${library.version}/${pack.id}/catalog.json`), 'utf8'));
+  const content = new Set([...assetUrls].filter(url => url.startsWith('/content/')));
+  function readContent(file: string) {
+    const url = `/content/${library.version}/${pack.id}/${file}`;
+    assert.ok(content.delete(url), `Missing or reused content in offline pack: ${url}`);
+    return JSON.parse(readFileSync(resolve(root, '.' + url), 'utf8'));
+  }
+  const catalog: Catalog = readContent('catalog.json');
   const inventory = library.games.find(row => row.id === game)!.profiles.find(row => row.id === profile)!;
   const native = inventory.locales.find(option => option.id === locale)?.ui;
   const messages = siteMessages[locale];
@@ -147,12 +156,38 @@ for (const pack of packs) {
   for (const section of catalog.sections) {
     assert.ok(section.icon, `Missing native chapter icon: ${pack.id}/${section.id}`);
     assert.ok(assetUrls.has(section.icon.src), `Chapter artwork missing from offline pack: ${pack.id}/${section.id}`);
-    const articles: Record<string, Article> = JSON.parse(readFileSync(resolve(root, `content/${library.version}/${pack.id}/${section.id}.json`), 'utf8'));
+    assert.equal(section.count, section.items.length, `Wrong chapter count: ${pack.id}/${section.id}`);
+    const size = section.groupSize ?? section.items.length;
+    assert.ok(Number.isSafeInteger(size) && size > 0 && size <= section.items.length, `Invalid group size: ${pack.id}/${section.id}`);
+    const articles: Record<string, Article> = {};
+    for (const [index, file] of chapterFiles(section).entries()) {
+      const group: Record<string, Article> = readContent(file);
+      const paths = section.items.slice(index * size, (index + 1) * size).map(item => item.path);
+      assert.deepEqual(Object.keys(group), paths, `Wrong chapter group contents: ${pack.id}/${file}`);
+      Object.assign(articles, group);
+    }
+    const useThumbnails = game !== '7' || ['buildings', 'wonders', 'improvements'].includes(section.id);
     for (const item of section.items) {
       const [chapter, id] = item.path.split('/');
+      assert.equal(articles[item.path]?.path, item.path, `Wrong article: ${pack.id}/${item.path}`);
       assert.ok(expected.has(href({ game: catalog.game, profile, locale, section: chapter, id })));
-      assert.deepEqual(item.portrait, articles[item.path].portrait, `Wrong catalog portrait: ${pack.id}/${item.path}`);
-      if (item.portrait) assert.ok(assetUrls.has(item.portrait.src), `Entry portrait missing from offline pack: ${pack.id}/${item.path}`);
+      const detail = articles[item.path].portrait, thumbnail = item.portrait;
+      const label = pack.id + '/' + item.path;
+      if (!useThumbnails || !detail) assert.deepEqual(thumbnail, detail, 'Wrong catalog portrait: ' + label);
+      else {
+        assert.ok(thumbnail?.cell && thumbnail.width && thumbnail.height, 'Missing thumbnail: ' + label);
+        const { cell, x, y, width, height } = thumbnail;
+        assert.equal(cell, game === '5' ? 80 : 64, label);
+        assert.ok(x !== undefined && y !== undefined && x >= 0 && y >= 0 && x % cell === 0 && y % cell === 0
+          && x + cell <= width && y + cell <= height, 'Invalid thumbnail crop: ' + label);
+        assert.notEqual(thumbnail.src, detail.src, 'Full-size sheet used for thumbnail: ' + label);
+        const key = JSON.stringify(detail);
+        if (!thumbnails.has(key)) thumbnails.set(key, JSON.stringify(thumbnail));
+        assert.equal(thumbnails.get(key), JSON.stringify(thumbnail), 'Inconsistent thumbnail across editions: ' + label);
+      }
+      for (const image of [thumbnail, detail]) if (image) {
+        assert.ok(assetUrls.has(image.src), 'Portrait missing from offline pack: ' + label);
+      }
       for (const image of articles[item.path].portraitChoices ?? []) {
         assert.ok(assetUrls.has(image.src), `Home portrait missing from offline pack: ${pack.id}/${item.path}`);
       }
@@ -165,6 +200,7 @@ for (const pack of packs) {
       }
     }
   }
+  assert.equal(content.size, 0, `Unexpected offline content: ${content.values().next().value}`);
 }
 assert.deepEqual(Object.keys(library.downloads).sort(), packs.map(pack => pack.id).sort());
 for (const pack of packs) {

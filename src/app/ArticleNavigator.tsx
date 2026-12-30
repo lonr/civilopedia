@@ -1,30 +1,38 @@
-import { createEffect, createMemo, createSignal, isPending, until, onSettled, untrack, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, flush, isPending, until, onSettled, untrack, Show } from 'solid-js';
 import { articlePath, plain, type Route, type Catalog } from './model';
 import { EntryGroups } from './EntryGroup';
 import type { ArticleNavigation } from './article-navigation';
+import { searchGroups } from './search';
 
 export default function ArticleNavigator(props: {
   route: Route;
   catalog: Catalog | null;
   navigation: ArticleNavigation;
   interactive: boolean;
+  navigating: boolean;
   mobile?: boolean;
   browseOnly?: boolean;
   onSearch?: () => void;
-  labels: { search: string; placeholder: string; clear: string; empty: string; articles: string; browseEntries: string; matchingArticles: (count: number) => string };
+  labels: { search: string; placeholder: string; clear: string; empty: string; articles: string; browseEntries: string; loading: string; matchingArticles: (count: number) => string };
 }) {
   const mobile = !!props.mobile;
   const inputId = mobile ? 'mobile-search' : 'search';
   const resultsId = mobile ? 'mobile-article-results' : 'article-results';
   const query = () => props.browseOnly ? '' : props.navigation.query();
   const results = () => props.browseOnly ? props.navigation.browseResults() : props.navigation.results();
-  const groups = createMemo(() => [...results().groups.keys()]);
+  const pendingCatalog = () => !!query().trim() && !props.catalog?.full && props.navigation.catalogLoading();
+  const pending = () => !props.browseOnly && (pendingCatalog() || isPending(props.navigation.results));
+  const visibleGroups = createMemo(() => searchGroups(results(), props.navigation.resultLimit()));
+  const groups = createMemo(() => [...visibleGroups().keys()]);
+  const hasMore = () => !!results().term && props.navigation.resultLimit() < results().items.length;
   const chapterName = () => plain(props.catalog?.sections.find(section => section.id === props.route.section)?.name ?? '');
   const [activeGroup, setActiveGroup] = createSignal('');
   let input!: HTMLInputElement;
   let searchButton: HTMLButtonElement | undefined;
   let list!: HTMLElement;
+  let keyRequest = 0;
   function updateSearch(value: string, composing = false) {
+    ++keyRequest;
     if (mobile && !results().term && value.trim() && !composing) props.navigation.rememberSearchScroll(list);
     props.navigation.updateQuery(value, composing);
   }
@@ -41,6 +49,7 @@ export default function ArticleNavigator(props: {
     if (event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const target = event.target;
     if (event.key === 'Escape') {
+      ++keyRequest;
       event.preventDefault();
       if (mobile) {
         // A populated search input handles Escape itself in some browsers.
@@ -55,9 +64,20 @@ export default function ArticleNavigator(props: {
     const value = query();
     if (!value.trim() && (event.key === 'Enter' || !mobile)) return;
     event.preventDefault();
+    const request = ++keyRequest, route = props.route;
+    if (pendingCatalog()) await until(() => !props.navigation.catalogLoading() || query() !== value);
+    if (value.trim() && !props.catalog?.full) return;
     if (!props.browseOnly) await until(props.navigation.results);
-    if (!list.isConnected || query() !== value || document.activeElement !== target) return;
-    const links = [...list.querySelectorAll<HTMLAnchorElement>('a')].filter(link => link.checkVisibility());
+    if (request !== keyRequest || !list.isConnected || props.route !== route || query() !== value || document.activeElement !== target) return;
+    const visibleLinks = () => [...list.querySelectorAll<HTMLAnchorElement>('a')].filter(link => link.checkVisibility());
+    let links = visibleLinks();
+    // A keyboard jump can reach the boundary before the scroll observer runs.
+    const last = target === input && event.key === 'ArrowUp';
+    if (hasMore() && (last || (event.key === 'ArrowDown' && target === links.at(-1)))) {
+      props.navigation.revealMore(last);
+      flush();
+      links = visibleLinks();
+    }
     if (!links.length) return;
     if (event.key === 'Enter') { links[0].click(); return; }
     const position = links.indexOf(target as HTMLAnchorElement);
@@ -78,6 +98,7 @@ export default function ArticleNavigator(props: {
         <div class="search-field">
           <input ref={input} id={inputId} name="q" type="search" placeholder={props.labels.placeholder} aria-controls={resultsId}
             value={query()} spellcheck={false} autocapitalize="none" onKeyDown={searchKey}
+            onBlur={() => { ++keyRequest; }}
             onInput={event => updateSearch(event.currentTarget.value, event.isComposing)}
             onCompositionEnd={event => updateSearch(event.currentTarget.value)} />
           <Show when={mobile && query()} fallback={<span class="search-symbol" aria-hidden="true" />}>
@@ -91,7 +112,20 @@ export default function ArticleNavigator(props: {
       <Show when={!mobile}><Status /></Show>
     </search>);
   }
-  const Status = () => <p class="search-status" role="status">{results().term ? props.labels.matchingArticles(results().items.length) : ''}</p>;
+  const Status = () => <p class="search-status" role="status">{pendingCatalog() ? props.labels.loading
+    : results().term && props.catalog?.full && !pending() ? props.labels.matchingArticles(results().items.length) : ''}</p>;
+  function NextBatch() {
+    let end!: HTMLDivElement;
+    onSettled(() => {
+      if (typeof IntersectionObserver === 'undefined') { props.navigation.revealMore(true); return; }
+      const observer = new IntersectionObserver(entries => {
+        if (end.isConnected && entries.some(entry => entry.isIntersecting)) props.navigation.revealMore();
+      }, { root: list, rootMargin: '0px 0px 300px' });
+      observer.observe(end);
+      return () => observer.disconnect();
+    });
+    return <div ref={end} aria-hidden="true" />;
+  }
   const currentGroup = () => props.navigation.current()?.group || props.navigation.current()?.section;
   function Results() {
     const scrollKey = createMemo(() => results().scrollKey);
@@ -108,6 +142,9 @@ export default function ArticleNavigator(props: {
         if (key) list.scrollTop = props.navigation.chapterState.read(key).browse?.top ?? 0;
       };
       createEffect(browseKey, restoreScroll, { defer: true });
+      createEffect(scrollKey, () => {
+        if (list.classList.contains('searching')) list.scrollTop = 0;
+      }, { defer: true });
       onSettled(() => {
         const key = browseKey();
         if (key) restoreScroll(key);
@@ -122,17 +159,20 @@ export default function ArticleNavigator(props: {
       <nav ref={list} id={resultsId} data-chapter-list={mobile ? undefined : browseKey()} data-chapter-article={browseKey() ? articlePath(props.route) : undefined}
         data-mobile-browse={mobile ? browseKey() : undefined} data-scroll-key={mobile || results().term ? scrollKey() : undefined}
         class={["article-list", { searching: !!results().term }]} aria-label={props.labels.articles}
-        aria-busy={!props.browseOnly && isPending(props.navigation.results) ? 'true' : 'false'} onKeyDown={searchKey}
+        aria-busy={pending() ? 'true' : 'false'} onKeyDown={searchKey}
         onScroll={mobile ? updateGroupLabel : undefined}>
         <Show when={browseKey() ?? 'results'} keyed>{key => {
           const chapter = key === 'results' ? undefined : props.navigation.chapterState.read(key);
           const browse = mobile ? chapter?.mobileBrowse : chapter?.browse;
-          return <EntryGroups groups={groups()} items={group => results().groups.get(group) ?? []}
+          return <EntryGroups groups={groups()} items={group => visibleGroups().get(group) ?? []}
+            grouped={results().groups.size > 1} navigating={props.navigating}
+            portraitLoading={!props.interactive || results().term ? 'visible' : 'queued'}
             currentPath={articlePath(props.route)} itemLink={props.navigation.itemLink}
             savedOpen={group => group === currentGroup() && browse?.article !== articlePath(props.route) ? undefined : browse?.groups?.[group]}
-            reveal={group => !!results().term || group === currentGroup()} showSection />;
+            reveal={group => results().term || group === currentGroup()} showSection />;
         }}</Show>
-        <Show when={!results().items.length}><p class="empty">{props.catalog?.full ? props.labels.empty : props.labels.browseEntries}</p></Show>
+        <Show when={hasMore() && props.navigation.resultLimit()} keyed>{_limit => <NextBatch />}</Show>
+        <Show when={!results().items.length && !pending()}><p class="empty">{props.catalog?.full ? props.labels.empty : props.labels.browseEntries}</p></Show>
       </nav>
     </>;
   }

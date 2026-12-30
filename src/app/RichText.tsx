@@ -1,18 +1,26 @@
-import { For, Show } from 'solid-js';
+import { For, Show, untrack } from 'solid-js';
 import type { Game, Image } from './model';
 import type { IconLabel } from './article-icon-label';
 import { parseRichText, type Inline, type TextBlock } from '../lib/rich-text';
 export function GameImage(props: { image: Image; label?: string; class?: string; priority?: boolean }) {
-  return <Show when={props.image.cell} fallback={<img class={props.class} src={props.image.src} alt={props.label ?? ''} width="256" height="256" fetchpriority={props.priority ? 'high' : undefined} loading={props.priority ? undefined : 'lazy'} decoding={props.priority ? 'sync' : 'async'} />}>
-    {cell => <svg class={props.class ?? 'inline-icon'} viewBox={`${props.image.x} ${props.image.y} ${cell()} ${cell()}`} role={props.label ? 'img' : undefined} aria-label={props.label} aria-hidden={props.label ? undefined : 'true'}><image href={props.image.src} width={props.image.width} height={props.image.height} /></svg>}
+  // Reuse a loaded sheet across crops. A different sheet needs a fresh SVG
+  // so the new crop can never paint over the previous bitmap while loading.
+  return <Show keyed when={props.image.cell ? props.image.src : undefined} fallback={<img class={props.class} src={props.image.src} alt={props.label ?? ''} width="256" height="256" fetchpriority={props.priority ? 'high' : undefined} loading={props.priority ? undefined : 'lazy'} decoding={props.priority ? 'sync' : 'async'} />}>
+    {src => <svg class={props.class ?? 'inline-icon'} viewBox={`${props.image.x} ${props.image.y} ${props.image.cell} ${props.image.cell}`} role={props.label ? 'img' : undefined} aria-label={props.label} aria-hidden={props.label ? undefined : 'true'}><image href={src} width={props.image.width} height={props.image.height} /></svg>}
   </Show>;
 }
 type TextProps = { text: string; icons?: Record<string, Image>; game?: Game };
 type IconProps = { icons?: Record<string, Image>; labelIcon?: IconLabel };
 function InlineText(props: IconProps & { nodes: Inline[] }) {
-  return <For each={props.nodes}>{(node, index) => {
+  // Parsed icon tokens are fully identified by name, even when the adjacent
+  // text (for example, a production cost) changes.
+  return <For each={props.nodes} keyed={node => node.kind === 'icon' ? 'icon:' + node.name : node.kind}>{(read, index) => {
+    const node = untrack(read);
     if (node.kind === 'break') return <br />;
-    if (node.kind === 'text') return <span class={[node.bold ? 'strong' : '', node.italic ? 'italic' : ''].join(' ')}>{node.text}</span>;
+    if (node.kind === 'text') {
+      const text = read as () => Extract<Inline, { kind: 'text' }>;
+      return <span class={[text().bold ? 'strong' : '', text().italic ? 'italic' : ''].join(' ')}>{text().text}</span>;
+    }
     const token = node.name.toUpperCase();
     const label = () => {
       const previous = props.nodes[index() - 1];

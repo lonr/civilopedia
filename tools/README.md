@@ -22,6 +22,10 @@ Run package scripts from the repository root. Check [package.json](../package.js
 2. [Runtime helpers](data/runtime.ts) register referenced images and collect adapter dependencies. [Release hashing](build/release.ts) includes these inputs, application sources, shared assets and build settings.
 3. [Preparation](build/prepare.ts) writes the library, localized catalogs, chapter JSON, media, offline pack manifests and shared site files. `pnpm prepare:data` runs this step alone.
 
+Chapters over 48 KiB gzipped are split in catalog order into groups targeting 16 KiB gzipped. Each group holds the same number of articles except for the last, which may be shorter. The full catalog records that count in `groupSize`. Use the [chapter file helpers](../src/app/chapter-files.ts) to locate one article or enumerate all files for an overview. Offline manifests include every group.
+
+The current app reads existing single-file offline chapters. Once users save grouped editions, a rollback to an older shell that only requests `<chapter>.json` would break offline access to those chapters. For [reversible releases](../docs/partitioned-release-compatibility.md), use a rollback build that also understands `groupSize` and test offline restarts in both directions.
+
 The [build driver](build/build.ts) runs preparation, Vite compilation, [prerendering](build/prerender.ts) and [static verification](verify/build.ts). Keep the generated inventories alongside the matching client for verification. Only the combined, indexable client is eligible for [Worker packaging](../docs/cloudflare-builds.md).
 
 ## Indexing

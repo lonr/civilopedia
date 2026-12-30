@@ -1,6 +1,6 @@
-import { createSignal, createMemo, createUniqueId, onSettled, For, Show } from 'solid-js';
+import { createSignal, createMemo, createUniqueId, onSettled, untrack, For, Show } from 'solid-js';
 import { getRequestEvent } from '@solidjs/web';
-import { href, articleHref, editionStartHref, homeHref, parsePwaLaunch, thirdPartyNotices, libraryLocales, pageLocale, parseHomeLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, wikipediaVariants, type Route, type Page, type Catalog, type Article, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
+import { href, articleHref, editionStartHref, homeHref, parsePwaLaunch, thirdPartyNotices, libraryLocales, pageLocale, parseHomeLocale, parseRoute, profileFor, initialPage, contentBase, articlePath, adjacentEntries, catalogVariantPath, packId, plain, siteMessagesPath, wikipediaVariants, type Route, type Page, type Catalog, type Article, type Fact, type Game, type Library, type Profile, type Pack, type Image, type UiStrings } from './app/model';
 import { adjacentEntryName, articleDisplayTitle, formatCount, gameName, pageHeading, pageMessages, profileName } from './app/localization';
 import { browserLocale } from './app/language-preference';
 import { updatePageMetadata } from './app/page-metadata';
@@ -12,6 +12,8 @@ import { createArticleNavigation } from './app/article-navigation';
 import Breadcrumb from './app/Breadcrumb';
 import { EntryLabel } from './app/EntryGroup';
 import { chapterKey, createChapterState } from './app/chapter-state';
+import { articleFile, chapterFiles } from './app/chapter-files';
+import { watchChapterIntent } from './app/chapter-prefetch';
 import ChapterOverview from './app/ChapterOverview';
 import { chapterOverview } from './app/chapter-overview';
 import { installedPacks, installPacks, downloadRoutes, viiAges, removePack, reconcilePacks, type InstalledPack } from './offline/packs';
@@ -27,6 +29,12 @@ function groupByHeading<T extends { title: string }>(items: T[]) {
     else groups.push({ heading, items: [item] });
   }
   return groups;
+}
+
+// Match a stat by its label, even if a new article changes its value.
+// Other rows retain their layout and update the text and artwork in place.
+function factKey(row: Fact) {
+  return row.kind + '/' + (row.value !== undefined ? row.text : row.target ?? '');
 }
 
 function ArticleQuotes(props: Pick<Article, 'quotes' | 'icons'>) {
@@ -115,15 +123,29 @@ const legacyLastArticleKey = 'civilopedia:last-article';
 const lastVisitedArticleKey = 'civilopedia:last-visited-article';
 const languagePreferenceKey = 'civilopedia:language';
 type LastVisitedArticle = { path: string; title: string };
-async function readEdition(version: string, route: Route, chooseArticle?: ChooseArticle) {
+type Articles = Record<string, Article>;
+async function readArticle(initial: Page, base: string, section: Catalog['sections'][number], path: string, init: RequestInit = { priority: 'high' }) {
+  const file = articleFile(section, path);
+  if (!file) throw new ContentError('articleMissing');
+  // The HTML includes exactly one article. Never seed its whole group with that one entry.
+  if (initial.article?.path === path && initial.route && contentBase(initial.library, initial.route) === base) return initial.article;
+  const article = (await json<Articles>(base + '/' + file, init))[path];
+  if (!article) throw new ContentError('articleMissing');
+  return article;
+}
+async function readEdition(initial: Page, version: string, route: Route, chooseArticle?: ChooseArticle) {
   const base = contentBase({ version }, route);
   const catalog = await json<Catalog>(base + '/catalog.json');
   if (chooseArticle) route = chooseArticle(catalog, route);
-  if (!catalog.sections.some(section => section.id === route.section)) throw new ContentError('chapterMissing');
-  const article = route.id ? (await json<Record<string, Article>>(base + '/' + route.section + '.json'))[articlePath(route)] : null;
-  if (route.id && !article) throw new ContentError('articleMissing');
-  const overview = route.id ? undefined : chapterOverview(catalog.sections.find(section => section.id === route.section)!, await json<Record<string, Article>>(base + '/' + route.section + '.json'));
-  return { route, catalog, article, overview, adjacent: article ? adjacentEntries(catalog, route) : undefined };
+  const section = catalog.sections.find(section => section.id === route.section);
+  if (!section) throw new ContentError('chapterMissing');
+  if (route.id) {
+    const article = await readArticle(initial, base, section, articlePath(route));
+    return { route, catalog, article, adjacent: adjacentEntries(catalog, route) };
+  }
+  // Only explicit chapter overviews need summaries from every group.
+  const groups = await Promise.all(chapterFiles(section).map(file => json<Articles>(base + '/' + file)));
+  return { route, catalog, article: null, overview: chapterOverview(section, Object.assign({}, ...groups)) };
 }
 let retiredRelease: string | undefined;
 let releaseCheck: Promise<string | undefined> | undefined;
@@ -215,11 +237,14 @@ export default function App() {
   }
   const library = () => page().library;
   const route = () => page().route;
+  // Completing the catalog leaves the server-rendered article intact.
+  const activeArticle = createMemo(() => page().article);
+  const activeGame = createMemo(() => route()?.game);
   const portrait = () => {
-    const article = page().article;
+    const article = activeArticle();
     return article?.portraitChoices?.[portraitIndex()] ?? article?.portrait;
   };
-  const civ5Home = () => route()?.game === '5' && page().article?.identity.startsWith('FrontPage/');
+  const civ5Home = () => activeGame() === '5' && activeArticle()?.identity.startsWith('FrontPage/');
   function choosePortrait(article: Page['article'], previous = -1) {
     const count = article?.portraitChoices?.length ?? 0;
     if (count < 2) {
@@ -262,15 +287,15 @@ export default function App() {
   }
   const articleChapters = createMemo(() => {
     const body: Article['chapters'] = [], history: Article['chapters'] = [];
-    for (const chapter of page().article?.chapters ?? []) {
+    for (const chapter of activeArticle()?.chapters ?? []) {
       (chapter.history ? history : body).push(chapter);
     }
     return { body, history };
   });
   const factGroups = createMemo(() => {
     if (civ5Home()) return [];
-    const facts = page().article?.facts ?? [];
-    if (route()?.game !== '6') return groupByHeading(facts);
+    const facts = activeArticle()?.facts ?? [];
+    if (activeGame() !== '6') return groupByHeading(facts);
 
     // The Facts panel already gives each label its own row, including in saved editions.
     return groupByHeading(facts.map(box => ({
@@ -301,7 +326,8 @@ export default function App() {
     return page().catalog?.sections.find(section => section.id === target.section);
   });
   const chapterOverviewData = createMemo(() => page().overview);
-  const navigation = createArticleNavigation({ route, catalog }, chapterState);
+  const [catalogLoading, setCatalogLoading] = createSignal(false);
+  const navigation = createArticleNavigation({ route, catalog, catalogLoading }, chapterState);
   const current = navigation.current;
   // Catalog order comes from each game's extracted Civilopedia chapters.
   const primarySections = () => page().catalog?.sections ?? [];
@@ -314,7 +340,7 @@ export default function App() {
   const countLabel = (key: 'matchingArticles' | 'articleCount' | 'fileCount' | 'languageCount', count: number) => formatCount(ui(key), count, locale());
   const searchLabels = () => ({
     search: ui('search'), placeholder: ui('searchPlaceholder'), clear: ui('clearSearch'), empty: ui('empty'),
-    articles: ui('articles'), browseEntries: ui('browseEntries'), matchingArticles: (count: number) => countLabel('matchingArticles', count),
+    articles: ui('articles'), browseEntries: ui('browseEntries'), loading: ui('loading'), matchingArticles: (count: number) => countLabel('matchingArticles', count),
   });
   function savedEdition(pack: InstalledPack) {
     const [game, profile, locale] = pack.id.split('/');
@@ -365,6 +391,17 @@ export default function App() {
     if (section.id === currentRoute.section) return href(currentRoute);
     if (!hydrated() || !catalog()?.full) return chapterLink(section);
     return href(chapterArticle(section, { ...currentRoute, section: section.id }));
+  }
+  async function prefetchChapter(target: Route) {
+    const current = route(), full = catalog();
+    if (busy() || !current || !full?.full || current.section === target.section || packId(current) !== packId(target)) return;
+    const base = contentBase(library(), target);
+    // An installed offline edition may have provided a different release's catalog.
+    if (retiredRelease === library().version || await requests.get(base + '/catalog.json') !== full) return;
+    const section = full.sections.find(section => section.id === target.section);
+    if (!section) return;
+    const path = articlePath(chapterArticle(section, target));
+    await readArticle(initial, base, section, path, { priority: 'low' });
   }
   function rememberVisit(visited: Page, rememberHome = false) {
     const target = visited.route;
@@ -483,7 +520,7 @@ export default function App() {
         if (!next || !profileFor(library(), next)) throw new ContentError('editionMissing');
         const targetRoute = next;
         const { route: loadedRoute, ...loaded } = await withEdition(library(), targetRoute, !!page().offline, version =>
-          readEdition(version, targetRoute, options.resume ? resumeEdition
+          readEdition(initial, version, targetRoute, options.resume ? resumeEdition
             : options.language ? (catalog, target) => translatedArticle(catalog, target, sourceIdentity)
             : scroll === 'chapter' ? (catalog, target) => {
             const section = catalog.sections.find(section => section.id === target.section);
@@ -520,11 +557,14 @@ export default function App() {
       choosePortrait(nextPage.article, same && nextPage.article?.path === page().article?.path ? portraitIndex() : -1);
       setPage(nextPage);
       updatePageMetadata(nextPage);
+      const focused = document.activeElement;
       requestAnimationFrame(() => {
         if (request !== ticket) return;
         renderedEntry = entry;
         const heading = document.getElementById('article-title');
-        if (focusArticle && !settingsDialog?.open) heading?.focus({ preventScroll: true });
+        // Preserve a new search, but still move focus from a closing picker to the article.
+        const editing = document.activeElement instanceof HTMLInputElement && document.activeElement !== focused;
+        if (focusArticle && !settingsDialog?.open && !editing) heading?.focus({ preventScroll: true });
         if (scroll === 'chapter') {
           window.scrollTo(0, 0);
           heading?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
@@ -703,20 +743,22 @@ export default function App() {
         browse.close('selected');
         return;
       }
-      if (anchor.hasAttribute('data-chapter-switch')) {
-        if (currentChapter) {
-          if (busy() && url.pathname === location.pathname) {
-            // Reselecting the visible chapter supersedes an uncommitted switch.
-            ++ticket;
-            retryNavigation = undefined;
-            setBusy(false);
-            setShowLoading(false);
-          }
-          dismissChapterTooltips();
-          const picker = anchor.closest<HTMLElement>('.chapter-picker');
-          if (picker?.matches(':is(:popover-open, .\\:popover-open)')) picker.hidePopover();
-          return;
+      const currentEntry = anchor.getAttribute('aria-current') === 'page' && activeArticle()
+        && url.pathname === location.pathname && anchor.closest('#article-results, .entry-picker');
+      if (currentChapter || currentEntry) {
+        if (busy() && url.pathname === location.pathname) {
+          // Reselecting the visible entry supersedes an uncommitted switch.
+          ++ticket;
+          retryNavigation = undefined;
+          setBusy(false);
+          setShowLoading(false);
         }
+        dismissChapterTooltips();
+        const picker = anchor.closest<HTMLElement>('.chapter-picker, .entry-picker');
+        if (picker?.matches(':is(:popover-open, .\\:popover-open)')) picker.hidePopover();
+        return;
+      }
+      if (anchor.hasAttribute('data-chapter-switch')) {
         void navigate(url, 'push', 'chapter', browse);
         return;
       }
@@ -735,6 +777,7 @@ export default function App() {
       void navigate(new URL(location.href), 'pop', scrollPositions.get(entry) ?? event.state?.scroll ?? 0);
     };
     const originalRestoration = history.scrollRestoration;
+    const stopChapterPrefetch = watchChapterIntent(prefetchChapter);
     entry = renderedEntry = currentHistoryEntry(history.state);
     document.addEventListener('click', click); addEventListener('popstate', pop); history.scrollRestoration = 'manual';
     const clearPwaLaunch = () => { delete document.documentElement.dataset.pwaLaunch; };
@@ -770,19 +813,22 @@ export default function App() {
       } else if (page().offline) {
         void navigate(initialUrl, 'replace', history.state?.scroll ?? 0);
       } else if (route()) {
-        const request = ticket, url = new URL(location.href);
+        const url = new URL(location.href);
         const target = route()!;
+        setCatalogLoading(true);
         void withEdition(library(), target, false, version =>
           json<Catalog>(contentBase({ version }, target) + '/catalog.json', { priority: 'low' } as RequestInit)).then(catalog => {
-          if (request === ticket) setPage({ ...page(), catalog });
+          // A cancelled navigation changes the ticket but leaves this same
+          // article on screen. Its initial catalog is still needed for search.
+          if (page() === initial) setPage({ ...initial, catalog });
         }).catch(failure => {
-          if (request !== ticket) return;
+          if (page() !== initial || busy() || error()) return;
           const problem = uiError(failure, 'loadFailed');
           retryNavigation = problem.key === 'releaseChanged'
             ? () => location.reload()
             : () => void navigate(url, 'replace', 'preserve');
           setError(problem);
-        });
+        }).finally(() => setCatalogLoading(false));
       }
     }
     if (import.meta.env.DEV && 'serviceWorker' in navigator) {
@@ -819,6 +865,7 @@ export default function App() {
       if (offlineTimer !== undefined) clearTimeout(offlineTimer);
       if (offlineLoad) removeEventListener('load', offlineLoad);
       document.removeEventListener('click', click);
+      stopChapterPrefetch();
       removeEventListener('popstate', pop);
       removeEventListener('online', connection); removeEventListener('offline', connection);
       removeEventListener('pagehide', chapterState.saveBrowseList);
@@ -878,7 +925,7 @@ export default function App() {
         <p class="navigation-status" role="status">{loadingText()}</p>
         <Show when={showDialogNavigationError()}><NavigationError /></Show>
       </>}
-      mobileArticles={(browseOnly, onSearch) => <ArticleNavigator interactive mobile browseOnly={browseOnly()} onSearch={onSearch}
+      mobileArticles={(browseOnly, onSearch) => <ArticleNavigator navigating={busy()} interactive mobile browseOnly={browseOnly()} onSearch={onSearch}
         route={route()!} catalog={page().catalog} navigation={navigation} labels={searchLabels()} />} />
   );
   return <div class="app" data-game={route()?.game} data-section={route()?.section || undefined} data-release={library().version} data-hydrated={hydrated() ? 'true' : 'false'}>
@@ -903,7 +950,7 @@ export default function App() {
     </Show><Show when={hydrated()} fallback={<span class="settings-slot" aria-hidden="true" />}><button type="button" class="settings-link" aria-label={ui('settings')} aria-haspopup="dialog" onClick={() => { settingsDialog?.showModal(); setSettingsOpen(true); if (offlineSetup() === 'unavailable') void prepareOffline(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m10 1-1 3-2 1-3-1-3 5 2 2v2l-2 2 3 5 3-1 2 1 1 3h5l1-3 2-1 3 1 3-5-2-2v-2l2-2-3-5-3 1-2-1-1-3zm2.5 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10" /></svg></button></Show></div></header>
     <Show when={route() && page().catalog}><nav class="chapter-nav" aria-label={ui('chapters')}><For each={primarySections()} keyed={section => section.id}>{section => <ChapterLink url={chapterSwitchLink(section())} icon={section().icon} label={route()!.locale === 'en-US' && section().id === 'wonders' ? 'Wonders' : route()!.locale === 'en-US' && section().id === 'civilizations' ? 'Civilizations' : plain(section().name)} current={route()!.section === section().id} />}</For></nav></Show>
     <div class={route() && page().catalog ? 'workspace' : 'landing'}>
-      <Show when={!mobile() && route() && (hydrated() || !!route()!.id) && page().catalog}><Rail><ArticleNavigator interactive={hydrated()} route={route()!} catalog={page().catalog!} navigation={navigation} labels={searchLabels()} /></Rail></Show>
+      <Show when={!mobile() && route() && (hydrated() || !!route()!.id) && page().catalog}><Rail><ArticleNavigator navigating={busy()} interactive={hydrated()} route={route()!} catalog={page().catalog!} navigation={navigation} labels={searchLabels()} /></Rail></Show>
       <main>
         <p class="navigation-status" role="status">{settingsOpen() ? '' : loadingText()}</p>
         <Show when={error() && !settingsOpen()}><NavigationError /></Show>
@@ -944,7 +991,7 @@ export default function App() {
           </Show>
           <Show when={chapterSection()}>{section => <ChapterOverview section={section()} overview={chapterOverviewData()} game={route()!.game} title={plain(title())}
             eyebrow={[displayGame(), currentEditionName()].filter(Boolean).join(' · ')} count={countLabel('articleCount', section().count)} itemLink={itemLink} />}</Show>
-          <Show when={page().article}>{article => <article class={['article-layout', { 'article-intro': civ5Home() }]}>
+          <Show when={activeArticle()}>{article => <article class={['article-layout', { 'article-intro': civ5Home() }]}>
             <ArticleBreadcrumb />
             <ArticleHeading />
             <Show when={articleChapters().body.length || article().notices.length || !article().chapters.length}>
@@ -956,40 +1003,41 @@ export default function App() {
             </Show>
             <Show when={portrait() || factGroups().length || article().quotes.length}>
               <div class="article-sidebar">
-                <Show keyed when={portrait()}>{image => <figure class="article-portrait"><GameImage image={image} label={civ5Home() ? undefined : plain(title())} class="portrait" priority /></figure>}</Show>
+                <Show when={portrait()}>{image => <figure class="article-portrait"><GameImage image={image()} label={civ5Home() ? undefined : plain(title())} class="portrait" priority /></figure>}</Show>
                 <Show when={factGroups().length || article().quotes.length}>
                   <div class="article-reference">
                     <Show when={factGroups().length}>
                       <aside class="facts facts-panel" aria-label={ui('facts')}>
-                        <For each={factGroups()}>{group => (
+                        <For each={factGroups()} keyed={group => group.heading}>{group => (
                           <section>
-                            <Show when={group.heading}><h2>{group.heading}</h2></Show>
-                            <For each={group.items.flatMap(box => box.rows)}>{row =>
-                              row.kind === 'separator' ? <hr /> :
-                              row.kind === 'header' ? <h3><RichText text={row.text} icons={article().icons} /></h3> :
-                                <div class={row.kind === 'icons' ? 'fact-row icon-group' : 'fact-row'}>
-                                  <For each={row.links}>{link => (
+                            <Show when={group().heading}><h2>{group().heading}</h2></Show>
+                            <For each={group().items.flatMap(box => box.rows)} keyed={factKey}>{row => {
+                              const kind = untrack(row).kind;
+                              return kind === 'separator' ? <hr /> :
+                                kind === 'header' ? <h3><RichText text={row().text} icons={article().icons} /></h3> :
+                                <div class={kind === 'icons' ? 'fact-row icon-group' : 'fact-row'}>
+                                  <For each={row().links} keyed={link => link.target ?? link.text}>{link => (
                                     <div class="fact-link">
-                                      <Show when={link.image}><GameImage image={link.image!} /></Show>
+                                      <Show when={link().image}><GameImage image={link().image!} /></Show>
                                       <div>
-                                        <Show when={link.target} fallback={<RichText text={link.text} icons={article().icons} />}>
-                                          <a href={itemLink(link.target!)}><RichText text={link.text} icons={article().icons} /></a>
+                                        <Show when={link().target} fallback={<RichText text={link().text} icons={article().icons} />}>
+                                          <a href={itemLink(link().target!)}><RichText text={link().text} icons={article().icons} /></a>
                                         </Show>
-                                        <Show when={link.detail}><small><RichText text={link.detail!} icons={article().icons} /></small></Show>
+                                        <Show when={link().detail}><small><RichText text={link().detail!} icons={article().icons} /></small></Show>
                                       </div>
                                     </div>
                                   )}</For>
-                                  <For each={row.images}>{image => <GameImage image={image} />}</For>
-                                  <Show when={row.target && row.value === undefined} fallback={<span><RichText text={row.text} icons={article().icons} /></span>}>
-                                    <a href={itemLink(row.target!)}><RichText text={row.text} icons={article().icons} /></a>
+                                  <For each={row().images} keyed={image => image.src}>{image => <GameImage image={image()} />}</For>
+                                  <Show when={row().target && row().value === undefined} fallback={<span><RichText text={row().text} icons={article().icons} /></span>}>
+                                    <a href={itemLink(row().target!)}><RichText text={row().text} icons={article().icons} /></a>
                                   </Show>
-                                  <Show when={row.value !== undefined}>
-                                    <Show when={row.target} fallback={<span class="fact-value"><RichText text={row.value!} icons={article().icons} /></span>}>
-                                      <a class="fact-value" href={itemLink(row.target!)}><RichText text={row.value!} icons={article().icons} /></a>
+                                  <Show when={row().value !== undefined}>
+                                    <Show when={row().target} fallback={<span class="fact-value"><RichText text={row().value!} icons={article().icons} /></span>}>
+                                      <a class="fact-value" href={itemLink(row().target!)}><RichText text={row().value!} icons={article().icons} /></a>
                                     </Show>
                                   </Show>
-                                </div>
-                            }</For>
+                                </div>;
+                            }}</For>
                           </section>
                         )}</For>
                       </aside>

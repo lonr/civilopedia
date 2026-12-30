@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { indexCatalog, searchCatalog } from '../../src/app/search.ts';
+import { indexCatalog, searchCatalog, searchGroups } from '../../src/app/search.ts';
 import type { Catalog } from '../../src/app/model.ts';
 
 const catalog: Catalog = {
@@ -27,6 +27,18 @@ test('empty searches restore chapter order; no matches and missing catalogs are 
   assert.equal(searchCatalog(index, '', '').items.length, 5);
   assert.equal(searchCatalog(index, 'missing', '').groups.size, 0);
   assert.equal(searchCatalog(indexCatalog(null), '', '').items.length, 0);
+});
+
+test('search batches extend the visible groups in place without limiting chapter browsing or the total', () => {
+  const index = indexCatalog(catalog);
+  const results = searchCatalog(index, 'warrior', '');
+  const paths = (limit: number) => [...searchGroups(results, limit).values()].flat().map(item => item.path);
+  assert.deepEqual(paths(2), ['units/2', 'units/1']);
+  assert.deepEqual(paths(3), [...paths(2), 'units/0']);
+  assert.deepEqual(paths(4), [...paths(3), 'concepts/war']);
+  assert.equal(results.items.length, 4);
+  const chapter = searchCatalog(index, '', 'units');
+  assert.equal(searchGroups(chapter, 1), chapter.groups);
 });
 
 test('search uses the catalog locale and matches Chinese text', () => {

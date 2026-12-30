@@ -7,6 +7,8 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright-core';
+import { articleFile } from '../../src/app/chapter-files.ts';
+import type { Catalog } from '../../src/app/model.ts';
 import { owner, sha256, verifyTree, type Entry } from '../deploy/partitions.ts';
 import { previewResponse } from '../dev/preview-response.ts';
 
@@ -28,7 +30,12 @@ const releases = await Promise.all([a, b].map(async (root, i) => {
   verifyTree(join(bridge, 'core/assets'), core.entries);
   const digests = new Map<string, string>();
   for (const worker of workers) for (const file of worker.entries) digests.set(file.path, file.sha256);
-  const dataPath = '/content/' + releaseId + '/' + edition + '/units.json';
+  const base = '/content/' + releaseId + '/' + edition;
+  const catalog: Catalog = JSON.parse(await readFile(join(root, 'core/assets', base, 'catalog.json'), 'utf8'));
+  const units = catalog.sections.find(section => section.id === 'units');
+  const file = units && articleFile(units, 'units/unit-warrior');
+  assert.ok(file, `Missing Warrior in ${base}`);
+  const dataPath = base + '/' + file;
   const title: string = JSON.parse(await readFile(join(root, 'core/assets', dataPath), 'utf8'))['units/unit-warrior'].title;
   const offline = await readFile(join(root, 'core/assets/offline/index.html'), 'utf8');
   const entry = offline.match(/<script type="module" src="(\/assets\/[^"]+)"/)![1];

@@ -32,7 +32,7 @@ export function releaseVersion(
     ...readdirSync('src', { recursive: true }).map(String).filter(file => /\.(tsx?|css|js|webp)$/.test(file)).map(file => 'src/' + file),
     '.node-version', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'vite.config.ts',
     'tools/build/client-notices.ts', 'tools/build/prepare.ts', 'tools/build/prerender.ts', 'tools/build/release.ts', 'tools/build/target.ts',
-    'tools/data/load.ts', 'tools/data/site-locales.ts', 'public/social-preview.png',
+    'tools/data/load.ts', 'tools/data/portrait-sheets.ts', 'tools/data/site-locales.ts', 'public/social-preview.png',
   ];
   for (const file of [...new Set(files)].sort()) digest.update(file).update(readFileSync(file));
   for (const asset of [...media].sort((a, b) => a.url.localeCompare(b.url))) digest.update(asset.url).update(asset.sha256);

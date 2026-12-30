@@ -7,7 +7,8 @@ import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright-core';
-import type { Library } from '../../src/app/model.ts';
+import { articlePath, contentBase, parseRoute, type Catalog, type Library } from '../../src/app/model.ts';
+import { articleFile } from '../../src/app/chapter-files.ts';
 import type { InstalledPack } from '../../src/offline/packs.ts';
 
 const warriorPath = '/civilization/6/gathering-storm/en-US/units/unit-warrior/';
@@ -245,7 +246,12 @@ export async function checkReleaseTransitions(browser: Browser, upstream: string
         const technology = chapter(unsaved, 'technologies');
         const destination = (await technology.getAttribute('href'))!;
         const refresh = unsaved.getByRole('button', { name: 'Diese Seite neu laden', exact: true });
-        const retired = '/content/' + from + '/6/gathering-storm/de-DE/technologies.json';
+        const route = parseRoute(destination)!;
+        const base = contentBase(source.library, route);
+        const catalog: Catalog = await (await fetch(new URL(base + '/catalog.json', source.origin))).json();
+        const file = articleFile(catalog.sections.find(section => section.id === route.section)!, articlePath(route));
+        assert.ok(file);
+        const retired = base + '/' + file;
 
         gateway.intercept = async pathname => { if (pathname === retired) return 404; };
         await technology.click();

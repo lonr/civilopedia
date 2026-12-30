@@ -13,7 +13,7 @@ export async function checkOfflineNavigationDoesNotBlock(browser: Browser, origi
     const notice = tab.locator('main').getByRole('alert').filter({ hasText: 'This edition is not installed for offline reading.' });
     await tab.goto(base + 'unit-warrior/');
     await tab.locator('[data-hydrated="true"]').waitFor();
-    await tab.route('**/content/**/en-US/units.json', route => route.fulfill({ status: 503 }), { times: 1 });
+    await tab.route('**/content/**/en-US/units*.json', route => route.fulfill({ status: 503 }), { times: 1 });
     await tab.getByRole('button', { name: 'Search articles', exact: true }).click();
     await tab.locator('#mobile-search').fill('Settler');
     await browse.locator(`a[href="${new URL(settler).pathname}"]`).click();
@@ -64,7 +64,7 @@ export async function checkNavigationRecovery(browser: Browser, origin: string) 
     const destination = await technology.getAttribute('href');
     let releaseTechnology!: () => void;
     const heldTechnology = new Promise<void>(resolve => { releaseTechnology = resolve; });
-    await tab.route('**/content/**/technologies.json', async route => {
+    await tab.route('**/content/**/technologies*.json', async route => {
       await heldTechnology;
       await route.fulfill({ status: 503 });
     }, { times: 1 });
@@ -211,7 +211,7 @@ export async function checkNavigationRecovery(browser: Browser, origin: string) 
     await mobileResult.waitFor();
     let releaseResult!: () => void;
     const heldResult = new Promise<void>(resolve => { releaseResult = resolve; });
-    await tab.route('**/content/**/units.json', async route => {
+    await tab.route('**/content/**/units*.json', async route => {
       await heldResult;
       await route.fulfill({ status: 503 });
     }, { times: 1 });
@@ -234,7 +234,7 @@ export async function checkNavigationRecovery(browser: Browser, origin: string) 
     const otherChapter = browse.getByRole('tabpanel').locator('a[href*="/technologies/"]');
     let releaseDismissed!: () => void;
     const heldDismissed = new Promise<void>(resolve => { releaseDismissed = resolve; });
-    const technologyResource = '**/content/**/technologies.json';
+    const technologyResource = '**/content/**/technologies*.json';
     await tab.route(technologyResource, async route => {
       await heldDismissed;
       await route.continue();

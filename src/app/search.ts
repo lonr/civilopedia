@@ -39,6 +39,19 @@ export function searchCatalog(index: ReturnType<typeof indexCatalog>, query: str
   return { term, items, groups };
 }
 
+// Take a prefix in display order. Ranking happens before grouping, so slicing
+// the ranked items instead would insert rows above the reader on each scroll.
+export function searchGroups(results: ReturnType<typeof searchCatalog>, limit: number) {
+  if (!results.term || results.items.length <= limit) return results.groups;
+  const groups = new Map<string, SearchItem[]>();
+  for (const [name, rows] of results.groups) {
+    groups.set(name, rows.length <= limit ? rows : rows.slice(0, limit));
+    limit -= rows.length;
+    if (limit <= 0) break;
+  }
+  return groups;
+}
+
 export function yieldToInput(): Promise<void> {
   const scheduler = (globalThis as typeof globalThis & { scheduler?: { yield?: () => Promise<void> } }).scheduler;
   return scheduler?.yield ? scheduler.yield() : new Promise(resolve => setTimeout(resolve, 0));

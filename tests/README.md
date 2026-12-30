@@ -13,7 +13,7 @@ pnpm test:snapshots
 
 | Location | Coverage |
 | --- | --- |
-| [app/](app/) | Search, rich text, routing, metadata, language preferences and offline pack transactions |
+| [app/](app/) | Search, rich text, routing, chapter grouping, sidebar artwork, metadata, language preferences and offline pack transactions |
 | [data/](data/) | Game adapters, localization, article order, facts, navigation, datasets and artwork |
 | [tooling/](tooling/) | Build isolation, data regeneration, preview, Wikipedia updates, Worker packaging and release recovery |
 | [assets/](assets/) | Texture decoding, image extraction, import validation and encoding policy |
@@ -39,6 +39,8 @@ For a single game, use the [same target](../tools/README.md#build-targets) in bo
 - `pnpm test:browser` checks navigation, localization, layout and recovery from failed requests. It installs offline content, restarts Chrome without networking and checks deep links, search, artwork and removal.
 - `pnpm verify:targets` compares routes, profile counts and pack contents after building all four targets from the same inputs.
 - `pnpm ci:build` installs the frozen lockfile, runs Node and Python tests, builds and verifies the selected target, then typechecks. Run the browser suite separately. For production packaging and per-Worker limits, see [Cloudflare builds](../docs/cloudflare-builds.md).
+
+The [chapter loading checks](../tools/verify/chapter-loading.ts) hold artwork requests open to verify concurrency and article priority. They verify a three-request limit and a pause during navigation, both with and without a service worker. The same suite checks that Data Saver suppresses speculative chapter downloads. For throttled measurements, apply the same network conditions to both the page and its service worker. In Chromium, page throttling alone can leave worker fetches at full speed.
 
 ## Reports
 
