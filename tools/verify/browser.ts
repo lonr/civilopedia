@@ -874,7 +874,9 @@ try {
     await checkInterruptedBrowser(origin, executablePath);
     checks.push('A killed Chrome process leaves a partial edition that is removed after restart; an injected registry quota error preserves a saved edition and a subsequent attempt succeeds');
     if (process.env.BROWSER_ALTERNATE_ORIGIN) {
-      transitionReleases = await checkReleaseTransitions(context.browser()!, origin, process.env.BROWSER_ALTERNATE_ORIGIN);
+      // The transition test creates its own switchable gateway. Give it both
+      // previews directly so shell installation takes the same path either way.
+      transitionReleases = await checkReleaseTransitions(context.browser()!, previewOrigin, process.env.BROWSER_ALTERNATE_ORIGIN);
       checks.push('Distinct production bundles exercise upgrade, rollback, targeted refresh, offline reading and retirement of unused shells on the same origin');
     }
   }

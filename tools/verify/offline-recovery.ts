@@ -257,8 +257,6 @@ export async function checkReleaseTransitions(browser: Browser, upstream: string
         await technology.click();
         await unsaved.getByRole('button', { name: 'Erneut versuchen', exact: true }).waitFor();
         assert.equal(await refresh.count(), 0, 'A missing file on the current release remains retryable');
-        gateway.intercept = undefined;
-        gateway.requests.length = 0;
 
         async function activate(upstream: string) {
           const previous = await unsaved.evaluateHandle(() => navigator.serviceWorker.controller);
@@ -272,6 +270,10 @@ export async function checkReleaseTransitions(browser: Browser, upstream: string
           } finally { await previous.dispose(); }
         }
         await activate(target.origin);
+        // The first click can schedule a delayed hover prefetch while the new
+        // worker installs. Count only requests made under the new controller.
+        gateway.intercept = undefined;
+        gateway.requests.length = 0;
         await chapter(reader, 'technologies').click();
         await reader.waitForURL('**/technologies/**');
         assert.equal(await reader.locator('.app').getAttribute('data-release'), from);
