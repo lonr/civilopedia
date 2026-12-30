@@ -4,6 +4,7 @@ import { libraryPath, restorePage, serialize, snapshot } from '../../src/app/pag
 import { gameVersion } from '../../tools/build/release.ts';
 import { renderedRoutes, targetPaths, workerPaths } from '../../tools/build/target.ts';
 import { partitions } from '../../tools/deploy/partitions.ts';
+import { releaseJob } from '../../tools/deploy/config.ts';
 import { checkProject } from '../../tools/deploy/output.ts';
 import { marker } from '../../tools/deploy/rollout.ts';
 
@@ -56,7 +57,7 @@ test('Builds migration preflights all owners, preserves unrelated settings and i
   const { configure, settings } = await import('../../tools/deploy/builds.ts');
   const repo = { provider_type: 'github', provider_account_name: 'lonr', provider_account_id: '2',
     repo_name: 'civilopedia', repo_id: '3', branch: 'main' };
-  const tags = new Map(partitions.map((worker, i) => [worker.name, String(i + 1).repeat(32)]));
+  const tags = new Map([...partitions, releaseJob].map((worker, i) => [worker.name, String(i + 1).repeat(32)]));
   const endpoint = '/builds/workers';
   const path = (id: number) => endpoint + '/' + tags.get(partitions[id].name);
   const current = { git_repository: repo, previews_enabled: false, production_settings: {
@@ -87,7 +88,11 @@ test('Builds migration preflights all owners, preserves unrelated settings and i
   assert.deepEqual(changes, []);
   await configure(api, true);
   await configure(api, true);
-  assert.deepEqual(changes, ['PATCH', 'POST', 'POST', 'POST']);
+  assert.deepEqual(changes, ['PATCH', 'POST', 'POST', 'POST', 'POST']);
+  const release = settings(releaseJob);
+  assert.equal(release.root_directory, 'workers/release');
+  assert.equal(release.deploy_command, 'cd ../.. && node tools/deploy/coordinator.ts');
+  assert.deepEqual(release.path_excludes, settings(partitions[0]).path_excludes);
   for (const worker of partitions) {
     const desired = settings(worker);
     assert.ok(desired.build_command.endsWith('pnpm build:worker ' + worker.id));

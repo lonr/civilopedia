@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { writeOutput, checkOutput } from '../../tools/deploy/output.ts';
 import { configFor, partitions } from '../../tools/deploy/partitions.ts';
-import { marker, runUpload, uploadReceipt } from '../../tools/deploy/rollout.ts';
+import { buildTag, marker, runUpload, uploadReceipt } from '../../tools/deploy/rollout.ts';
 
 const worker = partitions[1];
 const version = '8b2adcf1-cacf-4df1-9dfc-5fc03cac64c7';
@@ -32,9 +32,11 @@ test('a killed inner CLI, a false zero and stale reports cannot pass the upload 
   writeFileSync(join(assets, 'index.html'), 'test');
   const fake = join(dir, 'cli.cjs');
   const report = join(dir, 'report.ndjson');
-  const env = { WRANGLER_OUTPUT_FILE_PATH: report, WRANGLER_CI_OVERRIDE_NAME: worker.name, WORKERS_CI: '1' };
+  const env = { WRANGLER_OUTPUT_FILE_PATH: report, WRANGLER_CI_OVERRIDE_NAME: worker.name, WORKERS_CI: '1',
+    WORKERS_CI_BUILD_UUID: crypto.randomUUID(), WORKERS_CI_COMMIT_SHA: 'a'.repeat(40) };
   const run = () => runUpload(dir, worker, message, env, fake);
   await assert.rejects(runUpload(dir, partitions[0], message, env, fake), /Worker mismatch/);
+  await assert.rejects(runUpload(dir, worker, message, { ...env, WORKERS_CI_BUILD_UUID: '' }, fake), /Builds UUID/);
   await assert.rejects(runUpload(dir, worker, message,
     { ...env, CLOUDFLARE_CI_OVERRIDE_WORKER_NAME: 'other' }, fake), /Worker mismatch/);
   await assert.rejects(runUpload(dir, worker, message,
@@ -54,7 +56,7 @@ test('a killed inner CLI, a false zero and stale reports cannot pass the upload 
     assert.deepEqual(process.argv.slice(2,7), ['workers','versions','create','--prebuilt','--message']);
     assert.equal(require('node:fs').readFileSync('.cloudflare/output/v1/workers/default/assets/index.html','utf8'), 'test');
     assert.equal(process.env.WRANGLER_CI_OVERRIDE_NAME, '${worker.name}');
-    assert.equal(process.argv.at(-1), '${message}');
+    assert.deepEqual(process.argv.slice(-3), ['${message}', '--tag', '${buildTag(env.WORKERS_CI_COMMIT_SHA, env.WORKERS_CI_BUILD_UUID, message)}']);
     writeFileSync(process.env.WRANGLER_OUTPUT_FILE_PATH, JSON.stringify(${JSON.stringify(receipt)})+'\\n');`);
   assert.equal(await run(), version);
   assert.equal(readFileSync(report,'utf8'), (JSON.stringify(receipt) + '\n').repeat(2));

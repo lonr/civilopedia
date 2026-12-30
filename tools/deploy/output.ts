@@ -3,14 +3,15 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { getWorkerAssetsDir, readBuildOutput, writeRootConfig, writeWorkerConfig } from '@cloudflare/build-output-utils';
 import { loadAndParseConfig, WorkerConfigSchema } from '@cloudflare/config';
-import { configFor, type Worker } from './config.ts';
+import { configFor, releaseProject, type releaseJob, type Worker } from './config.ts';
 
 const buildContext = { isPreview: false, mode: undefined };
 
-export async function checkProject(worker: Worker) {
+export async function checkProject(worker: Worker | typeof releaseJob) {
   const dir = worker.id === 'core' ? '.' : 'workers/' + worker.id;
   const { config } = await loadAndParseConfig(resolve(dir, 'cloudflare.config.ts'), buildContext);
-  assert.deepEqual(config, { worker: configFor(worker) }, 'Unexpected cf project for ' + worker.name);
+  assert.deepEqual(config, 'prefix' in worker ? { worker: configFor(worker) } : releaseProject,
+    'Unexpected cf project for ' + worker.name);
 }
 
 // Keep the immutable archives independent of the CLI's build output layout.

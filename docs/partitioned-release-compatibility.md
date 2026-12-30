@@ -1,6 +1,6 @@
 # Serialized releases and rollback
 
-The four [Workers Builds jobs](cloudflare-builds.md#four-workers-builds-connections) upload versions only. This runner owns production activation and rollback. Stop any legacy deploy jobs and wait for them to finish before the first switch.
+Use this optional procedure when both releases must remain available during the switch. Normal pushes use [automatic activation](cloudflare-builds.md#automatic-activation). Before using this runner, pause `civilopedia-release` and wait for any activation to finish. Keep the four site upload jobs connected. Automatic releases do not update the runner's ledger. Reconcile its baseline with the actual live versions and matching verified archives before starting. Resume automatic activation only after the manual release is closed.
 
 A is the current verified release and B is the candidate. Each canonical package has four Workers. A+ serves A's stable Core files with both releases' immutable assets. B+ serves B's stable files with the same two sets. Each game Worker uses its own canonical package throughout.
 

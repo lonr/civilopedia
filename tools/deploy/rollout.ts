@@ -31,7 +31,7 @@ export function uploadReceipt(text: string, name: string, tag?: string) {
   assert.equal(entry.worker_name, name, 'Wrong Worker in upload receipt');
   if (tag) assert.equal(entry.worker_tag, tag, 'Wrong Worker tag in upload receipt');
   assert.ok(!entry.worker_name_overridden, 'Worker name overridden');
-  assert.match(entry.version_id, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/, 'Invalid Worker version ID');
+  assert.match(entry.version_id, uuid, 'Invalid Worker version ID');
   return entry.version_id as string;
 }
 
@@ -41,13 +41,23 @@ export const cli = resolve('node_modules/cf/bin/cf');
 const nameKeys = ['CLOUDFLARE_CI_OVERRIDE_WORKER_NAME', 'WRANGLER_CI_OVERRIDE_NAME'];
 const tagKeys = ['CLOUDFLARE_CI_MATCH_WORKER_TAG', 'WRANGLER_CI_MATCH_TAG'];
 
-function connectedIdentity(env: NodeJS.ProcessEnv, name: string) {
+export function connectedIdentity(env: NodeJS.ProcessEnv, name: string) {
   const names = nameKeys.map(key => env[key]).filter(Boolean);
   const tags = tagKeys.map(key => env[key]).filter(Boolean);
   assert.ok(names.length || tags.length, 'Missing connected Worker identity');
   assert.ok(names.every(item => item === name), 'Connected Worker mismatch');
   assert.ok(new Set(tags).size <= 1, 'Conflicting Worker tags');
   return tags[0];
+}
+
+export const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+
+// Cloudflare reports this build UUID to GitHub as the check's external_id.
+// Bind the successful attempt to the exact cf upload, including on retries.
+export function buildTag(revision: string, build: string, message: string) {
+  assert.match(revision, /^[a-f0-9]{40}$/);
+  assert.match(build, uuid, 'Invalid Workers Builds UUID');
+  return sha256(JSON.stringify([revision, build, message])).slice(0, 20);
 }
 
 export async function runUpload(directory: string, worker: Worker, message?: string,
@@ -58,11 +68,12 @@ export async function runUpload(directory: string, worker: Worker, message?: str
     tag = connectedIdentity(environment, worker.name);
   }
   await checkOutput(directory, configFor(worker));
-  return invoke(directory, worker.name, environment, executable, message, tag);
+  const attempt = message ? buildTag(environment.WORKERS_CI_COMMIT_SHA ?? '', environment.WORKERS_CI_BUILD_UUID ?? '', message) : undefined;
+  return invoke(directory, worker.name, environment, executable, message, tag, attempt);
 }
 
 async function invoke(directory: string, name: string, environment: NodeJS.ProcessEnv, executable: string,
-  message?: string, tag?: string) {
+  message?: string, tag?: string, attempt?: string) {
   const temp = mkdtempSync(join(tmpdir(), 'civilopedia-cf-'));
   const output = join(temp, 'result.ndjson');
   try {
@@ -75,7 +86,7 @@ async function invoke(directory: string, name: string, environment: NodeJS.Proce
     const metrics = executable === cli ? ['--import', resolve('tools/build/metrics.ts')] : [];
     env.CIVILOPEDIA_STAGE = message ? 'upload' : 'dry-run';
     const args = ['--no-warnings', ...metrics, executable, 'workers', 'versions', 'create', '--prebuilt',
-      ...(message ? ['--message', message] : ['--dry-run'])];
+      ...(message ? ['--message', message] : ['--dry-run']), ...(attempt ? ['--tag', attempt] : [])];
     const child = spawn(process.execPath, args, { cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] });
     const closed = once(child, 'close');
     createInterface({ input: child.stdout }).on('line', line => console.log(`[${name}] ${line}`));
